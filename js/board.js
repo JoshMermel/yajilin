@@ -472,9 +472,10 @@ export class Board {
     this.h.onEnd(true);
   }
 
-  cancelPointer(e) { if (this.gesture && e.pointerId === this.gesture.pointerId) this.cancel(); }
+  // The browser takes a pointer away when a second finger starts to zoom the page, which a resting palm can set off in the middle of a stroke.
+  cancelPointer(e) { if (this.gesture && e.pointerId === this.gesture.pointerId) this.abandon(); }
 
-  /** End a gesture whose pointer was lost without a release: lines already drawn stay (Undo takes them back); an unfinished tap does nothing. */
+  /** End a gesture whose pointer was cancelled or lost without a release: lines already drawn stay (Undo takes them back); an unfinished tap does nothing. */
   abandon() {
     if (!this.gesture) return;
     if (!this.gesture.moved) { this.cancel(); return; }
