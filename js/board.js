@@ -46,7 +46,8 @@ export class Board {
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     el.addEventListener('pointerup', (e) => this.up(e));
-    el.addEventListener('pointercancel', () => this.cancel());
+    el.addEventListener('pointercancel', (e) => this.cancelPointer(e));
+    el.addEventListener('lostpointercapture', (e) => { if (e.target === el && this.gesture && e.pointerId === this.gesture.pointerId) this.abandon(); });
     el.addEventListener('pointerleave', () => { if (!this.gesture) this.setHover(-1); });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -395,7 +396,19 @@ export class Board {
     return r * this.P.cols + c;
   }
 
+  // A gesture belongs to the one pointer that started it: another finger's moves, release and cancel are ignored.
   down(e) {
+    const gs = this.gesture;
+    if (gs) {
+      // the same pointer again, or a new first finger (or mouse, or pen) of the same kind: the old one went away without telling us
+      if (e.pointerId === gs.pointerId || (e.isPrimary && e.pointerType === gs.pointerType)) this.abandon();
+      else {
+        // a second pointer: before the first has moved, neither draws (it may be the start of a pinch); after, it is ignored, so a resting palm
+        // does not throw away a long line
+        if (!gs.moved) this.cancel();
+        return;
+      }
+    }
     const cell = this.cellAtPoint(e.clientX, e.clientY);
     if (e.button === 2) { // right-click: a box, straight away
       if (cell >= 0 && this.h.onRight) { this.h.onStart(); this.h.onRight(cell); this.h.onEnd(false); }
@@ -404,13 +417,14 @@ export class Board {
     if (e.button !== undefined && e.button > 0) return;
     if (cell < 0) return;
     this.el.setPointerCapture?.(e.pointerId);
-    this.gesture = { start: cell, last: cell, moved: false, steps: 0, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' };
+    this.gesture = { pointerId: e.pointerId, pointerType: e.pointerType, start: cell, last: cell, moved: false, steps: 0, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' };
     this.h.onStart();
   }
 
   move(e) {
     const gs = this.gesture;
-    if (!gs) { this.setHover(this.cellAtPoint(e.clientX, e.clientY)); return; }
+    if (!gs) { if (e.pointerType !== 'touch') this.setHover(this.cellAtPoint(e.clientX, e.clientY)); return; }   // a finger does not hover
+    if (e.pointerId !== gs.pointerId) return;
     // Sample along the pointer's path so a fast drag cannot skip a cell.
     const n = Math.max(1, Math.ceil(Math.hypot(e.clientX - gs.x, e.clientY - gs.y) / (this.cellPixels() / 4)));
     for (let t = 1; t <= n; t++) {
@@ -444,9 +458,9 @@ export class Board {
     return (svg.getBoundingClientRect().width / this.size().W) * S;
   }
 
-  up() {
+  up(e) {
     const gs = this.gesture;
-    if (!gs) return;
+    if (!gs || e.pointerId !== gs.pointerId) return;
     this.gesture = null;
     if (!gs.moved) { this.pinArrow(gs); this.h.onTap(gs.start); }
     this.h.onEnd(false);
@@ -456,6 +470,16 @@ export class Board {
     if (!this.gesture) return;
     this.gesture = null;
     this.h.onEnd(true);
+  }
+
+  cancelPointer(e) { if (this.gesture && e.pointerId === this.gesture.pointerId) this.cancel(); }
+
+  /** End a gesture whose pointer was lost without a release: lines already drawn stay (Undo takes them back); an unfinished tap does nothing. */
+  abandon() {
+    if (!this.gesture) return;
+    if (!this.gesture.moved) { this.cancel(); return; }
+    this.gesture = null;
+    this.h.onEnd(false);
   }
 
   setHover(cell) {
