@@ -602,6 +602,7 @@
       "sub": "Frame",
       "keepOrder": true,
       "unaudited": true,
+      "hidden": true,
       "blurb": "All arrows are on the border, pointing in. Inspired by stefliew's 20x20 Yajilin on Logic Masters (logic-masters.de, puzzle 0006NR)."
     },
     {

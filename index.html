@@ -117,9 +117,11 @@
         <p>Draw <b>one closed loop</b> through every cell that is not a clue cell and not shaded.</p>
         <ul>
           <li>A clue cell's number says how many cells are <b>shaded</b> in the direction of its arrow, to the edge of the board.</li>
-          <li>Shaded cells never touch each other orthogonally (diagonal is fine).</li>
+          <li>Shaded cells never share a side. On a square board that means none above, below, left or right of each other; touching at a corner is fine.</li>
           <li>Every cell is a clue, shaded, or on the loop. No empty cells at the end.</li>
           <li>Some puzzles have <b>void</b> cells (a square crossed-out block): nothing goes there, the loop avoids them, and arrows skip over them when they count. A shaded cell may touch a void.</li>
+          <li>A <b>diagonal arrow</b> counts the shaded cells along that diagonal, to the edge of the board. Cells in a row along a diagonal only touch at their corners, so neighbours on it may both be shaded. The loop still runs only up, down, left and right.</li>
+          <li>On a <b>hex</b> board every cell is a hexagon with up to six neighbours. An arrow points left, right or along one of the four slanted directions, and counts the shaded cells in the straight line of cells that way, to the edge of the board. Shaded cells never share a side (a shaded cell has no shaded cell among its six neighbours), and the loop can step to any of the six.</li>
           <li>A number with a sign in front is looser: <b>≥2</b> means at least two cells are shaded that way, <b>≤2</b> at most two, <b>≠2</b> any number but two.</li>
           <li>In a <b>regional</b> puzzle there are no arrows and no clue cells: the thick lines cut the board into regions, and a number in a region says how many cells of that region are shaded (a region with no number may hold any amount). Numbered cells are ordinary cells.</li>
         </ul>

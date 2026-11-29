@@ -1,4 +1,4 @@
-// The experimental Frame book (data/frame-experiment.csv): the pools tools/library/frame_*.csv, named by recipe and size so the parameters can be compared.
+// The experimental Frame book (data/frame-experiment.csv; not listed in the app, it opens from ?book=frame-experiment): the pools tools/library/frame_*.csv, named by recipe and size so the parameters can be compared.
 // Inspired by stefliew's 20x20 Yajilin on Logic Masters (logic-masters.de, puzzle 0006NR): arrows only round the border, pointing in, most of the rest void.
 // His puzzle puts an arrow on every third row and column and every arrow says 6; the break-in is a whole-board count that only works because that exact layout
 // was tuned.  This book deliberately does not copy it.  THE LAYOUT RULE (checked below, the build fails on a puzzle that breaks it):
@@ -59,7 +59,7 @@ const count = {};
 for (const p of out) { const k = `${p.recipe}-${p.cols}x${p.rows}`; count[k] = (count[k] || 0) + 1; p.name = `FRAME-${k}-${count[k]}`; p.lines = arrowLines(p); delete p.recipe; }
 fs.writeFileSync(root + 'data/frame-experiment.csv', toCsv(out));
 const manifestPath = root + 'data/manifest.json', m = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-const entry = { id: 'frame-experiment', name: 'Experiment: frame', file: 'data/frame-experiment.csv', count: out.length, label: 'Frame (experiment)', group: 'Bonus', sub: 'Frame', keepOrder: true, unaudited: true,
+const entry = { id: 'frame-experiment', name: 'Experiment: frame', file: 'data/frame-experiment.csv', count: out.length, label: 'Frame (experiment)', group: 'Bonus', sub: 'Frame', keepOrder: true, unaudited: true, hidden: true,      // hidden: Hint can take half a minute on these boards
   blurb: 'All arrows are on the border, pointing in. Inspired by stefliew\'s 20x20 Yajilin on Logic Masters (logic-masters.de, puzzle 0006NR).' };
 setBonusSub(m, 'Frame', '🖼️');
 const at = m.books.findIndex((b) => b.id === entry.id);
