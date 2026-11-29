@@ -253,10 +253,6 @@ Josh is excited by these four; **Regional** and **Diagonal** are built and merge
   "choose any n of the open cells", which is simpler); eight arrow glyphs and a direction set of eight in the generator
   (`pickDirection`, `rayOf`, `plantTightArrows`), rotation turns arrows by 2 of 8 steps, CSV `dir` letters need diagonals (`UR`? `Q E Z C`?).
   Strict Transparent Yajilin (diagonal arrows, transparent clue cells) is a later extension.
-- **Double Yajilin**: shade 1x2 dominoes instead of single cells; clues count dominoes in the arrow's direction (a domino counts when
-  it lies in the line; check the exact rule on GM Puzzles' posts before building). A box becomes two cells, so adjacency (dominoes may not
-  touch each other), the loop's free cells, the solver (domino placement is a new decision variable), rules, generator and drawing all change:
-  the biggest of the four.
 - **Two loops**: draw exactly two disjoint loops instead of one (every free cell is on one of them). Solver: the "one loop only" rule
   becomes "exactly two cycles" (a cycle may close while ANOTHER loop cell is outside it, but only once, and a final check for two); the
   loop generator builds a 2-factor with exactly two cycles (the merge step stops one cycle early); rules `noEarlyClose`, `closingCell`,
