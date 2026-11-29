@@ -12,6 +12,10 @@ const clueName = (P, k) => (P.clues[k].region
   : `${OP_SIGN[P.clues[k].op || '=']}${P.clues[k].n}${ARROWS[P.clues[k].d]} clue at ${cellName(P, P.clues[k].r * P.cols + P.clues[k].c)}`);
 const clueCell = (P, k) => P.clues[k].r * P.cols + P.clues[k].c;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+/** What a clue's line still has room for, when that is less than it needs. */
+const onlyRoomFor = (room) => `${room ? `only ${room}` : 'none'} would fit in what is left of its line`;
+const NAMED_CELLS = 4;        // up to this many cells are named in a sentence; more are called "the marked cells"
 
 /** Roles a highlighted cell can have (the board gives each its own color or texture, see style.css). */
 export const ROLES = {
@@ -230,19 +234,18 @@ export function explainStep(P, step, st = null) {
     case 'boxStarvesClueByPlacements': {
       const k = info.clue; role('focus', info.cell); role('clue', clueCell(P, k)); role('range', P.rays[k]);
       const more = plural(info.need, 'more box', 'more boxes');
-      if (!st) { text = `A box at ${N(info.cell)} would force lines, and then the ${clueName(P, k)} could not fit its boxes: it would still need ${info.need}, but only ${info.room} fit.`; break; }
+      if (!st) { text = `A box at ${N(info.cell)} would force lines, and then the ${clueName(P, k)} could not fit its boxes: it would still need ${info.need}, but ${onlyRoomFor(info.room)}.`; break; }
       const s2 = cloneState(st); s2.cell[info.cell] = SHADED; followLines(P, s2);
       chain = []; for (let x = 0; x < P.numEdges; x++) if (s2.e[x] === E_ON && st.e[x] !== E_ON) chain.push(x);
       role('problem', ...P.rays[k].filter((j) => st.cell[j] === 0 && s2.cell[j] === LOOP));          // the cells of the line the box takes away
       const groups = roomGroups(P, s2, k);
       const forced = chain.length ? 'the dashed lines' : 'lines';
       if (groups.length === info.room) {
-        const join = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
         const lead = `A box at ${N(info.cell)} would force ${forced}, and then the ${clueName(P, k)} could not fit its boxes: it would still need ${more}, but`;
         if (!groups.length) text = `${lead} no open cell is left on its line.`;
-        else if (groups.every((g) => g.length === 1)) text = `${lead} only ${join(groups.map((g) => N(g[0])))} ${groups.length === 1 ? 'is' : 'are'} left open on its line.`;
-        else text = `${lead} its open cells fall into only ${plural(groups.length, 'group')}: ${join(groups.map((g) => `{${g.map(N).join(', ')}}`))}. A group holds at most one box (its cells touch, or the cell between two of them would be left with one way out).`;
-      } else text = `A box at ${N(info.cell)} would force ${forced}, and then the ${clueName(P, k)} could not fit its boxes: it would still need ${more}, but only ${info.room} fit in what is left of its line.`;
+        else if (groups.every((g) => g.length === 1)) text = `${lead} only ${andList(groups.map((g) => N(g[0])))} ${groups.length === 1 ? 'is' : 'are'} left open on its line.`;
+        else text = `${lead} its open cells ${groups.length === 1 ? 'all fall into one group' : `fall into only ${groups.length} groups`}: ${andList(groups.map((g) => `{${g.map(N).join(', ')}}`))}. A group holds at most one box (its cells touch, or the cell between two of them would be left with one way out).`;
+      } else text = `A box at ${N(info.cell)} would force ${forced}, and then the ${clueName(P, k)} could not fit its boxes: it would still need ${more}, but ${onlyRoomFor(info.room)}.`;
       break;
     }
     case 'closingNeighbor':
@@ -287,7 +290,11 @@ export function explainStep(P, step, st = null) {
       role('range', info.cells);
       const boxes = (a) => (a[0] === a[1] ? `${a[0]}` : `${a[0]} to ${a[1]}`);
       const allBoxes = step.sets.every((x) => x[2] === SHADED), allDots = step.sets.every((x) => x[2] !== SHADED);
-      text = `Colour the board like a chessboard: the loop alternates colours, so the boxes leave light and dark cells ${info.diff === 0 ? 'level' : `${Math.abs(info.diff)} apart`}, ${P.regional ? 'and with the numbers that fixes' : 'which fixes'} how many boxes each colour holds (light ${boxes([info.range[0] + info.diff, info.range[1] + info.diff])}, dark ${boxes(info.range)}). That settles the marked cells: ${allBoxes ? (info.cells.length === 1 ? 'it is a box' : 'all are boxes') : allDots ? (info.cells.length === 1 ? 'it is a dot' : 'all are dots') : 'some are boxes, the others dots'}.`;
+      const n = info.cells.length;
+      const verdict = n <= NAMED_CELLS ? `So ${settled()}.`
+        : allBoxes || allDots ? `So the ${n} marked cells are all ${allBoxes ? 'boxes' : 'dots'}.`
+          : `That settles the ${n} marked cells: some are boxes, the others dots.`;
+      text = `Colour the board like a chessboard: the loop alternates colours, so the boxes leave light and dark cells ${info.diff === 0 ? 'level' : `${Math.abs(info.diff)} apart`}, ${P.regional ? 'and together with the region numbers that fixes' : 'which fixes'} how many boxes each colour holds (light ${boxes([info.range[0] + info.diff, info.range[1] + info.diff])}, dark ${boxes(info.range)}). ${verdict}`;
       break;
     }
     case 'regionPairs': {
@@ -427,7 +434,7 @@ export function explainStep(P, step, st = null) {
       }
       const what = info.assumed === 'off' ? `Without a line between ${N(a)} and ${N(b)}, the forced lines` : `A line between ${N(a)} and ${N(b)} would force lines that`;
       const more = plural(info.need, 'more box', 'more boxes');
-      text = `${what} ${info.assumed === 'off' ? 'would leave' : 'leave'} the ${clueName(P, k)} without room: it would still need ${more}, but only ${info.room} fit in what is left of its line. So there is ${info.assumed === 'off' ? 'a line' : 'no line'} there.`;
+      text = `${what} ${info.assumed === 'off' ? 'would leave' : 'leave'} the ${clueName(P, k)} short of room: it would still need ${more}, but ${onlyRoomFor(info.room)}. So there is ${info.assumed === 'off' ? 'a line' : 'no line'} there.`;
       break;
     }
     case 'dotShortChain':

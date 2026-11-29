@@ -327,7 +327,7 @@
   "hardest": true,
   "cells": "020020200202122221220020212212020020",
   "edges": "111000101001100000001000000000000000110000001001010000000001101000101000",
-  "text": "Colour the board like a chessboard: the loop alternates colours, so the boxes leave light and dark cells level, and with the numbers that fixes how many boxes each colour holds (light 3, dark 3). That settles the marked cells: it is a box."
+  "text": "Colour the board like a chessboard: the loop alternates colours, so the boxes leave light and dark cells level, and together with the region numbers that fixes how many boxes each colour holds (light 3, dark 3). So D4 is a box."
  },
  {
   "rule": "crossingParity",
@@ -387,7 +387,7 @@
   "hardest": true,
   "cells": "0000000000020020220000000000200002202200000000000000220002000200000000020000202000200200100000000000",
   "edges": "00000000000000000000001110000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000001000000000000000000000000000000000000000000000",
-  "text": "Without a line between D2 and E2, the forced lines would leave the 2→ clue at A3 without room: it would still need 2 more boxes, but only 1 fit in what is left of its line. So there is a line there."
+  "text": "Without a line between D2 and E2, the forced lines would leave the 2→ clue at A3 short of room: it would still need 2 more boxes, but only 1 would fit in what is left of its line. So there is a line there."
  },
  {
   "rule": "segmentForcesLines",

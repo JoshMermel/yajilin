@@ -402,7 +402,7 @@ Colour the board like a chessboard: the loop alternates colours, so light boxes 
 
 *G6x6_s3001_11, 6×6: the board after 28 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "Colour the board like a chessboard: the loop alternates colours, so the boxes leave light and dark cells level, and with the numbers that fixes how many boxes each colour holds (light 3, dark 3). That settles the marked cells: it is a box."
+Hint says: "Colour the board like a chessboard: the loop alternates colours, so the boxes leave light and dark cells level, and together with the region numbers that fixes how many boxes each colour holds (light 3, dark 3). So D4 is a box."
 
 ---
 
@@ -462,7 +462,7 @@ Hint says: "A box at H2 would force the dashed lines, and then the 1→ clue at 
 
 *FRAME-irr_mix_10_a, 10×10: the board after 23 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "Without a line between D2 and E2, the forced lines would leave the 2→ clue at A3 without room: it would still need 2 more boxes, but only 1 fit in what is left of its line. So there is a line there."
+Hint says: "Without a line between D2 and E2, the forced lines would leave the 2→ clue at A3 short of room: it would still need 2 more boxes, but only 1 would fit in what is left of its line. So there is a line there."
 
 ---
 

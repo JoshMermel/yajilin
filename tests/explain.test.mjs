@@ -163,3 +163,28 @@ test('hint texts and highlights: no "exit" role, an imagined step names the clue
   }
   assert.ok(imagined > 0 && checkedClues > 0, `imagined ${imagined}, clue claims checked ${checkedClues}`);
 });
+
+test('a starved clue says what would fit, and a colour step names the cells it settles', async () => {
+  const fs = await import('node:fs');
+  const { parseCsv, initialState } = await import('../js/logic.js');
+  const { RULES, nextStep, applySets } = await import('../js/rating.js');
+  const rules = RULES.filter((r) => ['colorBalance', 'segmentStarvesClue', 'boxStarvesClueByPlacements'].includes(r.id));
+  const seen = new Set();
+  for (const book of ['8x8', 'regional-dominoes-10x10']) {
+    for (const raw of parseCsv(fs.readFileSync(new URL(`../data/${book}.csv`, import.meta.url), 'utf8')).filter((_, i) => i % 12 === 0)) {
+      const P = compile(raw), st = initialState(P);
+      for (let k = 0; k < 120; k++) {
+        const step = nextStep(P, st);
+        if (!step) break;
+        for (const r of rules) for (const f of r.find(P, st, { upto: 99 }).slice(0, 2)) {
+          const { text } = explainStep(P, { rule: r.id, tier: r.tier, weight: r.weight, sets: f.sets, info: f.info }, st);
+          assert.doesNotMatch(text, /only \d+ fit\b|only 0 |marked cells: (it|all)|without room|into only 1 /, text);
+          if (r.id === 'colorBalance' && f.info.cells.length <= 4) assert.match(text, /\. So [A-Z]+\d+.* (is a|are) (box|boxes|dot|dots)\.$/, text);
+          seen.add(r.id);
+        }
+        if (!applySets(st, step.sets)) break;
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(), rules.map((r) => r.id).sort(), 'each sentence was met');
+});
