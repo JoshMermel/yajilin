@@ -1,7 +1,7 @@
 // Find one worked example for every rule the Hint button can show, for docs/how_to_solve.md and the hidden "armory" book.
 //
 // An example is a position a player reaches by pressing Hint and marking what it says, again and again, from the empty board (just
-// what js/main.js does: the solver position is rebuilt from the marks, nextMarkableStep picks the step, the player marks its first
+// what js/hintui.js does: the solver position is rebuilt from the marks, nextMarkableStep picks the step, the player marks its first
 // firing). The first time a rule is the one shown, that position is the example, and the Hint button there shows that rule. Pressing
 // Hint all the way through the puzzle therefore always reaches it.
 //
@@ -27,7 +27,7 @@ const root = new URL('..', import.meta.url).pathname;
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const KEEP = 6;                                       // candidates kept per rule
 
-/** The solver position for a set of marks (cells: 0 blank, 1 box, 2 dot; edges: 0/1), as main.js's solverState builds it. */
+/** The solver position for a set of marks (cells: 0 blank, 1 box, 2 dot; edges: 0/1), as hintui.js's solverState builds it. */
 function positionOf(P, cells, edges) {
   const st = initialState(P);
   for (let i = 0; i < P.N; i++) {

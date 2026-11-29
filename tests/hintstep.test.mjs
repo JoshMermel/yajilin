@@ -8,7 +8,7 @@ import { nextMarkableStep, isMarkable } from '../js/hintstep.js';
 const root = new URL('..', import.meta.url).pathname;
 const load = (id) => parseCsv(fs.readFileSync(`${root}data/${id}.csv`, 'utf8')).map(compile);
 
-// the player's marks as a solver position, the way main.js builds it: shaded, dot and segment only (there is no "no segment" mark)
+// the player's marks as a solver position, the way hintui.js builds it: shaded, dot and segment only (there is no "no segment" mark)
 const marksToState = (P, m) => {
   const st = initialState(P);
   for (let i = 0; i < P.N; i++) { if (P.clueAt[i] >= 0) continue; if (m.cells[i] === 1) st.cell[i] = SHADED; else if (m.cells[i] === 2) st.cell[i] = LOOP; }

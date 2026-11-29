@@ -1,11 +1,11 @@
 // Rates yajilin puzzles by the deduction rules a human needs to solve them. The same rule table will drive the
-// Hint button, so ratings, hints and docs cannot drift apart (see README, "Difficulty").
+// Hint button, so ratings, hints and docs cannot drift apart (see docs/difficulty.md).
 //
 // The solver always applies the easiest applicable rule and never looks at the stored solution. A puzzle's `rules`
 // value is the hardest rule it needed ('unsolved' if the rules got stuck); its `tier` is that rule's tier and its
 // `score` the weighted sum of every step taken (plus a penalty per cell left undetermined).
 //
-// The rules are in the RULES table at the bottom (each with its tier, cost and a one-line label) and in README.md, "Difficulty", which
+// The rules are in the RULES table at the bottom (each with its tier, cost and a one-line label) and in docs/difficulty.md, which
 // lists them in the order a person meets them (cheapest first) with an example each. In short, by tier:
 //   Beginner  clue counting (clueDone, clueFull, clueTight, rangeSameOne), boxes never touch (shadedNeighbor), dead ends and forced exits,
 //             corners and corridors (tightCell), not closing the loop early (noEarlyClose, sameSegmentExits, closingCell)
