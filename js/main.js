@@ -78,6 +78,15 @@ function isPristine(m) {
 
 // ---- automatic dots: the rules live in js/marks.js (reasonsOf, reconcile, applyAutoDots); `settings.autoDots` says whether they are on.
 const reconcile = (P, prev, cur) => reconcileDots(P, prev, cur, settings.autoDots);
+/**
+ * Make a stored position (a save, or an undo step kept from an earlier visit) agree with the switch. Off: no automatic dots. On: none that has
+ * lost its reasons, and none are added, so dots the player cleared stay cleared.
+ */
+function settleDots(P, m) {
+  if (settings.autoDots) reconcileDots(P, null, m, false);
+  else applyAutoDots(P, m, false);
+  return m;
+}
 
 /** The empty board (with automatic dots for reasons that exist from the start: pre-placed boxes, clues of 0). */
 function freshMarks(P) {
@@ -157,7 +166,7 @@ function redo() {
   save(); refresh();
 }
 function reset() {
-  if (isPristine(state.marks)) return;
+  if (!state.P || isPristine(state.marks)) return;
   state.undo.push(snapshot()); state.redo = [];
   state.marks = freshMarks(state.P);
   save(); refresh();
@@ -241,8 +250,33 @@ function load(P) {
   } catch { m = null; /* corrupt save: start fresh */ }
   if (!m) return freshMarks(P);
   for (const i of P.boxIdx) m.cells[i] = 1;
-  if (!settings.autoDots) applyAutoDots(P, m, false);      // a save made with automatic dots on shows none while they are off
-  return m;
+  return settleDots(P, m);
+}
+
+// ---- undo and redo, kept for each puzzle while the page is open (never written to storage), in the ORIGINAL orientation like the saves
+const histories = new Map();          // puzzle hash -> { now, undo, redo }
+const copyMarks = (m) => ({ cells: m.cells.slice(), edges: m.edges.slice(), auto: m.auto.slice() });
+/** The same position as far as the player is concerned (automatic dots do not count). */
+function samePosition(a, b) {
+  const own = (m, i) => (m.cells[i] === 2 && m.auto[i] ? 0 : m.cells[i]);
+  return a.edges.every((v, i) => v === b.edges[i]) && a.cells.every((_, i) => own(a, i) === own(b, i));
+}
+/** Remember the shown puzzle's history before another one (or the same one again) is opened. */
+function keepHistory() {
+  const P = state.P;
+  if (!P) return;
+  const back = (m) => (P.rotated ? turnMarks(m, state.orig.rows, state.orig.cols, false) : copyMarks(m));
+  const key = puzzleHash(P);
+  if (!state.undo.length && !state.redo.length) histories.delete(key);
+  else histories.set(key, { now: back(state.marks), undo: state.undo.map(back), redo: state.redo.map(back) });
+}
+/** The history kept for the puzzle just loaded, if the board is still where it was left (not, say, changed since in another tab). */
+function restoreHistory(P) {
+  const h = histories.get(puzzleHash(P));
+  const turn = (m) => settleDots(P, P.rotated ? turnMarks(m, state.orig.rows, state.orig.cols, true) : copyMarks(m));
+  const same = h && samePosition(turn(h.now), state.marks);
+  state.undo = same ? h.undo.map(turn) : [];
+  state.redo = same ? h.redo.map(turn) : [];
 }
 
 const solvedSet = () => { try { return new Set(JSON.parse(store.get('yj_solved') || '[]')); } catch { return new Set(); } };
@@ -271,7 +305,7 @@ function toast(msg) {
   t.classList.remove('hint', 'below', 'ghost');
   t.textContent = msg; t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+  toastTimer = setTimeout(() => { t.hidden = true; }, Math.max(3500, msg.length * 70));     // a long message stays longer
 }
 // A message that sits in the page under the board keeps its space when it goes away (invisible, not removed): taking it out would shorten the page,
 // the board would jump under the pointer, and the click that dismissed it would land on the wrong cell.
@@ -289,16 +323,21 @@ function dismissToast() {
 // a click anywhere dismisses a message (the Hint button itself is exempt: pressing it again shows the next step)
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#hint-btn')) dismissToast(); }, true);
 
+// A puzzle with no stored solution is solved here, with a limit on the search so that one without any solution cannot freeze the page
+// (the limit shrinks on big boards, where each step of the search costs more).
+const solveLimit = (P) => Math.max(2000, Math.round(8e6 / P.N));
 function solutionOf(P) {
-  if (!P._sol) {
+  if (P._sol === undefined) {
     if (P.solution) P._sol = decodeSolution(P, P.solution);
-    else { const r = solve(P, { limit: 1 }); P._sol = r.solutions[0] || null; }
+    else { const r = solve(P, { limit: 1, maxNodes: solveLimit(P) }); P._sol = r.solutions[0] || null; }
   }
   return P._sol;
 }
 
 function checkSoFar() {
-  const P = state.P, m = state.marks, sol = solutionOf(P);
+  const P = state.P, m = state.marks;
+  if (!P) return;
+  const sol = solutionOf(P);
   if (!sol) { toast('This puzzle has no solution on file.'); return; }
   let wrong = 0, marked = 0;
   for (let i = 0; i < P.N; i++) {
@@ -327,6 +366,7 @@ function solverState() {
 
 function hint() {
   const P = state.P, m = state.marks;
+  if (!P) return;
   if (state.solved) { toast('Already solved!'); return; }
   const sig = signature();
   const h = state.hint;
@@ -459,27 +499,48 @@ async function fetchBook(entry) {
   return raw;
 }
 
+let bookRequest = 0;       // books load at their own pace: only the latest one asked for is shown
 async function openBook(id, idx = 0) {
   const entry = state.books.find((b) => b.id === id) || state.books[0];
   if (!entry) { $('puz-info').textContent = 'No puzzle books found.'; return; }
-  const raw = await fetchBook(entry);
-  state.book = { id: entry.id, name: entry.name, puzzles: raw.map(compile) };
+  const request = ++bookRequest;
+  let puzzles;
+  try {
+    puzzles = (await fetchBook(entry)).map(compile);
+    if (!puzzles.length) throw new Error(`no puzzles in ${entry.file || entry.name}`);
+  } catch (err) {
+    if (request === bookRequest) bookFailed(entry, err);
+    return;
+  }
+  if (request !== bookRequest) return;
+  state.book = { id: entry.id, name: entry.name, puzzles };
   recordBookSolved();
   syncBookButton();
-  $('puz-total').textContent = state.book.puzzles.length;
-  $('puz-num').max = state.book.puzzles.length;
-  openPuzzle(Math.min(Math.max(idx, 0), state.book.puzzles.length - 1));
+  $('puz-total').textContent = puzzles.length;
+  $('puz-num').max = puzzles.length;
+  const whole = Math.trunc(idx) || 0;              // (?puzzle=2.5, or a number that is none)
+  openPuzzle(Math.min(Math.max(whole, 0), puzzles.length - 1));
+}
+/** Say that a book could not be loaded: over the board if one is showing (it stays), else in its place. */
+function bookFailed(entry, err) {
+  console.error(err);
+  const msg = `Could not load "${entry.label || entry.name}".`;
+  if (state.book) { toast(msg); return; }
+  syncBookButton();
+  $('puz-info').textContent = `${msg} Choose another book, or check your connection and reload.`;
 }
 
 function openPuzzle(idx) {
   const book = state.book;
   if (!book || !book.puzzles.length) return;
+  board.cancel();                       // a stroke still being drawn belongs to the puzzle on screen: drop it before leaving
+  keepHistory();
   state.idx = idx;
   state.flip = false;
   const orig = state.orig = book.puzzles[idx];
   const P = state.P = shownPuzzle(orig);
   state.marks = load(P);
-  state.undo = []; state.redo = [];
+  restoreHistory(P);
   state.solved = false;
   board.setPuzzle(P);
   fitBoard();
@@ -534,29 +595,49 @@ window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer
 
 // A CSV the player loaded from disk is remembered (the latest one), so a reload, or a link with ?book=file:name.csv, finds it again.
 function rememberFileBook(name, text) { store.set('yj_file_book', JSON.stringify({ name, text })); }
+/** The puzzles of a CSV file's text, once every one of them has parsed and compiled; throws, saying why, otherwise. */
+function readCsvBook(text) {
+  const puzzles = parseCsv(text);
+  if (!puzzles.length) throw new Error('no puzzles found in it');
+  puzzles.forEach((p, i) => { try { compile(p); } catch (err) { throw new Error(`puzzle ${i + 1}: ${err.message}`); } });
+  return puzzles;
+}
 function restoreFileBook() {
+  let f = null;
   try {
-    const f = JSON.parse(store.get('yj_file_book') || 'null');
-    const puzzles = f && parseCsv(f.text);
-    if (puzzles && puzzles.length) state.books.push({ id: `file:${f.name}`, name: f.name, puzzles });
-  } catch { /* unreadable: forget it */ }
+    f = JSON.parse(store.get('yj_file_book') || 'null');
+    if (f) state.books.push({ id: `file:${f.name}`, name: f.name, puzzles: readCsvBook(f.text) });
+  } catch (err) {                                     // unreadable: leave it out
+    console.error(err);
+    store.del('yj_file_book');                        // (kept by an older version, which did not check it first: say so once)
+    if (f) toast(`Could not read your file "${f.name}": ${err.message}`);
+  }
 }
 
 async function init() {
-  let manifest = { books: [] };
-  try { manifest = await (await fetch('data/manifest.json')).json(); } catch { /* none yet */ }
+  let manifest = { books: [] }, failed = false;
+  try {
+    const res = await fetch('data/manifest.json');
+    if (!res.ok) throw new Error(`data/manifest.json: ${res.status}`);
+    manifest = await res.json();
+  } catch (err) { console.error(err); failed = true; }
   state.books = manifest.books || [];
   state.groups = manifest.groups || [];
   restoreFileBook();
-  if (!state.books.length) { $('puz-info').textContent = 'No puzzle books yet. Load a CSV in Settings.'; return; }
+  if (!state.books.length) {
+    syncBookButton();
+    $('puz-info').textContent = failed ? 'Could not load the puzzle books. Check your connection and reload, or load a CSV in Settings.' : 'No puzzle books yet. Load a CSV in Settings.';
+    return;
+  }
+  if (failed) toast('Could not load the puzzle books. Showing your file.');
   const params = new URLSearchParams(location.search);
   let last = null;
   try { last = JSON.parse(store.get('yj_last') || 'null'); } catch { /* ignore */ }
   let bookId = params.get('book') || (last && last.book) || manifest.default || state.books[0].id;
   const known = state.books.some((b) => b.id === bookId);
   if (!known) bookId = manifest.default || state.books[0].id;      // a remembered or linked book that no longer exists: start at the default
-  const idx = !known ? 0 : params.has('puzzle') ? +params.get('puzzle') - 1 : (last && last.book === bookId ? last.idx : 0);
-  await openBook(bookId, Number.isFinite(idx) ? idx : 0);
+  const idx = !known ? 0 : params.has('puzzle') ? Math.trunc(+params.get('puzzle')) - 1 : (last && last.book === bookId ? last.idx : 0);
+  await openBook(bookId, idx);
 }
 
 // ------------------------------------------------------------ wiring
@@ -565,7 +646,7 @@ async function init() {
 const step = (d) => { if (!state.book) return; const j = state.idx + d; if (j >= 0 && j < state.book.puzzles.length) openPuzzle(j); };
 $('prev-puz').addEventListener('click', () => step(-1));
 $('next-puz').addEventListener('click', () => step(1));
-$('puz-num').addEventListener('change', (e) => { if (state.book) openPuzzle(Math.min(Math.max((+e.target.value || 1) - 1, 0), state.book.puzzles.length - 1)); });
+$('puz-num').addEventListener('change', (e) => { if (state.book) openPuzzle(Math.min(Math.max((Math.trunc(+e.target.value) || 1) - 1, 0), state.book.puzzles.length - 1)); });
 $('undo-btn').addEventListener('click', undo);
 $('redo-btn').addEventListener('click', redo);
 $('reset-btn').addEventListener('click', reset);
@@ -716,7 +797,7 @@ function renderBookPicker(view = {}) {
     const total = b.count ?? (b.puzzles ? b.puzzles.length : null), done = bookSolved()[b.id] || 0;
     return { text: total === null ? '' : done ? `${done} / ${total} solved` : `${total} puzzles`, done: total !== null && done > 0 && done === total };
   };
-  const pick = (b) => { bookModal.close(); if (!isCurrent(b)) openBook(b.id, 0); };
+  const pick = (b) => { bookModal.close(); if (isCurrent(b)) bookRequest++; else openBook(b.id, 0); };     // picking the book on screen drops one still loading
   const show = (v) => renderBookPicker(v);
 
   // a card for a group or sub-category: icon, name, blurb and a line saying what is inside
@@ -886,6 +967,7 @@ clearBtn.addEventListener('click', () => {
   if (!clearBtn.classList.contains('danger-btn--confirm')) { clearBtn.classList.add('danger-btn--confirm'); clearBtn.textContent = 'Are you sure?'; return; }
   try { Object.keys(localStorage).filter((k) => k.startsWith('yj_save_') || k === 'yj_solved' || k === 'yj_book_solved').forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
   disarmClear();
+  histories.clear(); state.undo = []; state.redo = [];       // the history goes with the progress
   if (state.P) openPuzzle(state.idx);
   toast('Saved progress cleared.');
 });
@@ -894,8 +976,15 @@ $('csv-file').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
-  const text = await f.text(), puzzles = parseCsv(text);
-  if (!puzzles.length) { toast('No puzzles found in that file.'); return; }
+  let text, puzzles;
+  try {
+    text = await f.text();
+    puzzles = readCsvBook(text);
+  } catch (err) {
+    settingsModal.close();
+    toast(`Could not load "${f.name}": ${err.message}`);
+    return;
+  }
   rememberFileBook(f.name, text);
   const id = `file:${f.name}`;
   state.books = state.books.filter((b) => b.id !== id);

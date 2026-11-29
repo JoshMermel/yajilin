@@ -436,20 +436,34 @@ export function cluesToString(clues, hex = false) {
   return clues.map((c) => (c.region ? `${c.r}:${c.c}:G:${c.n}` : c.n < 0 ? `${c.r}:${c.c}:V:-1` : `${c.r}:${c.c}:${letters[c.d]}:${c.op || ''}${c.n}`)).join(';');
 }
 
+/** A row or column number as written: digits only (an empty field must not read as 0). */
+const cellIndex = (s, t) => { if (!/^\s*\d+\s*$/.test(s)) throw new Error(`bad position in "${t}"`); return +s; };
+
 export function cluesFromString(s, hex = false) {
   if (!s) return [];
   const letters = hex ? HEX_DIR_LETTERS : DIR_LETTERS;
   return s.split(';').map((t) => {
-    const [r, c, d, nField] = t.split(':');
+    const parts = t.split(':');
+    if (parts.length !== 4) throw new Error(`bad clue "${t}" (a clue is row:column:direction:number)`);
+    const [rs, cs, d, nField] = parts, r = cellIndex(rs, t), c = cellIndex(cs, t);
     const m = /^(>=|<=|!=)?(-?\d+)$/.exec(nField), n = m ? +m[2] : NaN;
     if (!m) throw new Error(`bad clue number "${nField}" in "${t}"`);
-    if (d === 'G') return { r: +r, c: +c, d: 0, n, region: true };
-    return n < 0 ? { r: +r, c: +c, d: 0, n: -1 } : { r: +r, c: +c, d: letters.indexOf(d), n, ...(m[1] ? { op: m[1] } : {}) };
+    if (d === 'G') {
+      if (n < 0) throw new Error(`bad clue number "${nField}" in "${t}"`);
+      return { r, c, d: 0, n, region: true };
+    }
+    if (n < 0) return { r, c, d: 0, n: -1 };
+    if (d.length !== 1 || !letters.includes(d)) throw new Error(`bad direction "${d}" in "${t}"`);
+    return { r, c, d: letters.indexOf(d), n, ...(m[1] ? { op: m[1] } : {}) };
   });
 }
 
 export const boxesToString = (boxes) => (boxes || []).map((b) => `${b.r}:${b.c}`).join(';');
-export const boxesFromString = (s) => (s ? s.split(';').map((t) => { const [r, c] = t.split(':'); return { r: +r, c: +c }; }) : []);
+export const boxesFromString = (s) => (s ? s.split(';').map((t) => {
+  const parts = t.split(':');
+  if (parts.length !== 2) throw new Error(`bad box "${t}" (a box is row:column)`);
+  return { r: cellIndex(parts[0], t), c: cellIndex(parts[1], t) };
+}) : []);
 
 /** A regional puzzle's regions: one region id per cell, joined by '.' (a ninth column only regional puzzles have). */
 /**
@@ -499,21 +513,41 @@ export function toCsv(puzzles) {
   return [hex ? CSV_HEADER_HEX : regional ? CSV_HEADER_REGIONAL : CSV_HEADER, ...puzzles.map(rowOf)].join('\n') + '\n';
 }
 
+/** The longest side a CSV puzzle may have (the compiled tables hold cell and edge numbers in 16 bits). */
+export const MAX_SIDE = 100;
+
+/** One CSV row as a puzzle; throws, saying what is wrong, on a row that is not one. */
+function puzzleFromRow(t) {
+  const [name, rows, cols, clues, solution, rules, tier, score, boxes, regions, grid] = t.split(',');
+  const side = (s, what) => { const n = /^\s*\d+\s*$/.test(s ?? '') ? +s : 0; if (n < 1 || n > MAX_SIDE) throw new Error(`${what} must be a whole number from 1 to ${MAX_SIDE}, not "${s ?? ''}"`); return n; };
+  if (grid && grid !== 'hex') throw new Error(`unknown grid "${grid}"`);
+  const hex = grid === 'hex';
+  const p = {
+    name, rows: side(rows, 'rows'), cols: side(cols, 'cols'), clues: cluesFromString(clues, hex), boxes: boxesFromString(boxes),
+    solution: solution || '', rules: rules || '', tier: tier || '', score: score === undefined || score === '' ? null : +score,
+  };
+  const N = p.rows * p.cols;
+  for (const [what, list] of [['clue', p.clues], ['box', p.boxes]]) {
+    for (const x of list) if (x.r >= p.rows || x.c >= p.cols) throw new Error(`a ${what} at ${x.r}:${x.c} is off the ${p.rows} by ${p.cols} board`);
+  }
+  if (p.solution && p.solution.length !== N) throw new Error(`the solution has ${p.solution.length} characters for ${N} cells`);
+  if (regions) {
+    p.regions = regionsFromString(regions);
+    if (p.regions.length !== N) throw new Error(`regions has ${p.regions.length} entries for ${N} cells`);
+    if (!p.regions.every((g) => Number.isInteger(g) && g >= 0 && g < N)) throw new Error('a region number is not a whole number below the number of cells');
+  }
+  if (hex) p.grid = 'hex';
+  return p;
+}
+
+/** The puzzles of a CSV file. Blank lines, '#' comments and a header line (not required) are skipped; a bad row throws, naming its line. */
 export function parseCsv(text) {
   const out = [];
-  for (const line of text.split(/\r?\n/)) {
+  text.split(/\r?\n/).forEach((line, k) => {
     const t = line.trim();
-    if (!t || t.startsWith('#') || t.startsWith('name,')) continue;
-    const [name, rows, cols, clues, solution, rules, tier, score, boxes, regions, grid] = t.split(',');
-    const hex = grid === 'hex';
-    const p = {
-      name, rows: +rows, cols: +cols, clues: cluesFromString(clues, hex), boxes: boxesFromString(boxes),
-      solution: solution || '', rules: rules || '', tier: tier || '', score: score === undefined || score === '' ? null : +score,
-    };
-    if (regions) p.regions = regionsFromString(regions);
-    if (hex) p.grid = 'hex';
-    out.push(p);
-  }
+    if (!t || t.startsWith('#') || /^name\s*,\s*rows\s*,/i.test(t)) return;
+    try { out.push(puzzleFromRow(t)); } catch (err) { throw new Error(`line ${k + 1}: ${err.message}`); }
+  });
   return out;
 }
 
