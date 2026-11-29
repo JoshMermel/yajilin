@@ -183,6 +183,7 @@ button.ghost { background: transparent; }
   background: var(--text-primary); color: var(--bg-white); padding: 8px 14px; border-radius: 8px; cursor: pointer;
 }
 .toast[hidden] { display: none; }
+.toast.busy { pointer-events: none; }       /* looking for a hint: the board under the message stays usable */
 .toast.below { position: static; transform: none; margin: 12px auto 0; width: min(560px, 94vw); }   /* a hint that would cover the board sits under it instead */
 .toast.ghost { visibility: hidden; }   /* a dismissed in-page message: gone, but its space stays so the board does not move */
 .toast.hint { text-align: left; width: min(560px, 94vw); line-height: 1.4; }

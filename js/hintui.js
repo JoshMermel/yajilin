@@ -1,16 +1,31 @@
 // The Hint button: asks the draft solver for a next step and shows it, on the board and in the message box.
-import { colName, initialState, E_ON, SHADED, LOOP, UNKNOWN } from './logic.js';
-import { hexNextStep, describeHexStep } from './hexhint.js';
-import { nextMarkableStep, reliesOn } from './hintstep.js';
+import { colName, initialState, E_ON, SHADED, LOOP } from './logic.js';
+import { describeHexStep } from './hexhint.js';
+import { runHintTask } from './hintwork.js';
+import { makeHintRunner } from './hintrunner.js';
 import { explainStep, ROLES, KEYED_ROLES, ruleName } from './explain.js';
 import { $ } from './dom.js';
 import { toast, retireToast, holdToast } from './toast.js';
 
-/** `state` is the app's state, `analyse` what the board is drawn with, `solutionOf` the puzzle's solution or null. */
+const THINKING_AFTER = 250;       // ms: a quicker step shows no "looking" message
+
+/**
+ * `state` is the app's state, `analyse` what the board is drawn with, `solutionOf` the puzzle's solution or null. Returns { cancel },
+ * to be called whenever the board changes: a step still being looked for belongs to the position that was there.
+ */
 export function setupHint({ state, board, analyse, solutionOf }) {
+  const runner = makeHintRunner({ createWorker: () => new Worker(new URL('./hintworker.js', import.meta.url), { type: 'module' }), runHere: runHintTask });
+  let waiting = null;             // { timer } while a step is being looked for
+
+  function cancel() {
+    runner.cancel();
+    clearTimeout(waiting?.timer);
+    waiting = null;
+  }
+
   function dismissToast() {
     const t = $('toast');
-    if (t.hidden || t.classList.contains('ghost')) return;
+    if (t.hidden || t.classList.contains('ghost') || t.classList.contains('busy')) return;     // "looking for a step" stays until there is one
     retireToast(t);
     if (state.hint && state.hint.visible) { state.hint.visible = false; board.render(state.marks, analyse()); } // dismissed: keep our place in the cycle
   }
@@ -39,51 +54,58 @@ export function setupHint({ state, board, analyse, solutionOf }) {
     if (h && h.sig === sig) {
       if (h.visible && h.kind === 'step') h.idx = (h.idx + 1) % h.res.firings.length; // pressing again: the next step of the same rule
       h.visible = true;
-    } else {
-      const sol = solutionOf(P);
-      const wrongCells = [], wrongEdges = [];
-      if (sol) {
-        for (let i = 0; i < P.N; i++) {
-          if ((m.cells[i] === 1 && sol.cell[i] !== SHADED) || (m.cells[i] === 2 && sol.cell[i] !== LOOP)) wrongCells.push(i);
-        }
-        for (let x = 0; x < P.numEdges; x++) if (m.edges[x] && sol.e[x] !== E_ON) wrongEdges.push(x);
-      }
-      if (wrongCells.length || wrongEdges.length) {
-        state.hint = { sig, kind: 'wrong', visible: true, wrongCells, wrongEdges };
-      } else {
-        const st = solverState();
-        const t0 = performance.now();
-        if (P.hex) {                                 // hex boards: the machine's own reasoning (js/hexhint.js), not the square rules
-          const step = hexNextStep(P, st), ms = Math.round(performance.now() - t0);
-          if (step) state.hint = { sig, kind: 'hexstep', visible: true, step, ms };
-          else {
-            const undecided = [];
-            for (let i = 0; i < P.N; i++) if (st.cell[i] === UNKNOWN) undecided.push(i);
-            state.hint = { sig, kind: 'stuck', visible: true, undecided, ms };
-          }
-          showHint();
-          return;
-        }
-        const next = nextMarkableStep(P, st);       // skips steps that only rule a segment out (nothing to mark); see js/hintstep.js
-        const res = next && next.res;
-        const ms = Math.round(performance.now() - t0);
-        if (!res) {
-          const undecided = [];
-          for (let i = 0; i < P.N; i++) if (st.cell[i] === UNKNOWN) undecided.push(i);
-          state.hint = { sig, kind: 'stuck', visible: true, undecided, ms };
-        } else {
-          state.hint = { sig, kind: 'step', visible: true, res, idx: 0, ms, st, background: next.background };
-        }
-      }
+      showHint();
+      return;
     }
-    showHint();
+    if (waiting) { showWaiting(); return; }           // still looking (a change to the board would have cancelled that)
+    const sol = solutionOf(P);
+    const wrongCells = [], wrongEdges = [];
+    if (sol) {
+      for (let i = 0; i < P.N; i++) {
+        if ((m.cells[i] === 1 && sol.cell[i] !== SHADED) || (m.cells[i] === 2 && sol.cell[i] !== LOOP)) wrongCells.push(i);
+      }
+      for (let x = 0; x < P.numEdges; x++) if (m.edges[x] && sol.e[x] !== E_ON) wrongEdges.push(x);
+    }
+    if (wrongCells.length || wrongEdges.length) {
+      state.hint = { sig, kind: 'wrong', visible: true, wrongCells, wrongEdges };
+      showHint();
+      return;
+    }
+    waiting = { timer: setTimeout(showWaiting, THINKING_AFTER) };
+    runner.run({ kind: 'step', P, st: solverState() }, (err, found) => {
+      clearTimeout(waiting.timer);
+      waiting = null;
+      if (err) { console.error(err); toast('Hint failed on this position.'); return; }
+      state.hint = { sig, visible: true, idx: 0, relies: [], ...found };
+      showHint();
+    });
   }
 
-  function showHint() {
+  function showWaiting() {
+    const t = $('toast');
+    holdToast();
+    t.classList.remove('ghost', 'below');
+    t.classList.add('hint', 'busy');
+    t.textContent = 'Looking for a step… On some boards this takes a while.';
+    t.hidden = false;
+  }
+
+  /** Which skipped facts the shown step needs can take as long to work out as the step: it is added to the panel when it is known. */
+  function askWhatItReliesOn(h, idx) {
+    if (h.asking === idx && runner.busy) return;
+    h.asking = idx;
+    runner.run({ kind: 'relies', P: state.P, st: h.st, rule: h.res.rule, firing: h.res.firings[idx], background: h.background }, (err, texts) => {
+      if (err) console.error(err);
+      h.relies[idx] = texts || [];
+      if (state.hint === h && h.visible && h.idx === idx && h.relies[idx].length) showHint({ scroll: false });
+    });
+  }
+
+  function showHint({ scroll = true } = {}) {
     const h = state.hint, P = state.P;
     const t = $('toast');
     holdToast();
-    t.classList.remove('ghost');
+    t.classList.remove('ghost', 'busy');
     t.classList.add('hint');
     t.replaceChildren();
     const line = (cls, text) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = text; t.appendChild(d); };
@@ -134,9 +156,10 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       overlay = { roles: e.roles, shaded: e.targets.shaded, loop: e.targets.loop, segOn: e.targets.segOn, segOff: e.targets.segOff, chain: e.chain, imagined: e.imagined };
       line('hint-meta', `${ruleName(e.rule)} · ${e.tier}`);
       line('', e.text);
-      if (h.background && h.background.length) {     // the skipped "no segment here" facts this step needs (not the ones merely passed on the way): see reliesOn
-        const used = reliesOn(P, h.st, h.res.rule, f, h.background), shown = used.slice(-2);
-        if (shown.length) line('hint-more', `Relies on: ${shown.map((b) => b.text).join(' ')}${used.length > shown.length ? ` (and ${used.length - shown.length} more)` : ''}`);
+      const used = h.relies[h.idx];          // the skipped "no segment here" facts this step needs (not the ones merely passed on the way): see reliesOn
+      if (used?.length) {
+        const shown = used.slice(-2);
+        line('hint-more', `Relies on: ${shown.join(' ')}${used.length > shown.length ? ` (and ${used.length - shown.length} more)` : ''}`);
       }
       legend(e.roles, e.chain, e.imagined);
       if (h.res.firings.length > 1) line('hint-more', `${h.idx + 1} of ${h.res.firings.length} steps of this rule; press Hint for the next.`);
@@ -148,10 +171,12 @@ export function setupHint({ state, board, analyse, solutionOf }) {
     if (tr.top < b.bottom && tr.bottom > b.top) {
       t.classList.add('below');
       const r = t.getBoundingClientRect();
-      if (r.bottom > innerHeight) t.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      if (scroll && r.bottom > innerHeight) t.scrollIntoView({ block: 'end', behavior: 'smooth' });
     }
     board.render(state.marks, analyse(), overlay);
+    if (h.kind === 'step' && h.background.length && h.relies[h.idx] === undefined) askWhatItReliesOn(h, h.idx);
   }
 
   $('hint-btn').addEventListener('click', hint);
+  return { cancel };
 }

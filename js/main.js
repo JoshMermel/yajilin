@@ -198,7 +198,7 @@ function fitBoard() {
 window.addEventListener('resize', fitBoard);
 
 function refresh() {
-  state.hint = null; hideHintToast(); // any change to the board clears the hint
+  state.hint = null; hintUI.cancel(); hideHintToast(); // any change to the board clears the hint, and stops one being looked for
   board.render(state.marks, analyse());
   const solved = isSolved();
   if (solved && !state.solved) markSolved();
@@ -493,7 +493,7 @@ const helpModal = setupModal('help-modal', 'help-btn');
 if (!store.get('yj_seenHelp')) { store.set('yj_seenHelp', '1'); helpModal.open(); }
 setupPrint({ state, settingsModal });
 setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendingBook: () => bookRequest++, solvedSet, bookSolved, hasSave });
-setupHint({ state, board, analyse, solutionOf });
+const hintUI = setupHint({ state, board, analyse, solutionOf });
 
 $('setting-dark-mode').addEventListener('change', (e) => {
   document.documentElement.setAttribute('data-theme', e.target.checked ? 'dark' : 'light');

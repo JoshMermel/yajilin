@@ -4,7 +4,7 @@ import { $ } from './dom.js';
 let toastTimer = null;
 export function toast(msg) {
   const t = $('toast');
-  t.classList.remove('hint', 'below', 'ghost');
+  t.classList.remove('hint', 'below', 'ghost', 'busy');
   t.textContent = msg; t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, Math.max(3500, msg.length * 70));     // a long message stays longer
@@ -15,7 +15,7 @@ export function retireToast(t) {
   if (t.classList.contains('below') && !t.hidden) { t.classList.add('ghost'); } else t.hidden = true;
 }
 export function hideHintToast() { const t = $('toast'); if (t.classList.contains('hint')) retireToast(t); }
-export function dropToast() { const t = $('toast'); t.hidden = true; t.classList.remove('hint', 'below', 'ghost'); }   // no message and no reserved space (a new puzzle)
+export function dropToast() { const t = $('toast'); t.hidden = true; t.classList.remove('hint', 'below', 'ghost', 'busy'); }   // no message and no reserved space (a new puzzle)
 
 /** Stop a notice's timer from hiding what is put in the box next. */
 export const holdToast = () => clearTimeout(toastTimer);
