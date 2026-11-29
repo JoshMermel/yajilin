@@ -169,6 +169,15 @@ button.ghost { background: transparent; }
 .wrong-seg { stroke: var(--color-error); stroke-linecap: round; opacity: 0.45; pointer-events: none; }
 .wrong { fill: none; stroke: var(--color-error); stroke-width: 3; stroke-dasharray: 5 3; }
 
+/* storage writes are failing (js/dom.js): over the top of the window, so the board does not move */
+.save-warning {
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); width: min(560px, 94vw); z-index: 1500;
+  display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; line-height: 1.4;
+  background: var(--bg-white); color: var(--text-primary); border: 2px solid var(--color-error);
+}
+.save-warning[hidden] { display: none; }
+.save-warning button { flex: none; }
+
 .toast {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 90vw;
   background: var(--text-primary); color: var(--bg-white); padding: 8px 14px; border-radius: 8px; cursor: pointer;

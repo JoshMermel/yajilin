@@ -7,15 +7,10 @@ import { nextMarkableStep, reliesOn } from './hintstep.js';
 import { explainStep, ROLES, KEYED_ROLES, ruleName } from './explain.js';
 import { Board, LABEL } from './board.js';
 import { clueStates } from './clues.js';
+import { $, store } from './dom.js';
 import { nextMark, reconcile as reconcileDots, applyAutoDots } from './marks.js';
 import { PRESETS, CUSTOM, MIN_CUSTOM, MAX_CUSTOM, sanitizeCustom, validId, lightColors, resolvePalette, eyesOf, alikeMatrix } from './palettes.js';
 
-const $ = (id) => document.getElementById(id);
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode etc.: progress just isn't saved */ } },
-  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
-};
 
 const state = {
   books: [],        // [{ id, name, label, group, blurb, file | puzzles }]
@@ -594,7 +589,7 @@ let resizeTimer = 0;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(reorient, 200); });
 
 // A CSV the player loaded from disk is remembered (the latest one), so a reload, or a link with ?book=file:name.csv, finds it again.
-function rememberFileBook(name, text) { store.set('yj_file_book', JSON.stringify({ name, text })); }
+const rememberFileBook = (name, text) => store.trySet('yj_file_book', JSON.stringify({ name, text }));     // false: there was no room for it
 /** The puzzles of a CSV file's text, once every one of them has parsed and compiled; throws, saying why, otherwise. */
 function readCsvBook(text) {
   const puzzles = parseCsv(text);
@@ -985,12 +980,14 @@ $('csv-file').addEventListener('change', async (e) => {
     toast(`Could not load "${f.name}": ${err.message}`);
     return;
   }
-  rememberFileBook(f.name, text);
+  const kept = rememberFileBook(f.name, text);
+  if (!kept) store.del('yj_file_book');                   // an older file must not come back in this one's place
   const id = `file:${f.name}`;
   state.books = state.books.filter((b) => b.id !== id);
   state.books.push({ id, name: f.name, puzzles });
   settingsModal.close();
-  openBook(id, 0);
+  await openBook(id, 0);
+  if (!kept) toast(`"${f.name}" is loaded, but this browser could not store it: choose it again after a reload.`);
 });
 
 document.addEventListener('keydown', (e) => {
