@@ -1,7 +1,7 @@
 // App controller: books and puzzle selection, marks, undo/redo, persistence, checks, settings.
 import { rotated, turnMarks, realEdges } from './rotate.js';
 import { parseSelection, planPrint, buildPrintRoot } from './print.js';
-import { compile, parseCsv, puzzleHash, colName, solve, decodeSolution, checkSolved, initialState, E_ON, SHADED, LOOP, UNKNOWN } from './logic.js';
+import { compile, parseCsv, puzzleHash, colName, solve, storedSolution, checkSolved, initialState, E_ON, SHADED, LOOP, UNKNOWN } from './logic.js';
 import { hexNextStep, describeHexStep } from './hexhint.js';
 import { nextMarkableStep, reliesOn } from './hintstep.js';
 import { explainStep, ROLES, KEYED_ROLES, ruleName } from './explain.js';
@@ -323,13 +323,13 @@ function dismissToast() {
 // a click anywhere dismisses a message (the Hint button itself is exempt: pressing it again shows the next step)
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#hint-btn')) dismissToast(); }, true);
 
-// A puzzle with no stored solution is solved here, with a limit on the search so that one without any solution cannot freeze the page
+// A puzzle with no usable stored solution is solved here, with a limit on the search so that one without any solution cannot freeze the page
 // (the limit shrinks on big boards, where each step of the search costs more).
 const solveLimit = (P) => Math.max(2000, Math.round(8e6 / P.N));
 function solutionOf(P) {
   if (P._sol === undefined) {
-    if (P.solution) P._sol = decodeSolution(P, P.solution);
-    else { const r = solve(P, { limit: 1, maxNodes: solveLimit(P) }); P._sol = r.solutions[0] || null; }
+    P._sol = storedSolution(P);
+    if (!P._sol) { const r = solve(P, { limit: 1, maxNodes: solveLimit(P) }); P._sol = r.solutions[0] || null; }
   }
   return P._sol;
 }
@@ -725,7 +725,7 @@ if (!store.get('yj_seenHelp')) { store.set('yj_seenHelp', '1'); helpModal.open()
 const endBookletPrint = () => document.body.classList.remove('printing-booklet');
 window.addEventListener('afterprint', endBookletPrint);
 matchMedia('print').addEventListener?.('change', (e) => { if (!e.matches) endBookletPrint(); });   // iOS skips afterprint
-const printSolution = (P) => (P.solution ? solutionOf(P) : null);       // only stored solutions: solving a whole book here would freeze the page
+const printSolution = (P) => storedSolution(P);       // only stored solutions: solving a whole book here would freeze the page
 function setupPrint() {
   const sel = $('print-selection'), sizeSel = $('print-size'), keyBox = $('print-answer-key');
   const err = $('print-error'), summary = $('print-summary'), go = $('print-go-btn');

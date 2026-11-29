@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseCsv, compile, decodeSolution, SHADED, CSV_HEADER } from '../js/logic.js';
+import { parseCsv, compile, decodeSolution, storedSolution, SHADED, CSV_HEADER } from '../js/logic.js';
 import { reconcile, applyAutoDots, BOX, DOT } from '../js/marks.js';
 
 globalThis.document = globalThis.document || { createElementNS: () => ({}) };
@@ -97,10 +97,13 @@ test('a second finger during a stroke is ignored: its moves, release and cancel 
   assert.deepEqual(take(), ['start', 'step 0 1', 'step 1 2', 'end']);
 });
 
-test('pointercancel cancels the stroke of its own pointer', () => {
-  const { send, take } = rig();
-  send('pointerdown', 1, 0); send('pointermove', 1, 1); send('pointercancel', 1, 1);
-  assert.deepEqual(take(), ['start', 'step 0 1', 'cancel']);
+test('a stroke the browser cancels (a second finger starting to zoom) keeps the lines already drawn; an unfinished tap does nothing', () => {
+  const { board, send, take } = rig();
+  send('pointerdown', 1, 0); send('pointermove', 1, 1); send('pointerdown', 2, 6, 5); send('pointercancel', 1, 1); send('pointercancel', 2, 6, 5);
+  assert.deepEqual(take(), ['start', 'step 0 1', 'end']);
+  assert.equal(board.gesture, null);
+  send('pointerdown', 1, 4); send('pointercancel', 1, 4);
+  assert.deepEqual(take(), ['start', 'cancel']);
 });
 
 test('a pointer lost without pointerup does not wedge the board', () => {
@@ -155,7 +158,22 @@ test('every CSV the app lists still parses and compiles', () => {
   for (const b of manifest.books) {
     const puzzles = parseCsv(read(b.file));
     assert.equal(puzzles.length, b.count, b.id);
-    for (const p of puzzles) compile(p);
+    for (const p of puzzles) {
+      const P = compile(p);
+      if (P.solution) assert.ok(storedSolution(P), `${b.id} ${P.name}: the stored solution is used`);
+    }
+  }
+});
+
+test('a stored solution that does not solve its puzzle is not used', () => {
+  for (const file of ['data/8x8.csv', 'data/hex-5x5.csv']) {
+    const raw = parseCsv(read(file))[0], other = parseCsv(read(file))[1];
+    assert.ok(storedSolution(compile(raw)), file);
+    const box = raw.solution.indexOf('x');
+    for (const solution of ['', 'z'.repeat(raw.solution.length), 'x'.repeat(raw.solution.length), '#'.repeat(raw.solution.length), other.solution,
+      `${raw.solution.slice(0, box)}#${raw.solution.slice(box + 1)}`]) {
+      assert.equal(storedSolution(compile({ ...raw, solution })), null, `${file}: ${solution}`);
+    }
   }
 });
 

@@ -372,6 +372,14 @@ export function decodeSolution(P, str) {
   return st;
 }
 
+/** The puzzle's stored solution, decoded, or null if it has none or the stored one does not solve it (a loaded file may carry anything). */
+export function storedSolution(P) {
+  if (!P.solution) return null;
+  const st = decodeSolution(P, P.solution);
+  for (let i = 0; i < P.N; i++) if (P.clueAt[i] < 0 && st.cell[i] === UNKNOWN) return null;
+  return checkSolved(P, Uint8Array.from(st.cell, (v) => (v === SHADED ? 1 : 0)), st.e) ? st : null;
+}
+
 /**
  * Is a position a complete valid solution? `shaded` is a Uint8Array (1 = shaded), `edges` an Int8Array of
  * numEdges (1 = loop segment). Independent of the stored solution: any valid answer counts.
