@@ -606,14 +606,6 @@
       "blurb": "All arrows are on the border, pointing in. Inspired by stefliew's 20x20 Yajilin on Logic Masters (logic-masters.de, puzzle 0006NR)."
     },
     {
-      "id": "armory",
-      "name": "Armory",
-      "file": "data/armory.csv",
-      "count": 34,
-      "hidden": true,
-      "blurb": "The worked examples of docs/how_to_solve.md (not listed in the app)."
-    },
-    {
       "id": "hex-5x5",
       "name": "Hex: 5×5",
       "file": "data/hex-5x5.csv",
@@ -684,6 +676,14 @@
       "label": "12×12",
       "group": "Inequality",
       "blurb": "12×12 boards with ≥, ≤ and ≠ numbers, 120 puzzles from easy to hard. An experiment."
+    },
+    {
+      "id": "armory",
+      "name": "Armory",
+      "file": "data/armory.csv",
+      "count": 31,
+      "hidden": true,
+      "blurb": "The worked examples of docs/how_to_solve.md (not listed in the app)."
     }
   ],
   "default": "bonus-intro"

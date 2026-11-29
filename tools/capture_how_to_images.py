@@ -19,8 +19,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# the app's own look, light theme, the hint panel moved from the bottom of the window to just under the board, and the timing
-# in the hint's first line dropped (it would change on every capture)
+# the app's own look, light theme, and the hint panel moved from the bottom of the window to just under the board
 PANEL_CSS = """
 #toast.hint { position: static !important; transform: none !important; margin: 10px auto 0 !important; cursor: default; }
 """
@@ -54,14 +53,19 @@ def capture(page, base, ex, out_path):
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(200)
     page.click("#hint-btn")
-    page.wait_for_timeout(200)
-    shown = page.evaluate(
-        """() => {
-            const m = document.querySelector('#toast .hint-meta');
-            if (m) m.textContent = m.textContent.replace(/ · \\d+ ms$/, '');
-            return m ? m.textContent : null;
-        }"""
+    # the step is worked out in a worker, and the panel's "Relies on" line is added when a second task is done: wait until it stops changing
+    page.wait_for_selector("#toast.hint:not(.busy) .hint-meta", timeout=60000)
+    last, same = None, 0
+    while same < 5:
+        page.wait_for_timeout(200)
+        now = page.inner_html("#toast")
+        last, same = now, same + 1 if now == last else 0
+    meta = page.inner_text("#toast .hint-meta")
+    # the panel names the rule as a player knows it (js/explain.js ruleName), not by its id
+    expected = page.evaluate(
+        """async (e) => `${(await import('./js/explain.js')).ruleName(e.rule)} · ${e.tier}`""", ex
     )
+    text = page.inner_text("#toast")
     box = page.evaluate(
         """() => {
             const b = document.getElementById('board').getBoundingClientRect(), t = document.getElementById('toast').getBoundingClientRect();
@@ -69,7 +73,8 @@ def capture(page, base, ex, out_path):
         }"""
     )
     page.screenshot(path=str(out_path), clip={"x": max(box["x"], 0), "y": max(box["y"], 0), "width": box["w"], "height": box["h"]})
-    return shown
+    # what is pictured must be the step the page quotes
+    return meta, meta == expected and ex["text"] in text
 
 
 def main():
@@ -87,14 +92,19 @@ def main():
             + json.dumps(PANEL_CSS)
             + "; document.head.appendChild(s); });"
         )
+        wrong = []
         for ex in examples:
             if only and ex["rule"] not in only:
                 continue
             page.goto(base + "/index.html")
-            shown = capture(page, base, ex, out_dir / f"{ex['rule']}.png")
-            flag = "" if shown and shown.startswith(ex["rule"]) else "   <-- the hint shows something else"
+            shown, ok = capture(page, base, ex, out_dir / f"{ex['rule']}.png")
+            flag = "" if ok else "   <-- the hint shows something else"
+            if not ok:
+                wrong.append(ex["rule"])
             print(f"{ex['rule']}: {shown}{flag}", flush=True)
         browser.close()
+    if wrong:
+        sys.exit(f"the hint shows something else for: {' '.join(wrong)}")
 
 
 if __name__ == "__main__":

@@ -119,14 +119,16 @@ test('boxStarvesClueByPlacements says what the clue still needs against the room
   assert.deepEqual(ex.roles.focus, [f.info.cell]);
 });
 
+const WRONG_CLUE_PUZZLE = 'name,rows,cols,clues,solution,rules,tier,score,boxes,regions\nY6x6_s8009_3,6,6,0:5:D:1;1:2:Z:0;1:3:C:1;3:1:D:0;4:2:U:0,6aaac#3c##3c696aa95#3acx3c#x3cx3aaa9,shadeFewLines,Medium,235,,';
+
 test('hint texts and highlights: no "exit" role, an imagined step names the clue that really needs the box, no cell is listed twice, drawn lines are handed to the board', async () => {
   const fs = await import('node:fs');
   const { parseCsv, initialState, SHADED, LOOP, E_ON, colName } = await import('../js/logic.js');
   const { nextMarkableStep } = await import('../js/hintstep.js');
   const name = (P, i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
   let imagined = 0, checkedClues = 0, dashed = 0;
-  for (const [file, names] of [['sparse-8x8-both.csv', [29, 30]], ['12x12.csv', [84, 333]], ['frame-experiment.csv', [1, 2]], ['armory.csv', ['Y6x6_s8009_3']]]) {   // (the last: the imagined step that used to blame the wrong clue)
-    const all = parseCsv(fs.readFileSync(new URL(`../data/${file}`, import.meta.url), 'utf8'));
+  for (const [file, names] of [['sparse-8x8-both.csv', [29, 30]], ['12x12.csv', [84, 333]], ['frame-experiment.csv', [1, 2]], [null, ['Y6x6_s8009_3']]]) {   // (the last: the imagined step that used to blame the wrong clue)
+    const all = parseCsv(file ? fs.readFileSync(new URL(`../data/${file}`, import.meta.url), 'utf8') : WRONG_CLUE_PUZZLE);
     for (const q of names.map((n) => (typeof n === 'string' ? all.find((p) => p.name === n) : all[n % all.length]))) {
       const P = compile(q);
       const cells = new Uint8Array(P.N), edges = new Uint8Array(P.numEdges);

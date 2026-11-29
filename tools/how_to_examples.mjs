@@ -7,7 +7,10 @@
 //
 //   node tools/how_to_examples.mjs scan [--max-cells 144] [--jobs 8] [--dir data|tools/library] [--merge]
 //                                                                       replay every puzzle in the directory's CSVs, keep the best few per
-//                                                                       rule (writes docs/examples/candidates.json; --merge adds to it)
+//                                                                       rule (writes docs/examples/candidates.json; --merge adds to it).
+//                                                                       In data/ only the books of the manifest are read: the other CSVs there
+//                                                                       are local scratch files and borrowed puzzles, which must not be published.
+//                                                                       Hex boards are skipped (their hints are not these rules).
 //   node tools/how_to_examples.mjs build                                pick one example per rule from the candidates: writes
 //                                                                       data/armory.csv, docs/examples/examples.json and the manifest entry
 //   node tools/how_to_examples.mjs add <rule> [--rank 0 | --file F --name N]   add (or replace) the example of ONE rule from the candidates, leaving the
@@ -69,7 +72,7 @@ if (process.argv[2] === 'scan-file') {
   const [file, out, maxCells] = process.argv.slice(3);
   const found = {};
   for (const p of parseCsv(fs.readFileSync(file, 'utf8'))) {
-    if (p.rows * p.cols > +maxCells) continue;
+    if (p.rows * p.cols > +maxCells || p.grid === 'hex') continue;
     const P = compile(p);
     const steps = replay(P);
     if (!steps) continue;
@@ -100,7 +103,8 @@ async function scan() {
   const maxCells = arg('max-cells', '144'), jobs = +arg('jobs', Math.max(2, os.cpus().length - 1));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yj-examples-'));
   const dir = arg('dir', 'data');                    // data (the books) or tools/library (the pools they were picked from: more kinds of puzzle)
-  const files = fs.readdirSync(root + dir).filter((f) => f.endsWith('.csv') && f !== 'armory.csv').map((f) => root + dir + '/' + f);
+  const published = dir === 'data' && new Set(JSON.parse(fs.readFileSync(root + 'data/manifest.json', 'utf8')).books.map((b) => b.file));
+  const files = fs.readdirSync(root + dir).filter((f) => f.endsWith('.csv') && f !== 'armory.csv' && (!published || published.has('data/' + f))).map((f) => root + dir + '/' + f);
   const outs = [];
   let next = 0, running = 0;
   await new Promise((resolve) => {
@@ -118,7 +122,7 @@ async function scan() {
   for (const rule of Object.keys(all)) all[rule] = all[rule].sort(better(rule)).slice(0, KEEP);
   fs.mkdirSync(root + 'docs/examples', { recursive: true });
   fs.writeFileSync(root + 'docs/examples/candidates.json', JSON.stringify(all));
-  const missing = RULES.filter((r) => !r.free && !all[r.id]).map((r) => r.id);
+  const missing = RULES.filter((r) => !r.free && !r.superseded && !all[r.id]).map((r) => r.id);
   console.log(`candidates for ${Object.keys(all).length} rules; none found for: ${missing.join(', ') || '(none)'}`);
   fs.rmSync(tmp, { recursive: true, force: true });
 }
@@ -133,7 +137,7 @@ function exampleOf(rule, c, raw, num) {
   const f = nx.res.firings[0];
   const e = explainStep(P, { rule: nx.res.rule, tier: nx.res.tier, weight: nx.res.weight, sets: f.sets, info: f.info }, st);
   if (nx.res.rule !== rule.id) throw new Error(`${rule.id}: replay position shows ${nx.res.rule}`);
-  return { rule: rule.id, tier: rule.tier, weight: rule.weight, puzzle: num, name: raw.name, rows: raw.rows, cols: raw.cols, hints: c.at, firings: c.firings, hardest: c.hardest === c.weight, cells: c.cells, edges: c.edges, text: e.text };
+  return { rule: rule.id, tier: rule.tier, weight: nx.res.weight, puzzle: num, name: raw.name, rows: raw.rows, cols: raw.cols, hints: c.at, firings: c.firings, hardest: c.hardest === c.weight, cells: c.cells, edges: c.edges, text: e.text };
 }
 
 function add(ruleId) {
@@ -182,14 +186,7 @@ function build() {
     const P = compile(raw);
     const have = puzzles.findIndex((p) => p.name === raw.name);
     const num = have >= 0 ? have + 1 : puzzles.push(raw);
-    // what the Hint button says in that position
-    const cells = Uint8Array.from(c.cells, Number), edges = Uint8Array.from(c.edges, Number);
-    const st = positionOf(P, cells, edges);
-    const nx = nextMarkableStep(P, st);
-    const f = nx.res.firings[0];
-    const e = explainStep(P, { rule: nx.res.rule, tier: nx.res.tier, weight: nx.res.weight, sets: f.sets, info: f.info }, st);
-    if (nx.res.rule !== rule.id) throw new Error(`${rule.id}: replay position shows ${nx.res.rule}`);
-    examples.push({ rule: rule.id, tier: rule.tier, weight: rule.weight, puzzle: num, name: raw.name, rows: raw.rows, cols: raw.cols, hints: c.at, firings: c.firings, hardest: c.hardest === c.weight, cells: c.cells, edges: c.edges, text: e.text });
+    examples.push(exampleOf(rule, c, raw, num));
     chosen.push(rule.id);
   }
   for (const p of puzzles) { const r = rate(compile(p)); p.rules = r.rules; p.tier = r.tier; p.score = r.score; }       // (the pools these came from were not rescored)
