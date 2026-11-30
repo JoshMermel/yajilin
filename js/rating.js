@@ -382,6 +382,44 @@ export function solvedByRules(P, upto = FIRST_LOOKAHEAD) {
   return { solved: !r.contradiction && isComplete(P, st), state: st, steps: r.steps };
 }
 
+/** The Beginner prefix of the rule table: the `upto` that limits the generator (and solvedByRules) to Beginner puzzles. */
+export const BEGINNER_UPTO = RULES.findIndex((r) => r.tier === 'Medium');
+const BEGINNER_FREE = RULES.slice(0, BEGINNER_UPTO).filter((r) => r.free), BEGINNER_REAL = RULES.slice(0, BEGINNER_UPTO).filter((r) => !r.free);
+
+/** Apply the firings; true if anything changed, null on a conflict. */
+function applyFirings(st, firings) {
+  let changed = false;
+  for (const f of firings) {
+    for (const [k, i, v] of f.sets) if ((k === 'c' ? st.cell : st.e)[i] !== v) { changed = true; break; }
+    if (!applySets(st, f.sets)) return null;
+  }
+  return changed;
+}
+/** The bookkeeping rules to a fixed point; false on a conflict. */
+export function beginnerBookkeeping(P, st) {
+  for (let any = true; any;) { any = false; for (const r of BEGINNER_FREE) { const c = applyFirings(st, r.find(P, st, {})); if (c === null) return false; any ||= c; } }
+  return true;
+}
+
+/**
+ * solvedByRules(P, BEGINNER_UPTO), 3 to 4 times faster: the same fixed point, reached by applying every rule's firings in one sweep
+ * instead of starting again from the first rule after each one that fires. For puzzles whose stored solution is valid (the generator's);
+ * it does not look for contradictions beyond two deductions that disagree. Returns { solved, state }.
+ */
+export function solvedByBeginnerRules(P) {
+  const st = initialState(P);
+  if (!beginnerBookkeeping(P, st)) return { solved: false, state: st };
+  for (let any = true; any;) {
+    any = false;
+    for (const r of BEGINNER_REAL) {
+      const c = applyFirings(st, r.find(P, st, {}));
+      if (c === null) return { solved: false, state: st };
+      if (c) { any = true; if (!beginnerBookkeeping(P, st)) return { solved: false, state: st }; }
+    }
+  }
+  return { solved: isComplete(P, st), state: st };
+}
+
 /**
  * Like solvedByRules, but also with the rules that assume a unique solution: what a person solving a (unique) puzzle may use short of
  * trial and error. NOT a proof of uniqueness. Used to decide where a person is stuck. Returns { solved, state, steps }.

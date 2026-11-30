@@ -138,6 +138,32 @@ test('plantTightArrows: arrows with exactly 2n-1 cells to the wall, boxes on eve
   }
 });
 
+test('tightLoop keeps every cell of a planted arrow it accepts', () => {
+  let loops = 0, arrows = 0;
+  for (let seed = 1; seed <= 30 && loops < 6; seed++) {
+    const rng = makeRng(seed), plan = plantTightArrows(16, 16, rng, 6);
+    const l = tightLoop(16, 16, rng, { startDensity: 0.24, preset: plan, maxIters: 2500 });
+    if (!l) continue;
+    loops++; arrows += plan.clues.size;
+    assert.equal(plan.groups.length, plan.clues.size);
+    for (const c of [...plan.clues.keys(), ...plan.boxes]) assert.equal(l.holes[c], 1, `planted cell ${c} is off the loop`);
+    for (const c of plan.between) assert.equal(l.holes[c], 0, `cell ${c} between planted boxes is on the loop`);
+  }
+  assert.ok(loops >= 4 && arrows >= 2 * loops, `${loops} loops with ${arrows} arrows`);
+});
+
+test('tightLoop plants a plain set of cells completely, also when one colour outnumbers the other', () => {
+  let loops = 0;
+  for (let seed = 1; seed <= 60 && loops < 4; seed++) {
+    const holes = [0, 2, 4].map((c) => 5 * 12 + c * 2);             // three cells of one chessboard colour
+    const l = tightLoop(12, 12, makeRng(seed), { preset: { holes, between: new Set(), clues: new Map(), boxes: [] }, maxIters: 1500 });
+    if (!l) continue;
+    loops++;
+    for (const c of holes) assert.equal(l.holes[c], 1, `planted cell ${c}`);
+  }
+  assert.ok(loops >= 2, `${loops} loops`);
+});
+
 test('generatePuzzle with planted tight arrows is valid, unique, and has tight arrows', () => {
   let made = 0, tight = 0;
   for (const seed of [1, 2, 3, 4, 5]) {

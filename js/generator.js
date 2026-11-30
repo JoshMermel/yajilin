@@ -9,7 +9,7 @@
 //      they could not decide into clues, and ask again.
 //   4. Optionally prune: turn clues back into shaded cells while the rules still solve it.
 import { compile, initialState, propagate, encodeSolution, decodeSolution, solve, mergeBlankRegions, SHADED, LOOP, E_ON, E_OFF, E_UNKNOWN, DR, DC, UNKNOWN } from './logic.js';
-import { solvedByRules, closure, RULES } from './rating.js';
+import { solvedByRules, solvedByBeginnerRules, BEGINNER_UPTO, closure, RULES } from './rating.js';
 
 /** Small deterministic PRNG (mulberry32) so a seed reproduces a puzzle. */
 export function makeRng(seed) {
@@ -273,17 +273,17 @@ export function crossingChords(rows, cols, hole, pos, length) {
 /**
  * Tight arrows, which hand-made puzzles are full of: a clue pointing at a wall with exactly 2n-1 cells between it and the wall,
  * n boxes on every other cell (the first right next to the clue) and loop cells between them. All n boxes are forced from the start.
- * Plans `count` of them that do not collide. Returns { clues: Map(cell -> direction), boxes: [cells], between: Set(cells that must stay on
- * the loop), holes: [clue cells and boxes], fixed: Set(clue cells and boxes) }.
+ * Plans `count` of them that do not collide (only in the directions `dirs`, if given). Returns { clues: Map(cell -> direction), boxes: [cells], between: Set(cells that must stay on
+ * the loop), holes: [clue cells and boxes], fixed: Set(clue cells and boxes), groups: the arrows one by one [{ clue, d, boxes, between }] }.
  */
-export function plantTightArrows(rows, cols, rng, count, { sizes = [[2, 0.45], [3, 0.4], [4, 0.1], [5, 0.05]] } = {}) {
+export function plantTightArrows(rows, cols, rng, count, { sizes = [[2, 0.45], [3, 0.4], [4, 0.1], [5, 0.05]], dirs = null } = {}) {
   const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1];
-  const clues = new Map(), boxes = [], between = new Set(), taken = new Set(), boxSet = new Set();
+  const clues = new Map(), boxes = [], between = new Set(), taken = new Set(), boxSet = new Set(), groups = [];
   for (let k = 0; k < count; k++) {
     for (let attempt = 0; attempt < 40; attempt++) {
       let x = rng(), n = sizes[sizes.length - 1][0];
       for (const [size, w] of sizes) { if (x < w) { n = size; break; } x -= w; }
-      const d = (rng() * 4) | 0, L = 2 * n - 1;
+      const d = dirs ? dirs[(rng() * dirs.length) | 0] : (rng() * 4) | 0, L = 2 * n - 1;
       let r, c;
       if (d === 0) { r = L; c = (rng() * cols) | 0; } else if (d === 2) { r = rows - 1 - L; c = (rng() * cols) | 0; }
       else if (d === 1) { c = cols - 1 - L; r = (rng() * rows) | 0; } else { c = L; r = (rng() * rows) | 0; }
@@ -297,10 +297,11 @@ export function plantTightArrows(rows, cols, rng, count, { sizes = [[2, 0.45], [
       clues.set(cells[0], d);
       bx.forEach((i) => { boxes.push(i); boxSet.add(i); });
       dots.forEach((i) => between.add(i));
+      groups.push({ clue: cells[0], d, boxes: bx, between: dots });
       break;
     }
   }
-  return { clues, boxes, between, holes: [...clues.keys(), ...boxes], fixed: new Set([...clues.keys(), ...boxes]) };
+  return { clues, boxes, between, groups, holes: [...clues.keys(), ...boxes], fixed: new Set([...clues.keys(), ...boxes]) };
 }
 
 /**
@@ -308,8 +309,12 @@ export function plantTightArrows(rows, cols, rng, count, { sizes = [[2, 0.45], [
  * few holes and, while two chords cross (see crossingChords), try to make a pair of cells beside one crossing into holes; keep
  * the move only if the number of crossings goes down (or stays level, now and then, to cross plateaus). Returns
  * { holes, edges, stats } or null. Random loops almost never pass at 14x14 and above; this is what scales.
+ *
+ * `preset` plants cells first. A plan with `groups` (plantTightArrows) is planted one arrow at a time: an arrow the loop cannot take is
+ * left out, and the plan's clues, boxes, between, holes and fixed are cut down to the arrows that are in. A plain { holes, between } is
+ * all or nothing (null if the loop cannot take every cell).
  */
-export function tightLoop(rows, cols, rng, { startDensity = 0.2, maxDensity = 0.42, budgetMs = 60000, maxIters = Infinity, clump = 0.5, check = true, preset = null, independent = false, symmetric = false, symmetricHoles = Infinity } = {}) {
+export function tightLoop(rows, cols, rng, { startDensity = 0.2, maxDensity = 0.42, budgetMs = 60000, maxIters = Infinity, clump = 0.5, check = true, preset = null, independent = false, symmetric = false, symmetricHoles = Infinity, veto = null } = {}) {
   const t0 = Date.now();
   const N = rows * cols;
   const b = makeLoopBuilder(rows, cols, rng, { independent });
@@ -317,7 +322,8 @@ export function tightLoop(rows, cols, rng, { startDensity = 0.2, maxDensity = 0.
   const near = (a, c, dist) => Math.abs(((a / cols) | 0) - ((c / cols) | 0)) + Math.abs((a % cols) - (c % cols)) <= dist;
   const target = Math.round((N * startDensity) / 2) * 2;
   let holes = 0;
-  const forbid = preset ? preset.between : new Set();                 // cells that must stay on the loop
+  const grouped = !!(preset && preset.groups);
+  const forbid = preset && !grouped ? preset.between : new Set();     // cells that must stay on the loop
   const okc = (c, cl) => !forbid.has(c) && b.okCell(c, cl);
   // symmetric: the holes come in symmetric groups. `symmetric` is true (a half turn of the board, cell i <-> N - 1 - i) or a symmetry { map, order }
   // (js/generator_symmetry.js: mirror, transpose, quarter turn, half turn); the symmetry must be one that is kept by pairing cells of opposite chessboard colours:
@@ -328,6 +334,7 @@ export function tightLoop(rows, cols, rng, { startDensity = 0.2, maxDensity = 0.
   // clue cells are symmetric but whose boxes are not: js/generator_symmetry.js, layoutOnly)
   let symmetricLeft = symmetricHoles;
   const addPair = (c1, c2) => {
+    if (veto?.(c1, c2, b.hole)) return 0;
     if (!sym || symmetricLeft <= 0) return b.tryHoles(c1, c2) ? 2 : 0;
     const pairs = [[c1, c2]];
     for (let k = 1, a = sym.map[c1], z = sym.map[c2]; k < sym.order; k++, a = sym.map[a], z = sym.map[z]) {
@@ -341,27 +348,58 @@ export function tightLoop(rows, cols, rng, { startDensity = 0.2, maxDensity = 0.
     symmetricLeft -= cells.length;
     return cells.length;
   };
-  if (preset) {
+  const dist = (x, y) => Math.abs(((x / cols) | 0) - ((y / cols) | 0)) + Math.abs((x % cols) - (y % cols));
+  if (grouped) {
+    // One forced arrow at a time. Each of its holes (the arrow cell and its boxes) is paired with a cell of the other chessboard colour,
+    // another of its own cells if one is near, else a near free cell; a refused pair tries the next partner.
+    const placed = [];
+    for (const g of preset.groups) {
+      if (g.between.some((c) => b.hole[c])) continue;                // an earlier arrow's partner landed where this one needs the loop
+      const own = [g.clue, ...g.boxes], ownSet = new Set(own), snap = b.snapshot(), before = holes;
+      const added = g.between.filter((c) => !forbid.has(c));
+      added.forEach((c) => forbid.add(c));
+      let ok = true;
+      for (const c of shuffle(own.slice(), rng)) {
+        if (b.hole[c]) continue;
+        const cands = [];
+        for (let q = 0; q < N; q++) {
+          if (b.color(q) === b.color(c) || b.hole[q] || dist(c, q) > 7 || (!ownSet.has(q) && !okc(q, 0))) continue;
+          cands.push([dist(c, q) + (ownSet.has(q) ? 0 : 2) + rng(), q]);
+        }
+        cands.sort((x, y) => x[0] - y[0]);
+        ok = cands.slice(0, 16).some(([, q]) => { if (veto?.(c, q, b.hole) || !b.tryHoles(c, q)) return false; holes += 2; return true; });
+        if (!ok) break;
+      }
+      if (ok) placed.push(g);
+      else { b.restore(snap); holes = before; added.forEach((c) => forbid.delete(c)); }
+    }
+    preset.groups = placed;
+    preset.clues = new Map(placed.map((g) => [g.clue, g.d]));
+    preset.boxes = placed.flatMap((g) => g.boxes);
+    preset.between = new Set(placed.flatMap((g) => g.between));
+    preset.holes = [...preset.clues.keys(), ...preset.boxes];
+    preset.fixed = new Set(preset.holes);
+  } else if (preset) {
     // the planted holes first, paired by chessboard color; an odd one out gets a random partner of the other color
     const presetSet = new Set(preset.holes);
     const A = preset.holes.filter((c) => b.color(c) === 0), B = preset.holes.filter((c) => b.color(c) === 1);
     const pairs = [];
     // each planted hole with the nearest unpaired one of the other color: tryHoles repairs the loop locally, so far-apart pairs are refused
-    const dist = (x, y) => Math.abs(((x / cols) | 0) - ((y / cols) | 0)) + Math.abs((x % cols) - (y % cols));
     const [small, big] = A.length <= B.length ? [A, B] : [B, A];
     while (small.length) {
       const x = small.pop(); let bi = 0;
       for (let k = 1; k < big.length; k++) if (dist(x, big[k]) < dist(x, big[bi])) bi = k;
       pairs.push([x, big.splice(bi, 1)[0]]);
     }
-    A.length = 0; B.length = 0; for (const c of big) (b.color(c) === 0 ? A : B).push(c);
-    for (const c of [...A, ...B]) {
+    const used = new Set();
+    for (const c of big) {                     // (`big` is A or B itself: what is left in it has no partner among the planted cells)
       let partner = -1;
       for (let q = 0; q < N; q++) {            // the nearest cell of the other color that can be a hole
-        if (b.color(q) === b.color(c) || presetSet.has(q) || b.hole[q] || !okc(q, 0)) continue;
+        if (b.color(q) === b.color(c) || presetSet.has(q) || used.has(q) || b.hole[q] || !okc(q, 0)) continue;
         if (partner < 0 || dist(c, q) < dist(c, partner) || (dist(c, q) === dist(c, partner) && rng() < 0.5)) partner = q;
       }
       if (partner < 0) return null;
+      used.add(partner);
       pairs.push([c, partner]);
     }
     for (const [c1, c2] of pairs) { if (!b.tryHoles(c1, c2)) return null; holes += 2; }
@@ -474,7 +512,7 @@ export function makeOpFor(rng, mix) {
  *             solution's non-loop cells in the line that are not clues); 'zeros' wants every number 0, 'twos' wants every number
  *             at least 2, 'nozeros' every number at least 1 and otherwise leans big (all three are hard requirements: the finished puzzle must have them)
  */
-function pickDirection(rows, cols, i, isClue, rng, edgeBias = null, dirs = null, numbers = null, holes = null, diagonal = 0) {
+export function pickDirection(rows, cols, i, isClue, rng, edgeBias = null, dirs = null, numbers = null, holes = null, diagonal = 0) {
   const withDiag = diagonal > 0 || (dirs && dirs.some((d) => d >= 4));
   const lens = (withDiag ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3]).map((d) => rayOf(rows, cols, i, d, isClue).length);
   const weights = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -554,6 +592,9 @@ function undecidedScore(P, st) {
   return u;
 }
 
+/** Do the rules up to `upto` solve it? (A Beginner limit has a faster way to the same answer.) */
+const check = (P, upto) => (upto === BEGINNER_UPTO ? solvedByBeginnerRules(P) : solvedByRules(P, upto));
+
 /**
  * Generate one puzzle whose solution the rules find without trial and error. Returns { puzzle, stats } or null.
  * options: density (share of cells that are not on the loop), clump (chance of refusing a non-loop cell next to another),
@@ -570,15 +611,18 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
   const dirs = oneDirection ? [(rng() * 4) | 0] : directions;
   let loop = null;
   let looked = 0;
+  // With restricted directions an edge cell that no allowed arrow can leave has to be a box, so two of them may not both be holes.
+  const stuck = dirs && ((i) => dirs.every((d) => { const r = ((i / cols) | 0) + DR[d], c = (i % cols) + DC[d]; return r < 0 || c < 0 || r >= rows || c >= cols; }));
+  const veto = stuck ? (a, b, hole) => [[a, b], [b, a]].some(([x, other]) => stuck(x) && gridNeighbours(rows, cols, x).some((j) => stuck(j) && (hole[j] || j === other))) : null;
   if (tight) {
     // build a loop that is unique by repair (tightLoop); the climb then only has to fix which holes are boxes and which are clues
     for (let tries = 0; tries < 50 && !loop && Date.now() - t0 < budgetMs; tries++) {
-      const plan = tightArrows > 0 ? plantTightArrows(rows, cols, rng, tightArrows) : null;
+      const plan = tightArrows > 0 ? plantTightArrows(rows, cols, rng, tightArrows, { dirs: dirs && dirs.filter((d) => d < 4) }) : null;
       // An attempt either finishes within about 2.5 * N iterations or never does (measured on ~130 attempts from 10x10 to 20x36: at most 106,
       // 233, 892 and 1018 iterations at 10x10, 14x14, 20x20 and 20x36; the failures ran to the 30 s cap), so give up early and start over:
       // loop construction at 14x14 went from about 3.6 s to 0.2 s per loop. Counted in iterations, not milliseconds, so a seed gives the
       // same puzzle on a slow or a fast machine.
-      const cand = tightLoop(rows, cols, rng, { startDensity: Math.min(density, 0.24), clump, preset: plan, maxIters: (plan ? 8 : 4) * rows * cols + (plan ? 400 : 200), budgetMs: Math.min(30000, budgetMs - (Date.now() - t0)) });
+      const cand = tightLoop(rows, cols, rng, { startDensity: Math.min(density, 0.24), clump, preset: plan, veto, maxIters: (plan ? 8 : 4) * rows * cols + (plan ? 400 : 200), budgetMs: Math.min(30000, budgetMs - (Date.now() - t0)) });
       if (cand) cand.plan = plan;
       looked++;
       if (cand) loop = cand;
@@ -613,7 +657,14 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
     if (spare.length < voids + 2) return null;
     for (const i of spare.slice(0, voids)) { setClue(i, -1); fixed[i] = 1; }
   }
-  for (const i of shuffle(holes.filter((q) => !fixed[q]), rng)) {
+  if (dirs) {                                          // a hole on the edge that no allowed arrow can leave has to be a box: those first
+    for (const i of holes) {
+      if (fixed[i] || dirs.some((d) => rayOf(rows, cols, i, d, isClue).length > 0)) continue;
+      if (gridNeighbours(rows, cols, i).some((j) => keep[j])) return null;
+      keep[i] = 1; kept++;
+    }
+  }
+  for (const i of shuffle(holes.filter((q) => !fixed[q] && !keep[q]), rng)) {
     if (kept >= holes.length * shadeShare) break;
     if (gridNeighbours(rows, cols, i).every((j) => !keep[j])) { keep[i] = 1; kept++; }
   }
@@ -628,10 +679,10 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
   const fullLimit = fullBelow === null ? Math.max(20, N * 0.08) : fullBelow;
   const evaluate = () => {
     const P = buildPuzzle(rows, cols, loop, clueDir, name, opFor);
-    let r = solvedByRules(P, useCheap ? cheapUpto : upto);
+    let r = useCheap ? solvedByRules(P, cheapUpto) : check(P, upto);
     let base = r.solved ? 0 : undecidedScore(P, r.state) + 0.001;
     if (useCheap && !r.solved && base <= fullLimit) {
-      r = solvedByRules(P, upto);
+      r = check(P, upto);
       base = r.solved ? 0 : undecidedScore(P, r.state) + 0.001;
     }
     const gap = styleGap(P, numbers, minMean, boxRange);
@@ -653,6 +704,7 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
     return r.count === 1 && !r.exceeded; // a cut-off search proves nothing about uniqueness
   };
   let bestSeen = cur;
+  const oneWay = !!dirs && dirs.length === 1;
   for (; iter < maxIter && !acceptable() && Date.now() - t0 < budgetMs; iter++) {
     if (cur.u < bestSeen.u) bestSeen = cur;
     const temp = 0.6 * (1 - iter / maxIter) + 0.05; // simulated annealing: sometimes accept a worse position
@@ -663,13 +715,23 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
     for (let radius = 3; radius <= 8 && !moves.length; radius++) {
       for (let i = 0; i < N; i++) {
         if (!loop.holes[i] || fixed[i] || dist(i, target) > radius) continue;
-        if (isClue[i]) { moves.push([i, 'aim'], [i, 'aim']); if (canShade(i)) moves.push([i, 'unclue']); } else moves.push([i, 'clue']);
+        if (!isClue[i]) moves.push([i, 'clue']);
+        else if (oneWay) moves.push([i, canShade(i) ? 'unclue' : 'swap']);
+        else { moves.push([i, 'aim'], [i, 'aim']); if (canShade(i)) moves.push([i, 'unclue']); }
       }
     }
     if (!moves.length) break;
     const [i, kind] = moves[(rng() * moves.length) | 0];
     const oldDir = clueDir.get(i);
-    if (kind === 'aim') {
+    let traded = null;                                             // 'swap': the boxes beside i that became arrows
+    if (kind === 'swap') {
+      const beside = gridNeighbours(rows, cols, i).filter((j) => loop.holes[j] && !isClue[j]);
+      if (beside.some((j) => fixed[j])) continue;
+      traded = [];
+      dropClue(i);
+      for (const j of beside) { const d = pickDirection(rows, cols, j, isClue, rng, edgeBias, dirs, numbers, loop.holes, diagonal); if (d < 0) break; setClue(j, d); traded.push(j); }
+      if (traded.length < beside.length) { traded.forEach(dropClue); setClue(i, oldDir); continue; }
+    } else if (kind === 'aim') {
       const cand = (diagonal > 0 || (dirs && dirs.some((q) => q >= 4)) ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3]).filter((d) => d !== oldDir && (diagonal === 0 || (diagonal >= 1 ? d >= 4 : true)) && (!dirs || dirs.includes(d)) && rayOf(rows, cols, i, d, isClue).length > 0);
       if (!cand.length) continue;
       let nd = cand[(rng() * cand.length) | 0];
@@ -686,6 +748,7 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
     }
     const next = evaluate(); checks++;
     if (next.u <= cur.u || rng() < Math.exp(-(next.u - cur.u) / temp)) cur = next;
+    else if (kind === 'swap') { traded.forEach(dropClue); setClue(i, oldDir); }
     else if (kind === 'aim') clueDir.set(i, oldDir);
     else if (kind === 'unclue') setClue(i, oldDir);
     else dropClue(i);
@@ -729,7 +792,7 @@ function pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budg
     const Q = buildPuzzle(rows, cols, loop, clueDir, name, opFor);
     if (hardStyle && numberGap(Q, numbers, minMean) > 0) { clueDir.set(i, d); isClue[i] = 1; continue; }
     onCheck();
-    if (solvedByRules(Q, upto).solved) P = Q;
+    if (check(Q, upto).solved) P = Q;
     else { clueDir.set(i, d); isClue[i] = 1; }
   }
   return P;
