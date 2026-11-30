@@ -62,10 +62,10 @@ test('the large books open with a tenth of Beginner puzzles, keep their size and
   }
 });
 
-test('the diagonal books that can fill their places within the arrow limit have no Beginner over it', () => {
-  for (const id of ['diagonal-all-12x12', 'diagonal-all-16x16', 'diagonal-mixed-12x12', 'diagonal-mixed-20x36']) {
+test('every diagonal book has its mix, with no Beginner over the arrow limit', () => {
+  for (const [id, limit] of Object.entries(BEGINNER_ARROW_LIMIT)) {
     const ps = book(id);
-    assert.equal(ps.length, 250, id);
-    for (const p of ps.filter((q) => q.tier === 'Beginner')) assert.ok(p.clues.length <= BEGINNER_ARROW_LIMIT[id], `${p.name}: ${p.clues.length} arrows`);
+    for (const [tier, n] of Object.entries(tierQuotas(250))) assert.equal(ps.filter((p) => p.tier === tier).length, n, `${id} ${tier}`);
+    for (const p of ps.filter((q) => q.tier === 'Beginner')) assert.ok(p.clues.length <= limit, `${p.name}: ${p.clues.length} arrows`);
   }
 });
