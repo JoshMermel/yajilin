@@ -143,7 +143,7 @@
       "count": 1000,
       "label": "12×12",
       "group": "Default",
-      "blurb": "Mid-size boards."
+      "blurb": "Mid-size boards: a hundred Beginner puzzles with plenty of places to start, then Medium and Hard."
     },
     {
       "id": "16x16",
@@ -152,7 +152,7 @@
       "count": 1000,
       "label": "16×16",
       "group": "Default",
-      "blurb": "Large boards; nearly all Hard."
+      "blurb": "Large boards: a hundred Beginner puzzles with plenty of places to start, then Medium and Hard."
     },
     {
       "id": "20x20",
@@ -161,7 +161,7 @@
       "count": 1000,
       "label": "20×20",
       "group": "Default",
-      "blurb": "Big boards; all Hard."
+      "blurb": "Big boards: a hundred Beginner puzzles with plenty of places to start, then Medium and Hard."
     },
     {
       "id": "20x36",
@@ -290,7 +290,7 @@
       "label": "8×8 diagonal",
       "group": "Sparse",
       "sub": "8×8",
-      "blurb": "Every arrow is diagonal, and there are few of them: 3 to 7 on a 8×8 board (one cell in 12 on average). Beginner to Hard."
+      "blurb": "Every arrow is diagonal, and there are few of them: 3 to 6 on a 8×8 board (one cell in 13 on average). Beginner to Hard."
     },
     {
       "id": "sparse-8x8-both",
@@ -349,7 +349,7 @@
       "count": 250,
       "label": "The long way round 12×12",
       "group": "Bonus",
-      "blurb": "12×12 boards. Medium to Hard.",
+      "blurb": "12×12 boards. Beginner to Hard.",
       "sub": "The long way round"
     },
     {
@@ -359,7 +359,7 @@
       "count": 250,
       "label": "The long way round 16×16",
       "group": "Bonus",
-      "blurb": "16×16 boards. Medium to Hard.",
+      "blurb": "16×16 boards. Beginner to Hard.",
       "sub": "The long way round"
     },
     {
@@ -389,7 +389,7 @@
       "count": 250,
       "label": "One direction 16×16",
       "group": "Bonus",
-      "blurb": "16×16 boards. Medium to Hard.",
+      "blurb": "16×16 boards. Beginner to Hard.",
       "sub": "One direction"
     },
     {
@@ -449,7 +449,7 @@
       "count": 250,
       "label": "No zeros 16×16",
       "group": "Bonus",
-      "blurb": "16×16 boards. Medium to Hard.",
+      "blurb": "16×16 boards. Beginner to Hard.",
       "sub": "No zeros"
     },
     {

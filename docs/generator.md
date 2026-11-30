@@ -40,6 +40,51 @@ annealing aims the clues until the human rules (or the rules plus a tiny search)
 
 Rating a generated puzzle is instant (a 20x36 takes under a second).
 
+## Beginner puzzles on larger boards
+
+With the ordinary generator a large Beginner puzzle needs more arrows than usual (about 17-18% of the cells against 15% in the Default
+books). `js/generator_beginner.js` gets the usual number: it plants forced edge arrows before the loop is built (3.5 asked for per 100
+cells, so a board offers many places to start), generates with only the Beginner rules, then squeezes arrows into boxes while those rules
+still solve the puzzle. Measurements: `experiments/easy-large/README.md`.
+
+```bash
+caffeinate -i node tools/make_beginner_pool.mjs --size 16x16 --count 100   # pools in tools/library/beginner/16x16/; resumable
+node tools/balance_books.mjs --book 16x16                                  # the book takes its share of Beginners from the pool
+node tools/audit_books.mjs --book 16x16 --rate
+```
+
+The pool keeps a puzzle with at most as many arrows as the median of that book above Beginner. A seed gives the same puzzle on any
+machine unless an attempt runs into its time limit (`--budget`, ten minutes).
+
+The themed Bonus books and the Diagonal books follow the same steps within their theme (`THEMES`): give `--book bonus-onedir-16x16` (or
+`diagonal-mixed-16x16`, ...) instead of `--size`. "The long way round" plants no forced arrows (they point at the nearest edge) and an
+all-diagonal puzzle none either (planting only knows rows and columns). One direction needs short climbs and many fresh starts.
+
+The pools behind the books' large Beginner puzzles (made 2026-11-29) used these settings:
+
+| pool | `--target` | `--budget` |
+| --- | --- | --- |
+| 12×12, 16×16 | default | default |
+| 20×20 | 60, later 61 | 900, later 300 |
+| long way round 12×12, 16×16 | 21, 38 | 300 |
+| one direction 12×12, 16×16 | 24, 43 | 300, 90 (16×16 began at 300) |
+| no zeros 12×12, 16×16 | 20, 38 | 150, 200 |
+
+## The mix of tiers
+
+Every book aims for 10% Beginner, 45% Medium and 45% Hard at the size it has (`TIER_SHARES` in `tools/quota.mjs`). No book holds
+Expert puzzles (the label for "the hint rules cannot finish it"). The builders do not know the mix, so run the balancer after any of
+them:
+
+```bash
+node tools/rescore.mjs data/*.csv            # only after the rules or weights changed
+node tools/balance_books.mjs [--book id,...] [--from dir,...] [--dry-run]   # prints what each book has, and which fall short
+```
+
+A book keeps its own puzzles where the mix allows. A short tier is filled from `--from` (older copies of the books, for example
+`git show <rev>:data/16x16.csv`), then from the book's pools in `tools/library/`; what no source can fill goes to Medium or Hard, or
+else to Beginner. The all-Beginner gentle intro and the hidden books are left alone.
+
 ## Variants
 
 **Inequality clues.** Generator: `generatePuzzle(..., { ops: { ge, le, ne }, minOps })` gives every clue cell a random kind (shares of at least,
@@ -70,19 +115,19 @@ loads a book it does not need). Sized books say their size and tier spread in th
 builders.
 
 - **Start here:** a gentle intro, 5×5 to 8×8.
-- **Default:** five books of 1000 puzzles, at 8×8, 12×12, 16×16, 20×20 and 20×36.
+- **Default:** five books of 1000 puzzles, at 8×8, 12×12, 16×16, 20×20 and 20×36. The large books' Beginner puzzles are made specially
+  (see Beginner puzzles on larger boards above).
 - **Bonus** (nineteen books, one sub-category per gimmick):
   - Twelve books of 250: the long way round, one direction, all zeros, and no zeros (no arrow says 0 and the numbers run large; in about a
     third of the 12×12 puzzles every arrow says 2 or more), each at 8×8, 12×12 and 16×16.
-  - Two Symmetry mix books of 60 (8×8 and 12×12): mirror, diagonal mirror, quarter turn and half turn, twenty each of Beginner, Medium and
-    Hard, five of each symmetry in every tier. The whole puzzle, numbers and loop included, is its own image, so the loop is symmetric too
+  - Two Symmetry mix books of 60 (8×8 and 12×12): mirror, diagonal mirror, quarter turn and half turn, evenly within each tier. The whole puzzle, numbers and loop included, is its own image, so the loop is symmetric too
     (`js/generator_symmetry.js`, `--layout mirror|transpose|rot90|rot180`, pools by `tools/make_symmetry_exact.sh`, books by
     `tools/build_symmetry_exact.mjs`).
-  - Two Symmetric layout books of 250 (8×8 and 12×12; 84, 83 and 83 of Beginner, Medium and Hard): only the clue cells are symmetric under
+  - Two Symmetric layout books of 250 (8×8 and 12×12): only the clue cells are symmetric under
     a half turn, quarter turn, mirror or diagonal mirror, while arrows, numbers, boxes and the loop are free
     (`--layout layout-rot180|layout-rot90|layout-mirror|layout-transpose`, pools by `tools/make_symmetric_layout.sh`, books by
     `tools/build_symmetric_layout.mjs`). The 16×16 versions of both symmetry books are made overnight by `tools/run_symmetry_16x16.sh`.
-  - Three Skyscraper books of 250 (4×36, 6×36 and 8×36; 84, 83 and 83 of Beginner, Medium and Hard): `tools/make_skyscraper.sh`,
+  - Three Skyscraper books of 250 (4×36, 6×36 and 8×36): `tools/make_skyscraper.sh`,
     `tools/build_skyscraper.mjs`. They were one Skinny book of 100 until 2026-11-22.
   - The few-boxes, packed-with-boxes, voids and voids-only books were dropped on 2026-11-20.
 - **Diagonal** (ten books of 250): an every-arrow-diagonal and a mixed one at each of the Default sizes.

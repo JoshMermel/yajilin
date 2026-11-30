@@ -12,10 +12,17 @@ import path from 'node:path';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { compile, parseCsv, toCsv } from '../js/logic.js';
 import { rate } from '../js/rating.js';
+import { hexDifficulty, hexTier } from '../js/hexhint.js';
 
 if (!isMainThread) {
   parentPort.on('message', ({ id, p }) => {
-    const r = rate(compile(p));
+    const P = compile(p);
+    if (P.hex) {                                                  // hex boards are scored by playing them with the hex hints (as their builder does)
+      const d = hexDifficulty(P);
+      parentPort.postMessage({ id, rules: p.rules, tier: d ? hexTier(d.imagine) : p.tier, score: d ? d.imagine : p.score });
+      return;
+    }
+    const r = rate(P);
     parentPort.postMessage({ id, rules: r.rules, tier: r.tier, score: r.score });
   });
 } else {

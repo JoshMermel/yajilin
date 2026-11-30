@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickBySize, sizeKey, normSize } from '../tools/quota.mjs';
+import { pickBySize, sizeKey, normSize, tierQuotas, pickTierMix } from '../tools/quota.mjs';
 
 const mk = (rows, cols, score, tag) => ({ rows, cols, score, tag });
 const pool = (rows, cols, n) => Array.from({ length: n }, (_, i) => mk(rows, cols, i * 10, `${rows}x${cols}#${i}`));
@@ -35,4 +35,32 @@ test('thinning inside a size keeps the spread of scores and never repeats a puzz
   assert.equal(new Set(got.map((p) => p.tag)).size, 10);
   const scores = got.map((p) => p.score);
   assert.ok(scores[0] <= 50 && scores[9] >= 300, scores.join(','));
+});
+
+const tiered = (tier, n, from = 'book') => Array.from({ length: n }, (_, i) => ({ rows: 10, cols: 10, tier, score: i, tag: `${from}-${tier}-${i}` }));
+const tallyTiers = (ps) => ps.reduce((a, p) => ({ ...a, [p.tier]: (a[p.tier] || 0) + 1 }), {});
+
+test('a book wants 10% Beginner, 45% Medium and the rest Hard', () => {
+  assert.deepEqual(tierQuotas(1000), { Beginner: 100, Medium: 450, Hard: 450 });
+  assert.deepEqual(tierQuotas(250), { Beginner: 25, Medium: 113, Hard: 112 });
+  assert.deepEqual(tierQuotas(24), { Beginner: 2, Medium: 11, Hard: 11 });
+});
+
+test('the mix keeps the book\'s own puzzles and asks later sources only for what is missing', () => {
+  let asked = 0;
+  const book = [...tiered('Beginner', 40), ...tiered('Medium', 80), ...tiered('Hard', 10)];
+  const { chosen, got } = pickTierMix([book, () => { asked++; return tiered('Hard', 60, 'pool'); }], 100);
+  assert.deepEqual(got, { Beginner: 10, Medium: 45, Hard: 45 });
+  assert.equal(asked, 1);
+  assert.equal(chosen.filter((p) => p.tag.startsWith('pool')).length, 35);        // the book's 10 Hard stay
+  assert.deepEqual(chosen.map((p) => p.tier), [...Array(10).fill('Beginner'), ...Array(45).fill('Medium'), ...Array(45).fill('Hard')]);
+  pickTierMix([[...tiered('Beginner', 10), ...tiered('Medium', 45), ...tiered('Hard', 45)], () => { asked++; return []; }], 100);
+  assert.equal(asked, 1, 'a full book asks no other source');
+});
+
+test('a short tier hands its places to Medium and Hard before Beginner', () => {
+  assert.deepEqual(pickTierMix([[...tiered('Beginner', 50), ...tiered('Medium', 90), ...tiered('Hard', 5)]], 100).got, { Beginner: 10, Medium: 85, Hard: 5 });
+  assert.deepEqual(pickTierMix([[...tiered('Medium', 80), ...tiered('Hard', 80)]], 100).got, { Beginner: 0, Medium: 50, Hard: 50 });
+  assert.deepEqual(pickTierMix([[...tiered('Beginner', 90), ...tiered('Medium', 5), ...tiered('Hard', 5)]], 100).got, { Beginner: 90, Medium: 5, Hard: 5 });
+  assert.equal(pickTierMix([tiered('Medium', 30)], 100).chosen.length, 30);
 });
