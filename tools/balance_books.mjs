@@ -6,8 +6,10 @@
 // A book's puzzles are kept where the mix allows, thinned evenly by score. A tier that is short is filled from older copies of the books
 // (--from: directories holding files named like those in data/), then from the pools in tools/library/ that belong to the book (POOLS
 // below); those candidates are rated afresh. The book's own puzzles are taken at their stored rating: run tools/rescore.mjs first if the
-// rules have changed. What no source can fill goes to Medium or Hard, or else to Beginner. Books keep their order (tier, then score),
-// are renumbered, and saved progress follows a puzzle's content. Hidden books and the all-Beginner gentle intro are left alone.
+// rules have changed. The places no source can fill are shared among the other tiers in proportion to their shares. Some books limit the
+// arrows of a Beginner (BEGINNER_ARROW_LIMIT): one over the limit comes in from nowhere, and stays only where the book would otherwise
+// shrink. Books keep their order (tier, then score), are renumbered, and saved progress follows a puzzle's content. Hidden books and the
+// all-Beginner gentle intro are left alone.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { parseCsv, toCsv, symmetryKey, compile } from '../js/logic.js';
 import { rate } from '../js/rating.js';
 import { hexDifficulty, hexTier } from '../js/hexhint.js';
-import { pickTierMix, sizeKey } from './quota.mjs';
+import { pickWithinLimit, sizeKey, BEGINNER_ARROW_LIMIT } from './quota.mjs';
 import { sizeBlurb } from './bonus_manifest.mjs';
 
 const root = new URL('..', import.meta.url).pathname, library = `${root}tools/library/`;
@@ -98,10 +100,11 @@ for (const entry of manifest.books) {
     ...older.map((dir) => () => { const f = path.join(dir, path.basename(entry.file)); return fs.existsSync(f) ? rerate(fresh(parseCsv(fs.readFileSync(f, 'utf8'))), from.hex) : []; }),
     () => rerate(fresh(libraryFiles().filter((f) => from.files.test(f)).flatMap((f) => parseCsv(fs.readFileSync(library + f, 'utf8')))), from.hex),
   ];
-  const { chosen, want, got } = pickTierMix(levels, book.length, from);
+  const { chosen, want, got, over } = pickWithinLimit(levels, book.length, BEGINNER_ARROW_LIMIT[entry.id], from);
   const lacking = Object.keys(want).filter((t) => got[t] < want[t]);
   if (lacking.length) short.push(`${entry.id.padEnd(28)} ${tally(got).padEnd(12)} wanted ${tally(want).padEnd(12)} short of ${lacking.map((t) => `${want[t] - got[t]} ${t}`).join(' and ')}`);
-  console.log(`${entry.id.padEnd(28)} ${tally(count(book)).padEnd(12)} -> ${tally(got)}`);
+  const heavy = over ? `   (${over} Beginners over the arrow limit of ${BEGINNER_ARROW_LIMIT[entry.id]} stay)` : '';
+  console.log(`${entry.id.padEnd(28)} ${tally(count(book)).padEnd(12)} -> ${tally(got)}${heavy}`);
   if (dry) continue;
   // names keep the book's pattern ("12X12-0001"), numbered in the new order
   const pattern = /^(.*-)(\d+)( \(.*\))?$/.exec(book[0].name);

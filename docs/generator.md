@@ -82,8 +82,12 @@ node tools/balance_books.mjs [--book id,...] [--from dir,...] [--dry-run]   # pr
 ```
 
 A book keeps its own puzzles where the mix allows. A short tier is filled from `--from` (older copies of the books, for example
-`git show <rev>:data/16x16.csv`), then from the book's pools in `tools/library/`; what no source can fill goes to Medium or Hard, or
-else to Beginner. The all-Beginner gentle intro and the hidden books are left alone.
+`git show <rev>:data/16x16.csv`), then from the book's pools in `tools/library/`; the places no source can fill are shared among the
+other tiers in proportion to their shares. The all-Beginner gentle intro and the hidden books are left alone.
+
+The Diagonal books limit the arrows of a Beginner (`BEGINNER_ARROW_LIMIT` in `tools/quota.mjs`: the median of each book's Medium and
+Hard puzzles on 2026-11-29, fixed since). A Beginner over the limit is taken from nowhere; a book that would otherwise shrink keeps as
+many of its own as it needs, fewest arrows first, and the balancer says how many.
 
 ## Variants
 

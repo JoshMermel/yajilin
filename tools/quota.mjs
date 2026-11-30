@@ -60,9 +60,9 @@ export function pickSpread(list, k, { group = () => '', cheapestBy = null } = {}
 
 /**
  * A book of n puzzles in the wanted mix. `levels` are candidate lists in order of preference, each a list or a function returning one (a
- * later level is only asked for while some tier is still short). A tier that cannot be filled hands its places to Medium and Hard,
- * whichever is further below its share, and only when neither has any left to Beginner. Returns { chosen, want, got }; chosen is in book
- * order, and shorter than n only if there are not n puzzles.
+ * later level is only asked for while some tier is still short). The places of a tier that cannot be filled are shared among the tiers
+ * with puzzles to spare, in proportion to their shares (55 Hard short: 10 more Beginner and 45 more Medium). Returns { chosen, want, got };
+ * chosen is in book order, and shorter than n only if there are not n puzzles.
  */
 export function pickTierMix(levels, n, options = {}) {
   const want = tierQuotas(n), tiers = Object.keys(want);
@@ -78,12 +78,31 @@ export function pickTierMix(levels, n, options = {}) {
   }
   const extra = Object.fromEntries(tiers.map((t) => [t, 0]));
   for (let left = n - tiers.reduce((a, t) => a + chosen[t].length, 0); left > 0; left--) {
-    const room = (t) => extra[t] < spare[t].length;
-    const fill = (t) => (chosen[t].length + extra[t]) / Math.max(1, want[t]);
-    const t = ['Medium', 'Hard'].filter(room).sort((a, b) => fill(a) - fill(b))[0] || (room('Beginner') ? 'Beginner' : null);
+    const due = (t) => (extra[t] + 0.5) / TIER_SHARES[t];       // the tier furthest behind its proportion of the empty places
+    const t = tiers.filter((t) => extra[t] < spare[t].length).sort((a, b) => due(a) - due(b) || TIER_SHARES[b] - TIER_SHARES[a])[0];
     if (!t) break;
     extra[t]++;
   }
   for (const t of tiers) chosen[t].push(...pickSpread(spare[t], extra[t], options));
   return { chosen: tiers.flatMap((t) => chosen[t]).sort(byTierScore), want, got: Object.fromEntries(tiers.map((t) => [t, chosen[t].length])) };
+}
+
+/** The most arrows a Beginner may have in these books: the median of their Medium and Hard puzzles on 2026-11-29, fixed since. */
+export const BEGINNER_ARROW_LIMIT = {
+  'diagonal-all-8x8': 11, 'diagonal-all-12x12': 24, 'diagonal-all-16x16': 44, 'diagonal-all-20x20': 68, 'diagonal-all-20x36': 118,
+  'diagonal-mixed-8x8': 9, 'diagonal-mixed-12x12': 22, 'diagonal-mixed-16x16': 39, 'diagonal-mixed-20x20': 62, 'diagonal-mixed-20x36': 109,
+};
+
+/**
+ * pickTierMix where a Beginner may have at most `limit` arrows: one over it is not taken from anywhere. Only when the book (levels[0], a
+ * list) cannot otherwise keep its size do as many of its own over-limit Beginners stay as are missing, fewest arrows first. Also returns
+ * `over`, how many of those stayed.
+ */
+export function pickWithinLimit([own, ...others], n, limit = Infinity, options = {}) {
+  const heavy = (p) => p.tier === 'Beginner' && (p.clues?.length ?? 0) > limit;
+  const within = (level) => () => (typeof level === 'function' ? level() : level).filter((p) => !heavy(p));
+  const mix = pickTierMix([own, ...others].map(within), n, options);
+  const kept = own.filter(heavy).sort((a, b) => a.clues.length - b.clues.length || (a.score ?? 0) - (b.score ?? 0)).slice(0, n - mix.chosen.length);
+  mix.got.Beginner += kept.length;
+  return { ...mix, chosen: [...mix.chosen, ...kept].sort(byTierScore), over: kept.length };
 }

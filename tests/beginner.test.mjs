@@ -5,7 +5,7 @@ import { parseCsv, compile } from '../js/logic.js';
 import { solvedByRules, solvedByBeginnerRules, BEGINNER_UPTO, rate } from '../js/rating.js';
 import { makeRng } from '../js/generator.js';
 import { generateBeginner, forcedArrows, THEMES } from '../js/generator_beginner.js';
-import { tierQuotas } from '../tools/quota.mjs';
+import { tierQuotas, BEGINNER_ARROW_LIMIT } from '../tools/quota.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const book = (id) => parseCsv(fs.readFileSync(`${root}data/${id}.csv`, 'utf8'));
@@ -59,5 +59,13 @@ test('the large books open with a tenth of Beginner puzzles, keep their size and
       assert.ok(solvedByBeginnerRules(P).solved, p.name);
       assert.equal(theme.violations?.(P) || 0, 0, p.name);
     }
+  }
+});
+
+test('the diagonal books that can fill their places within the arrow limit have no Beginner over it', () => {
+  for (const id of ['diagonal-all-12x12', 'diagonal-all-16x16', 'diagonal-mixed-12x12', 'diagonal-mixed-20x36']) {
+    const ps = book(id);
+    assert.equal(ps.length, 250, id);
+    for (const p of ps.filter((q) => q.tier === 'Beginner')) assert.ok(p.clues.length <= BEGINNER_ARROW_LIMIT[id], `${p.name}: ${p.clues.length} arrows`);
   }
 });

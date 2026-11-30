@@ -4,10 +4,12 @@
 //   ... --book bonus-onedir-16x16 ...   (instead of --size: a themed Bonus or a Diagonal book, whose size and theme the pool then has)
 //        [--max-arrows N] [--target N] [--plant 3.5] [--budget 600] [--out tools/library/beginner/16x16]
 //
-// --size is COLSxROWS; --budget is the time limit in seconds for each half of an attempt (generating, squeezing). A puzzle is kept when it has at most --max-arrows arrows (default: the median of the book's puzzles above Beginner (data/<size>.csv), or 15.2% of the
-// cells); the squeeze aims one below that, or at --target (--target equal to the maximum is quicker: it stops sooner). Each seed is one attempt: a kept puzzle goes to <out>/s<seed>.csv, and every attempt adds a
-// line to <out>/attempts.jsonl (what came of it and how long it took). It stops at --count kept puzzles or when no more attempts may
-// start (--hours). Re-running goes on from where it stopped: seeds already in attempts.jsonl are not tried again.
+// --size is COLSxROWS; --budget is the time limit in seconds for each half of an attempt (generating, squeezing). A puzzle is kept when
+// it has at most --max-arrows arrows (default: the book's fixed limit in tools/quota.mjs if it has one, else the median of the book's
+// puzzles above Beginner (data/<size>.csv), or 15.2% of the cells); the squeeze aims one below that, or at --target (--target equal to the
+// maximum is quicker: it stops sooner). Each seed is one attempt: a kept puzzle goes to <out>/s<seed>.csv, and every attempt adds a line
+// to <out>/attempts.jsonl (what came of it and how long it took). It stops at --count kept puzzles or when no more attempts may start
+// (--hours). Re-running goes on from where it stopped: seeds already in attempts.jsonl are not tried again.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +17,7 @@ import { spawn } from 'node:child_process';
 import { parseCsv, toCsvRow, CSV_HEADER } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
 import { generateBeginner, PLANT_PER_100, THEMES } from '../js/generator_beginner.js';
+import { BEGINNER_ARROW_LIMIT } from './quota.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
@@ -31,7 +34,7 @@ const usual = () => {
   const n = parseCsv(fs.readFileSync(file, 'utf8')).filter((p) => p.tier !== 'Beginner').map((p) => p.clues.length).sort((a, b) => a - b);
   return n[n.length >> 1];
 };
-const maxClues = +arg('max-arrows', 0) || usual();
+const maxClues = +arg('max-arrows', 0) || BEGINNER_ARROW_LIMIT[id] || usual();
 const target = +arg('target', 0) || maxClues - 1;
 const log = path.join(out, 'attempts.jsonl');
 const attempts = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);

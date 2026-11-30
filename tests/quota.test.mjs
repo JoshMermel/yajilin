@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickBySize, sizeKey, normSize, tierQuotas, pickTierMix } from '../tools/quota.mjs';
+import { pickBySize, sizeKey, normSize, tierQuotas, pickTierMix, pickWithinLimit } from '../tools/quota.mjs';
 
 const mk = (rows, cols, score, tag) => ({ rows, cols, score, tag });
 const pool = (rows, cols, n) => Array.from({ length: n }, (_, i) => mk(rows, cols, i * 10, `${rows}x${cols}#${i}`));
@@ -58,9 +58,31 @@ test('the mix keeps the book\'s own puzzles and asks later sources only for what
   assert.equal(asked, 1, 'a full book asks no other source');
 });
 
-test('a short tier hands its places to Medium and Hard before Beginner', () => {
-  assert.deepEqual(pickTierMix([[...tiered('Beginner', 50), ...tiered('Medium', 90), ...tiered('Hard', 5)]], 100).got, { Beginner: 10, Medium: 85, Hard: 5 });
-  assert.deepEqual(pickTierMix([[...tiered('Medium', 80), ...tiered('Hard', 80)]], 100).got, { Beginner: 0, Medium: 50, Hard: 50 });
-  assert.deepEqual(pickTierMix([[...tiered('Beginner', 90), ...tiered('Medium', 5), ...tiered('Hard', 5)]], 100).got, { Beginner: 90, Medium: 5, Hard: 5 });
+test('the places of a short tier are shared among the others in proportion', () => {
+  const got = (list, n = 100) => pickTierMix([list], n).got;
+  // 40 Hard short: shared 10 to 45 between Beginner and Medium
+  assert.deepEqual(got([...tiered('Beginner', 50), ...tiered('Medium', 90), ...tiered('Hard', 5)]), { Beginner: 17, Medium: 78, Hard: 5 });
+  // 10 Beginner short: Medium and Hard have the same share
+  assert.deepEqual(got([...tiered('Medium', 80), ...tiered('Hard', 80)]), { Beginner: 0, Medium: 50, Hard: 50 });
+  assert.deepEqual(got([...tiered('Beginner', 90), ...tiered('Medium', 5), ...tiered('Hard', 5)]), { Beginner: 90, Medium: 5, Hard: 5 });
   assert.equal(pickTierMix([tiered('Medium', 30)], 100).chosen.length, 30);
+});
+
+const arrows = (ps, n) => ps.map((p) => ({ ...p, clues: Array(n) }));
+
+test('a Beginner over the arrow limit comes in from nowhere, and stays only where the book would shrink, fewest arrows first', () => {
+  const heavy = [...arrows(tiered('Beginner', 20, 'twelve'), 12), ...arrows(tiered('Beginner', 20, 'fifteen'), 15)];
+  const light = arrows(tiered('Beginner', 30, 'light'), 9), rest = [...arrows(tiered('Medium', 25), 9), ...arrows(tiered('Hard', 20), 9)];
+  const mix = pickWithinLimit([[...heavy, ...rest], light, arrows(tiered('Beginner', 40, 'extra-heavy'), 11)], 100, 10);
+  assert.equal(mix.chosen.length, 100);
+  assert.equal(mix.over, 100 - 30 - 45);
+  assert.equal(mix.got.Beginner, 55);
+  assert.ok(!mix.chosen.some((p) => p.tag.startsWith('extra-heavy')), 'another source gives no over-limit Beginner');
+  assert.equal(mix.chosen.filter((p) => p.tag.startsWith('twelve')).length, 20);
+  assert.equal(mix.chosen.filter((p) => p.tag.startsWith('fifteen')).length, 5);
+  // with enough light ones, none over the limit stays
+  const enough = pickWithinLimit([[...heavy, ...rest], arrows(tiered('Beginner', 60, 'light'), 10)], 100, 10);
+  assert.equal(enough.over, 0);
+  assert.ok(enough.chosen.every((p) => p.clues.length <= 10));
+  assert.equal(enough.chosen.length, 100);
 });
