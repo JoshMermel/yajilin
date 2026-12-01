@@ -72,22 +72,30 @@ The pools behind the books' large Beginner puzzles (made 2026-11-29) used these 
 
 ## The mix of tiers
 
-Every book aims for 10% Beginner, 45% Medium and 45% Hard at the size it has (`TIER_SHARES` in `tools/quota.mjs`). No book holds
-Expert puzzles (the label for "the hint rules cannot finish it"). The builders do not know the mix, so run the balancer after any of
-them:
+The five Default books have 400 puzzles and every other book 100 (`bookSize` in `tools/quota.mjs`). A book wants a tenth Beginner, four tenths Medium, four tenths
+Hard and a tenth Expert (`TIER_SHARES`): mostly Medium and Hard, with a few for new players and a few for strong ones. Four books of boards with almost no
+Beginners (pentominoes, mixed Regional, hex 8×8 and 10×10) want 45 Medium, 45 Hard and 10 Expert. What the tiers mean is in [Difficulty](difficulty.md). A
+puzzle above Beginner also needs a least amount of work (`minWork`: Medium two steps above Beginner; Hard and Expert one per 25 cells, at least three).
+
+The builders do not know the mix, so run the chooser after any of them, or after growing pools:
 
 ```bash
 node tools/rescore.mjs data/*.csv            # only after the rules or weights changed
-node tools/balance_books.mjs [--book id,...] [--from dir,...] [--dry-run]   # prints what each book has, and which fall short
+node tools/balance_books.mjs [--book id,...] [--from dir,...] [--dry-run]   # prints what each book got, and which miss their mix
 ```
 
-A book keeps its own puzzles where the mix allows. A short tier is filled from `--from` (older copies of the books, for example
-`git show <rev>:data/16x16.csv`), then from the book's pools in `tools/library/`; the places no source can fill are shared among the
-other tiers in proportion to their shares. The all-Beginner gentle intro and the hidden books are left alone.
+It chooses all the books together, so that no puzzle is in two of them: the tiers that are scarcest for what their book wants go first. A book keeps its own
+puzzles where the mix allows; a tier is filled further from `--from` (older copies of the books, for example `git show <rev>:data/16x16.csv`), then from the
+book's pools in `tools/library/`; places no source can fill go to Hard, then Medium, then Expert. It rates every candidate with the current rules and
+remembers the ratings in `tools/library/ratings.jsonl` until the rating code changes (the first run after a change takes hours of CPU time). The
+all-Beginner gentle intro and the hidden books are left alone.
 
-The Diagonal books limit the arrows of a Beginner (`BEGINNER_ARROW_LIMIT` in `tools/quota.mjs`: the median of each book's Medium and
-Hard puzzles on 2026-11-29, fixed since). A Beginner over the limit is taken from nowhere; a book that would otherwise shrink keeps as
-many of its own as it needs, fewest arrows first, and the balancer says how many.
+The Diagonal books limit the arrows of a Beginner (`BEGINNER_ARROW_LIMIT`: the median of each book's Medium and Hard puzzles on 2026-11-29, fixed since),
+and the Sparse book limits the arrows of every puzzle by size and kind (`SPARSE_ARROW_LIMIT`).
+
+**Growing a short tier.** The generator's `--max-tier medium` limits its rules (a rule's `band` in `js/rating.js`), not the player's tier: at 16×16 and up most
+of what it makes then rates Medium, and some of it Hard. For regional puzzles, `tools/regional_json_to_pool.mjs --tier NewMedium` finds Mediums on a few
+layouts in ten (the default recipes rate Expert almost always).
 
 ## Variants
 
@@ -105,46 +113,43 @@ many of its own as it needs, fewest arrows first, and the balancer says how many
 **Hex puzzles.** Generator: `generateHex` (js/generator_hex.js): simulated annealing for a set of non-loop cells with exactly one loop through the rest (cost: loop segments
   still undecided after propagation; about a second at 10x10), then every one of them
   an arrow, then arrows taken away (turned into boxes the solver must find) while the puzzle still falls to propagation plus a one-step lookahead
-  (the machine's "imagine a box or a dot"). The books are scored by playing each puzzle with the hex hints: `score` = the number of imagine steps
-  (`hexDifficulty`), tier Beginner up to 2, Medium up to 11, Hard above (`hexTier`); the audit's `--rate` checks them. Tools: `tools/hex_pool.mjs` (a pool on worker threads),
+  (the machine's "imagine a box or a dot"). The books are rated by playing each puzzle with the hex hints (`hexDifficulty`): the tier is that of the
+  longest what-if the hints need (Beginner without any), `score` orders puzzles within it; the audit's `--rate` checks them. Tools: `tools/hex_pool.mjs` (a pool on worker threads),
   `tools/build_hex_books.mjs` (the books: group "Hex"), `tools/hex_spike.mjs` (one size, with statistics).
   Uniqueness is proved by the lookahead itself (its deductions are sound), so the audit does not search exhaustively for hex; an exhaustive search on a sample of
   10x10 puzzles confirmed 3 of 6 and ran out of nodes on the others (no contradiction).
 
 ## The books
 
-Fifty-six books are listed in the app. The picker drills from a card per group, through sub-categories, to the books, and shows how many
+Forty-four books are listed in the app (the gentle intro and 43 chosen as above). The picker drills from a card per group, through sub-categories, to the books, and shows how many
 puzzles of each are solved (the manifest holds each book's puzzle count and solved counts are remembered per book, so the picker never
 loads a book it does not need). Sized books say their size and tier spread in their blurbs, written by `tools/bonus_manifest.mjs` from the
 builders.
 
 - **Start here:** a gentle intro, 5×5 to 8×8.
-- **Default:** five books of 1000 puzzles, at 8×8, 12×12, 16×16, 20×20 and 20×36. The large books' Beginner puzzles are made specially
+- **Default:** five books of 400 puzzles, at 8×8, 12×12, 16×16, 20×20 and 20×36. The large books' Beginner puzzles are made specially
   (see Beginner puzzles on larger boards above).
-- **Bonus** (nineteen books, one sub-category per gimmick):
-  - Twelve books of 250: the long way round, one direction, all zeros, and no zeros (no arrow says 0 and the numbers run large; in about a
-    third of the 12×12 puzzles every arrow says 2 or more), each at 8×8, 12×12 and 16×16.
-  - Two Symmetry mix books of 60 (8×8 and 12×12): mirror, diagonal mirror, quarter turn and half turn, evenly within each tier. The whole puzzle, numbers and loop included, is its own image, so the loop is symmetric too
+- **Bonus** (eighteen books of 100, one sub-category per gimmick):
+  - The long way round, one direction and no zeros (no arrow says 0 and the numbers run large; in some puzzles every arrow says 2 or more), each at
+    8×8, 12×12 and 16×16; all zeros at 8×8 and 12×12.
+  - Two Symmetry mix books (8×8 and 12×12): mirror, diagonal mirror, quarter turn and half turn, evenly within each tier. The whole puzzle, numbers and loop included, is its own image, so the loop is symmetric too
     (`js/generator_symmetry.js`, `--layout mirror|transpose|rot90|rot180`, pools by `tools/make_symmetry_exact.sh`, books by
     `tools/build_symmetry_exact.mjs`).
-  - Two Symmetric layout books of 250 (8×8 and 12×12): only the clue cells are symmetric under
+  - Two Symmetric layout books (8×8 and 12×12): only the clue cells are symmetric under
     a half turn, quarter turn, mirror or diagonal mirror, while arrows, numbers, boxes and the loop are free
     (`--layout layout-rot180|layout-rot90|layout-mirror|layout-transpose`, pools by `tools/make_symmetric_layout.sh`, books by
     `tools/build_symmetric_layout.mjs`). The 16×16 versions of both symmetry books are made overnight by `tools/run_symmetry_16x16.sh`.
-  - Three Skyscraper books of 250 (4×36, 6×36 and 8×36): `tools/make_skyscraper.sh`,
+  - Three Skyscraper books (4×36, 6×36 and 8×36): `tools/make_skyscraper.sh`,
     `tools/build_skyscraper.mjs`. They were one Skinny book of 100 until 2026-11-22.
   - The few-boxes, packed-with-boxes, voids and voids-only books were dropped on 2026-11-20.
-- **Diagonal** (ten books of 250): an every-arrow-diagonal and a mixed one at each of the Default sizes.
-- **Sparse** (six books): an 8×8 and a 12×12 book each for orthogonal, diagonal and both kinds of arrows, every one running from Beginner to
-  Hard with as few arrows as a search could find (30 puzzles at 8×8, 24 at 12×12; about one arrow per eleven cells, fewer with diagonals).
-- **Regional** (seven books; no arrows, regions with numbers): layout-first, the regions drawn before the solution and OR-tools finding one
-  that makes the layout a unique puzzle (`experiments/regional/LAYOUTS.md`). One Pentominoes book of 200 (one of each pentomino on 12×5 and
-  10×6 boards mixed, easiest first); Dominoes, Rooms (rectangles) and Symmetric (regions in half-turn pairs) at 8×8 and 10×10, 51 to 67
-  each. Medium and Hard (more Hard since the unified imagine rule), nothing that needs trial and error. Pools by
-  `tools/make_regional_layout_pools.sh`, books by `tools/build_regional_books.mjs`. The old 54-puzzle corpus of grown regions was dropped
-  on 2026-11-22.
+- **Diagonal** (ten books): an every-arrow-diagonal and a mixed one at each of the Default sizes.
+- **Sparse** (one book): 8×8 and 12×12 boards with orthogonal, diagonal or both kinds of arrows, as few arrows as a search could find (about one arrow per
+  eleven cells, fewer with diagonals).
+- **Regional** (two books; no arrows, regions with numbers): layout-first, the regions drawn before the solution and OR-tools finding one that makes the layout
+  a unique puzzle (`experiments/regional/LAYOUTS.md`). Pentominoes (one of each pentomino on 12×5 and 10×6 boards mixed), and a mixed book of dominoes,
+  rooms (rectangles) and symmetric regions (in half-turn pairs) at 8×8 and 10×10. Pools by `tools/make_regional_layout_pools.sh`.
 - **Hex:** five books (5×5, 6×6, 7×7, 8×8 and 10×10).
-- **Inequality:** three books (8×8, 10×10 and 12×12).
+- **Inequality:** two books (8×8 and 10×10).
 
 One more book is not listed because Hint can take half a minute on its boards (it opens from `index.html?book=frame-experiment`): the Frame
 experiment, with arrows only round the border and a few dozen puzzles named by recipe (`tools/build_frame_experiment.mjs`). It was inspired

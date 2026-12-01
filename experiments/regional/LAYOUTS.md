@@ -55,7 +55,7 @@ Findings:
   a setter's 16%) now that the search is faster.
 
 The playable sample is `tools/library/regl_all.csv` (load it from the app's Settings: Load puzzles from a file). The books in the app's
-Regional group are built from the pools by `node tools/build_regional_books.mjs` (trial-and-error puzzles left out, up to 100 per book).
+Regional group were built from the pools by `tools/build_regional_books.mjs` (trial-and-error puzzles left out, up to 100 per book; removed 2026-12-01: `tools/balance_books.mjs` chooses the books now).
 
 ## The first books (2026-11-22)
 

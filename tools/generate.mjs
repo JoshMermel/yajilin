@@ -59,7 +59,7 @@ for (let attempt = 0; made < count && attempt < count * 4; attempt++) {
   const t0 = Date.now();
   const name = `${regional ? 'G' : 'Y'}${cols}x${rows}_s${seed}_${made + 1}`;
   const firstLookahead = RULES.findIndex((r) => r.lookahead);
-  const upto = without ? RULES.slice(0, firstLookahead).map((r) => r.id).filter((id) => !without.includes(id)) : maxTier ? RULES.findIndex((r) => r.tier === { medium: 'Hard', beginner: 'Medium' }[maxTier.toLowerCase()]) : undefined;
+  const upto = without ? RULES.slice(0, firstLookahead).map((r) => r.id).filter((id) => !without.includes(id)) : maxTier ? RULES.findIndex((r) => r.band === { medium: 'Hard', beginner: 'Medium' }[maxTier.toLowerCase()]) : undefined;
   const r = layout
     ? generateLayout(rows, cols, rng, { mode: layout, name, upto, budgetMs: budget * 1000, edgeBias: edgeBias ?? 0.8, numbers, uniform: arg('uniform', '') === '' ? null : (arg('uniform') === 'auto' ? 'auto' : +arg('uniform')), lattice: +arg('lattice', 0), lines: linesArg, shadeShare: process.argv.includes('--shade') ? shadeShare : 0.6, prune: arg('prune', '1') !== '0', maxIter: 8000 })
     : sparse

@@ -108,13 +108,13 @@ import { boardSvg } from '../js/print.js';
 import { explainStep } from '../js/explain.js';
 import { nextSteps } from '../js/rating.js';
 
-// the Regional books (tools/build_regional_books.mjs): `per` puzzles from the start of each, so the tests stay quick as the books grow
+// the Regional books (data/regional-*.csv): `per` puzzles from the start of each, so the tests stay quick as the books grow
 const manifest = JSON.parse(fs.readFileSync(new URL('../data/manifest.json', import.meta.url), 'utf8'));
 const regionalBooks = manifest.books.filter((b) => b.group === 'Regional');
 const book = (per = Infinity) => regionalBooks.flatMap((b) => parseCsv(fs.readFileSync(new URL(`../${b.file}`, import.meta.url), 'utf8')).slice(0, per).map((p) => compile(p)));
 
 test('a quarter turn keeps a regional puzzle the same puzzle: regions turn with the board, and the rotated board is solved by the same rules', () => {
-  assert.ok(regionalBooks.length >= 4, 'the Regional books are in the manifest');
+  assert.equal(regionalBooks.length, 2, 'the Regional books are in the manifest');
   for (const P of book(1)) {                                              // the first puzzle of each book (12x5 pentominoes too: not square)
     const R = rotated(P, 'h');
     assert.ok(R.regional && R.rows === P.cols && R.cols === P.rows);

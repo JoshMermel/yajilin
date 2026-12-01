@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickBySize, sizeKey, normSize, tierQuotas, pickTierMix, pickWithinLimit } from '../tools/quota.mjs';
+import { pickBySize, sizeKey, normSize, tierQuotas, chooseBooks, pickFrom, bookShares, bookSize, minWork, TIER_SHARES, NO_BEGINNER_SHARES } from '../tools/quota.mjs';
 
 const mk = (rows, cols, score, tag) => ({ rows, cols, score, tag });
 const pool = (rows, cols, n) => Array.from({ length: n }, (_, i) => mk(rows, cols, i * 10, `${rows}x${cols}#${i}`));
@@ -38,51 +38,53 @@ test('thinning inside a size keeps the spread of scores and never repeats a puzz
 });
 
 const tiered = (tier, n, from = 'book') => Array.from({ length: n }, (_, i) => ({ rows: 10, cols: 10, tier, score: i, tag: `${from}-${tier}-${i}` }));
-const tallyTiers = (ps) => ps.reduce((a, p) => ({ ...a, [p.tier]: (a[p.tier] || 0) + 1 }), {});
+const fullMix = (from, n = 100) => ['Beginner', 'Medium', 'Hard', 'Expert'].flatMap((t) => tiered(t, n, from));
+const one = (levels, { size = 100, shares = TIER_SHARES } = {}) => chooseBooks([{ id: 'a', size, shares, levels }], { key: (p) => p.tag }).get('a');
 
-test('a book wants 10% Beginner, 45% Medium and the rest Hard', () => {
-  assert.deepEqual(tierQuotas(1000), { Beginner: 100, Medium: 450, Hard: 450 });
-  assert.deepEqual(tierQuotas(250), { Beginner: 25, Medium: 113, Hard: 112 });
-  assert.deepEqual(tierQuotas(24), { Beginner: 2, Medium: 11, Hard: 11 });
+test('a book wants a tenth Beginner, four tenths each Medium and Hard, a tenth Expert; some kinds of board have no Beginners', () => {
+  assert.deepEqual(tierQuotas(400), { Beginner: 40, Medium: 160, Hard: 160, Expert: 40 });
+  assert.deepEqual(tierQuotas(100, bookShares('hex-8x8')), { Medium: 45, Hard: 45, Expert: 10 });
+  assert.deepEqual(tierQuotas(24), { Beginner: 2, Medium: 10, Hard: 10, Expert: 2 });
+  assert.deepEqual(['8x8', '20x36', 'sparse', 'bonus-onedir-8x8'].map(bookSize), [400, 400, 100, 100]);
 });
 
-test('the mix keeps the book\'s own puzzles and asks later sources only for what is missing', () => {
-  let asked = 0;
-  const book = [...tiered('Beginner', 40), ...tiered('Medium', 80), ...tiered('Hard', 10)];
-  const { chosen, got } = pickTierMix([book, () => { asked++; return tiered('Hard', 60, 'pool'); }], 100);
-  assert.deepEqual(got, { Beginner: 10, Medium: 45, Hard: 45 });
-  assert.equal(asked, 1);
-  assert.equal(chosen.filter((p) => p.tag.startsWith('pool')).length, 35);        // the book's 10 Hard stay
-  assert.deepEqual(chosen.map((p) => p.tier), [...Array(10).fill('Beginner'), ...Array(45).fill('Medium'), ...Array(45).fill('Hard')]);
-  pickTierMix([[...tiered('Beginner', 10), ...tiered('Medium', 45), ...tiered('Hard', 45)], () => { asked++; return []; }], 100);
-  assert.equal(asked, 1, 'a full book asks no other source');
+test('every puzzle above Beginner needs a least amount of work, more of it on a bigger board for Hard and Expert', () => {
+  assert.deepEqual([64, 144, 256, 400, 720].map((c) => minWork('Hard', c)), [3, 6, 10, 16, 29]);
+  assert.deepEqual([64, 720].map((c) => minWork('Medium', c)), [2, 2]);
+  assert.equal(minWork('Expert', 100), 4);
+  assert.equal(minWork('Beginner', 720), 0);
 });
 
-test('the places of a short tier are shared among the others in proportion', () => {
-  const got = (list, n = 100) => pickTierMix([list], n).got;
-  // 40 Hard short: shared 10 to 45 between Beginner and Medium
-  assert.deepEqual(got([...tiered('Beginner', 50), ...tiered('Medium', 90), ...tiered('Hard', 5)]), { Beginner: 17, Medium: 78, Hard: 5 });
-  // 10 Beginner short: Medium and Hard have the same share
-  assert.deepEqual(got([...tiered('Medium', 80), ...tiered('Hard', 80)]), { Beginner: 0, Medium: 50, Hard: 50 });
-  assert.deepEqual(got([...tiered('Beginner', 90), ...tiered('Medium', 5), ...tiered('Hard', 5)]), { Beginner: 90, Medium: 5, Hard: 5 });
-  assert.equal(pickTierMix([tiered('Medium', 30)], 100).chosen.length, 30);
+test('a book keeps its own puzzles and asks later sources only for what is missing', () => {
+  const book = [...tiered('Beginner', 40), ...tiered('Medium', 80), ...tiered('Hard', 10), ...tiered('Expert', 12)];
+  const { chosen, got } = one([book, fullMix('pool', 60)]);
+  assert.deepEqual(got, { Beginner: 10, Medium: 40, Hard: 40, Expert: 10 });
+  assert.equal(chosen.filter((p) => p.tag.startsWith('pool')).length, 30);        // the book's 10 Hard stay
+  assert.deepEqual(chosen.map((p) => p.tier), [...Array(10).fill('Beginner'), ...Array(40).fill('Medium'), ...Array(40).fill('Hard'), ...Array(10).fill('Expert')]);
 });
 
-const arrows = (ps, n) => ps.map((p) => ({ ...p, clues: Array(n) }));
+test('the places a tier cannot fill go to Hard first, then Medium, then Expert', () => {
+  const list = (b, m, h, e) => [[...tiered('Beginner', b), ...tiered('Medium', m), ...tiered('Hard', h), ...tiered('Expert', e)]];
+  assert.deepEqual(one(list(50, 15, 90, 50)).got, { Beginner: 10, Medium: 15, Hard: 65, Expert: 10 });
+  assert.deepEqual(one(list(50, 90, 20, 50)).got, { Beginner: 10, Medium: 60, Hard: 20, Expert: 10 });
+  assert.deepEqual(one(list(50, 15, 20, 90)).got, { Beginner: 10, Medium: 15, Hard: 20, Expert: 55 });
+  assert.equal(one(list(0, 30, 0, 0)).chosen.length, 30);
+  assert.deepEqual(Object.keys(one([fullMix('x')], { shares: NO_BEGINNER_SHARES }).got), ['Medium', 'Hard', 'Expert']);
+});
 
-test('a Beginner over the arrow limit comes in from nowhere, and stays only where the book would shrink, fewest arrows first', () => {
-  const heavy = [...arrows(tiered('Beginner', 20, 'twelve'), 12), ...arrows(tiered('Beginner', 20, 'fifteen'), 15)];
-  const light = arrows(tiered('Beginner', 30, 'light'), 9), rest = [...arrows(tiered('Medium', 25), 9), ...arrows(tiered('Hard', 20), 9)];
-  const mix = pickWithinLimit([[...heavy, ...rest], light, arrows(tiered('Beginner', 40, 'extra-heavy'), 11)], 100, 10);
-  assert.equal(mix.chosen.length, 100);
-  assert.equal(mix.over, 100 - 30 - 45);
-  assert.equal(mix.got.Beginner, 55);
-  assert.ok(!mix.chosen.some((p) => p.tag.startsWith('extra-heavy')), 'another source gives no over-limit Beginner');
-  assert.equal(mix.chosen.filter((p) => p.tag.startsWith('twelve')).length, 20);
-  assert.equal(mix.chosen.filter((p) => p.tag.startsWith('fifteen')).length, 5);
-  // with enough light ones, none over the limit stays
-  const enough = pickWithinLimit([[...heavy, ...rest], arrows(tiered('Beginner', 60, 'light'), 10)], 100, 10);
-  assert.equal(enough.over, 0);
-  assert.ok(enough.chosen.every((p) => p.clues.length <= 10));
-  assert.equal(enough.chosen.length, 100);
+test('no puzzle goes in two books, and the book that is shortest of a tier chooses first', () => {
+  const shared = tiered('Hard', 50, 'shared');
+  const rich = [...tiered('Beginner', 10), ...tiered('Medium', 40), ...shared, ...tiered('Hard', 40, 'rich'), ...tiered('Expert', 10)];
+  const poor = [...tiered('Beginner', 10, 'p'), ...tiered('Medium', 40, 'p'), ...shared, ...tiered('Expert', 10, 'p')];
+  const out = chooseBooks([{ id: 'rich', size: 100, shares: TIER_SHARES, levels: [rich] }, { id: 'poor', size: 100, shares: TIER_SHARES, levels: [poor] }], { key: (p) => p.tag });
+  const a = out.get('rich').chosen, b = out.get('poor').chosen;
+  assert.equal(new Set([...a, ...b].map((p) => p.tag)).size, 200);
+  assert.equal(b.filter((p) => p.tag.startsWith('shared')).length, 40);
+});
+
+test('pickFrom takes from a later level only what the earlier ones could not give, and nothing that is used', () => {
+  const used = new Set(['book-Hard-0']);
+  const got = pickFrom([tiered('Hard', 3), tiered('Hard', 10, 'pool')], 5, { used, key: (p) => p.tag });
+  assert.deepEqual(got.map((p) => p.tag.split('-')[0]), ['book', 'book', 'pool', 'pool', 'pool']);
+  assert.ok(used.has('book-Hard-1') && used.has(got.at(-1).tag));
 });

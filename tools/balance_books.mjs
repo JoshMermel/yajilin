@@ -1,40 +1,44 @@
-// Give every listed book the same mix of tiers, 10% Beginner, 45% Medium and 45% Hard (TIER_SHARES in quota.mjs), at the size it has.
-// Run it after building books. It says which books fall short.
+// Choose the puzzles of every listed book: its size and mix of tiers (bookSize and bookShares in quota.mjs). Run it after building books or growing their
+// pools. It says which books miss their mix.
 //
-//   node tools/balance_books.mjs [--book id,...] [--from dir,...] [--dry-run] [--jobs N]
+//   node tools/balance_books.mjs [--book id,...] [--from dir,...] [--dry-run] [--jobs N] [--cache file]
 //
-// A book's puzzles are kept where the mix allows, thinned evenly by score. A tier that is short is filled from older copies of the books
-// (--from: directories holding files named like those in data/), then from the pools in tools/library/ that belong to the book (POOLS
-// below); those candidates are rated afresh. The book's own puzzles are taken at their stored rating: run tools/rescore.mjs first if the
-// rules have changed. The places no source can fill are shared among the other tiers in proportion to their shares. Some books limit the
-// arrows of a Beginner (BEGINNER_ARROW_LIMIT): one over the limit comes in from nowhere, and stays only where the book would otherwise
-// shrink. Books keep their order (tier, then score), are renumbered, and saved progress follows a puzzle's content. Hidden books and the
-// all-Beginner gentle intro are left alone.
+// A book's candidates are its own puzzles, then those of older copies of it (--from: directories holding files named like those in data/), then the pools in
+// tools/library/ that belong to it (sources below). All are rated with the current rules (remembered in --cache, tools/library/ratings.jsonl). A puzzle above
+// Beginner needs a least amount of work (minWork), some books limit the arrows of a Beginner or of every puzzle, and no puzzle goes in two books, so the
+// books are chosen together; with --book, the others stay as they are. A book keeps its own puzzles where the mix allows, thinned evenly by score. Places a
+// tier cannot fill go to another (Hard first). Books are ordered by tier, then score, and renumbered; saved progress follows a puzzle's content. Hidden
+// books and the all-Beginner gentle intro are left alone.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { parseCsv, toCsv, symmetryKey, compile } from '../js/logic.js';
-import { rate } from '../js/rating.js';
-import { hexDifficulty, hexTier } from '../js/hexhint.js';
-import { pickWithinLimit, sizeKey, BEGINNER_ARROW_LIMIT } from './quota.mjs';
+import { parseCsv, toCsv, symmetryKey } from '../js/logic.js';
+import { chooseBooks, sizeKey, bookSize, bookShares, minWork, BEGINNER_ARROW_LIMIT, SPARSE_ARROW_LIMIT } from './quota.mjs';
+import { rateAll } from './ratings.mjs';
 import { sizeBlurb } from './bonus_manifest.mjs';
 
 const root = new URL('..', import.meta.url).pathname, library = `${root}tools/library/`;
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const only = arg('book', '') ? arg('book').split(',') : null, older = arg('from', '') ? arg('from').split(',') : [], dry = process.argv.includes('--dry-run');
-const jobs = arg('jobs', String(Math.max(1, os.availableParallelism() - 1)));
+const jobs = +arg('jobs', Math.max(1, os.availableParallelism() - 1)), cache = path.resolve(root, arg('cache', 'tools/library/ratings.jsonl'));
 const EXEMPT = new Set(['bonus-intro']);                 // all Beginner by design
 
 const diag = (p) => p.clues.filter((c) => c.d >= 4).length;
-const noTrial = (p) => { const r = rate(compile({ ...p, clues: p.clues.map((c) => ({ ...c })) })); return r.solved && !r.steps.some((s) => s.rule === 'tryCell' || s.rule === 'tryEdge'); };
 const kindOf = (p) => (p.clues.every((c) => c.n < 0 || c.d < 4) ? 'orthogonal' : p.clues.every((c) => c.n < 0 || c.d >= 4) ? 'diagonal' : 'both');
 
+/** Which of the three region shapes a regional puzzle of the mixed book has. */
+function regionKind(p) {
+  const regions = new Map();
+  p.regions.forEach((g, i) => { if (!regions.has(g)) regions.set(g, []); regions.get(g).push([(i / p.cols) | 0, i % p.cols]); });
+  const all = [...regions.values()], span = (c, k) => Math.max(...c.map((x) => x[k])) - Math.min(...c.map((x) => x[k])) + 1;
+  return all.every((c) => c.length === 2) ? 'dominoes' : all.every((c) => c.length === span(c, 0) * span(c, 1)) ? 'rooms' : 'symmetric';
+}
+
 /**
- * Where a book's other candidates live: files (a pattern on the path under tools/library/), keep (is this puzzle of the book's kind?),
- * group (kinds to hold in balance) and cheapestBy (take the lowest, not a spread).
+ * Where a book's candidates live: files (a pattern on the path under tools/library/), keep (is this puzzle of the book's kind?), group (kinds to hold in
+ * balance) and cheapestBy (take the lowest, not a spread).
  */
-function sources(id, book) {
+function sources(id) {
   let m;
   if (/^\d+x\d+$/.test(id)) return { files: new RegExp(`^(beginner|overnight)/${id}/`) };
   if ((m = id.match(/^diagonal-(all|mixed)-(\d+x\d+)$/))) {
@@ -54,13 +58,14 @@ function sources(id, book) {
     for (const f of libraryFiles().filter((f) => files.test(f))) for (const p of parseCsv(fs.readFileSync(library + f, 'utf8'))) modes.set(symmetryKey(p), f.split('_')[1]);
     return { files, group: (p) => modes.get(symmetryKey(p)) || '' };
   }
-  if ((m = id.match(/^sparse-\d+x\d+-(\w+)$/))) {      // sparse books stay sparse: no more arrows than the book has now, fewest first
-    const most = Math.max(...book.map((p) => p.clues.length));
-    return { files: /^sp(t|q|d|m)?_/, keep: (p) => kindOf(p) === m[1] && p.clues.length <= most, cheapestBy: (p) => p.clues.length };
+  if (id === 'sparse') {                               // both sizes and all three kinds of arrow, evenly
+    const name = (p) => `${sizeKey(p)} ${kindOf(p)}`;
+    return { files: /^sp(t|q|d|m)?_/, keep: (p) => p.clues.length <= SPARSE_ARROW_LIMIT[name(p)], group: name };
   }
-  if ((m = id.match(/^regional-([a-z]+)(-(\d+x\d+))?$/))) return { files: new RegExp(`^regl_${m[1]}_${m[3] || '\\d+x\\d+'}\\.csv$`), keep: noTrial };
-  if ((m = id.match(/^hex-(\d+x\d+)$/))) return { files: new RegExp(`^hex/hex-${m[1]}-`), hex: true };
-  if ((m = id.match(/^ineq-(\d+x\d+)$/))) return { files: new RegExp(`^ineq/ineq_${m[1]}_`), keep: noTrial };
+  if (id === 'regional-mixed') return { files: /^regl_(dominoes|rooms|symmetric)_(8x8|10x10)\.csv$/, group: (p) => `${sizeKey(p)} ${regionKind(p)}` };
+  if ((m = id.match(/^regional-([a-z]+)$/))) return { files: new RegExp(`^regl_${m[1]}_\\d+x\\d+\\.csv$`) };
+  if ((m = id.match(/^hex-(\d+x\d+)$/))) return { files: new RegExp(`^hex/hex-${m[1]}-`) };
+  if ((m = id.match(/^ineq-(\d+x\d+)$/))) return { files: new RegExp(`^ineq/ineq_${m[1]}_`) };
   return null;
 }
 
@@ -70,49 +75,57 @@ function libraryFiles() {
   return (listed ||= walk(library).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
 }
 
-/** Rate candidates afresh (square boards on all cores through rescore.mjs). */
-function rerate(list, hex) {
-  if (!list.length) return list;
-  if (hex) return list.flatMap((p) => { const d = hexDifficulty(compile({ ...p, clues: p.clues.map((c) => ({ ...c })) })); return d ? [Object.assign(p, { score: d.imagine, tier: hexTier(d.imagine) })] : []; });
-  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'yajilin-')), 'candidates.csv');
-  fs.writeFileSync(tmp, toCsv(list.map((p, i) => ({ ...p, name: String(i) }))));   // (named by position, to find each one again)
-  execFileSync(process.execPath, [`${root}tools/rescore.mjs`, tmp, '--jobs', jobs], { stdio: 'ignore' });
-  const out = parseCsv(fs.readFileSync(tmp, 'utf8')).map((q) => Object.assign(list[+q.name], { rules: q.rules, tier: q.tier, score: q.score }));
-  fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
-  return out;
-}
-
 const manifestPath = `${root}data/manifest.json`;
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-const tally = (c) => `${c.Beginner || 0}/${c.Medium || 0}/${c.Hard || 0}`;
-const count = (ps) => ps.reduce((a, p) => ({ ...a, [p.tier]: (a[p.tier] || 0) + 1 }), {});
-const short = [];
-for (const entry of manifest.books) {
-  if (entry.hidden || entry.keepOrder || EXEMPT.has(entry.id) || (only && !only.includes(entry.id))) continue;
-  const book = parseCsv(fs.readFileSync(root + entry.file, 'utf8'));
-  const from = sources(entry.id, book);
+const read = (file) => parseCsv(fs.readFileSync(file, 'utf8'));
+const chosenNow = (e) => !e.hidden && !e.keepOrder && !EXEMPT.has(e.id) && (!only || only.includes(e.id));
+
+// a puzzle's fingerprint (the same for its turned and mirrored copies), worked out once
+const prints = new WeakMap();
+const print = (p) => { let k = prints.get(p); if (k === undefined) prints.set(p, (k = symmetryKey(p))); return k; };
+
+// the puzzles that are already somewhere else in the app are taken
+const used = new Set();
+for (const e of manifest.books) if (!chosenNow(e) && !e.hidden) for (const p of read(root + e.file)) used.add(print(p));
+
+// every book's candidates, level by level
+const books = manifest.books.filter(chosenNow).map((entry) => {
+  const book = read(root + entry.file), from = sources(entry.id);
   if (!from) throw new Error(`${entry.id}: no sources are defined for this book`);
-  const sizes = new Set(book.map(sizeKey));
-  const seen = new Set(book.map(symmetryKey));
-  const fresh = (list) => list.filter((p) => { const k = symmetryKey(p); if (seen.has(k) || !sizes.has(sizeKey(p))) return false; seen.add(k); return !from.keep || from.keep(p); });
+  const sizes = new Set(book.map(sizeKey)), seen = new Set();
+  const fresh = (list) => list.filter((p) => { const k = print(p); if (seen.has(k) || !sizes.has(sizeKey(p))) return false; if (from.keep && !from.keep(p)) return false; seen.add(k); return true; });
   const levels = [
-    book,
-    ...older.map((dir) => () => { const f = path.join(dir, path.basename(entry.file)); return fs.existsSync(f) ? rerate(fresh(parseCsv(fs.readFileSync(f, 'utf8'))), from.hex) : []; }),
-    () => rerate(fresh(libraryFiles().filter((f) => from.files.test(f)).flatMap((f) => parseCsv(fs.readFileSync(library + f, 'utf8')))), from.hex),
+    fresh(book),
+    ...older.map((dir) => { const f = path.join(dir, path.basename(entry.file)); return fs.existsSync(f) ? fresh(read(f)) : []; }),
+    fresh(libraryFiles().filter((f) => from.files.test(f)).flatMap((f) => read(library + f))),
   ];
-  const { chosen, want, got, over } = pickWithinLimit(levels, book.length, BEGINNER_ARROW_LIMIT[entry.id], from);
-  const lacking = Object.keys(want).filter((t) => got[t] < want[t]);
-  if (lacking.length) short.push(`${entry.id.padEnd(28)} ${tally(got).padEnd(12)} wanted ${tally(want).padEnd(12)} short of ${lacking.map((t) => `${want[t] - got[t]} ${t}`).join(' and ')}`);
-  const heavy = over ? `   (${over} Beginners over the arrow limit of ${BEGINNER_ARROW_LIMIT[entry.id]} stay)` : '';
-  console.log(`${entry.id.padEnd(28)} ${tally(count(book)).padEnd(12)} -> ${tally(got)}${heavy}`);
+  return { entry, book, from, levels };
+});
+
+// rate them all, and keep those fit for their book
+const all = books.flatMap((b) => b.levels.flat());
+const ratings = await rateAll(all, { jobs, cache });
+all.forEach((p, i) => Object.assign(p, ratings[i] || { tier: 'Unsolved', work: 0 }));
+const fits = (id) => (p) => p.tier in bookShares(id) && p.work >= minWork(p.tier, p.rows * p.cols) && !(p.tier === 'Beginner' && p.clues.length > (BEGINNER_ARROW_LIMIT[id] ?? Infinity));
+const result = chooseBooks(books.map(({ entry, from, levels }) => ({ id: entry.id, size: bookSize(entry.id), shares: bookShares(entry.id), levels: levels.map((l) => l.filter(fits(entry.id))), group: from.group, cheapestBy: from.cheapestBy })), { used, key: print });
+
+const tally = (c) => ['Beginner', 'Medium', 'Hard', 'Expert'].map((t) => c[t] || 0).join('/');
+const off = [];
+for (const { entry, book } of books) {
+  const { chosen, want, got } = result.get(entry.id);
+  if (tally(got) !== tally(want) || chosen.length !== bookSize(entry.id)) off.push(`${entry.id.padEnd(28)} ${tally(got).padEnd(14)} wanted ${tally(want)}`);
+  console.log(`${entry.id.padEnd(28)} ${String(book.length).padStart(4)} -> ${String(chosen.length).padStart(4)} puzzles, ${tally(got)}`);
   if (dry) continue;
   // names keep the book's pattern ("12X12-0001"), numbered in the new order
   const pattern = /^(.*-)(\d+)( \(.*\))?$/.exec(book[0].name);
   if (pattern) chosen.forEach((p, i) => { p.name = `${pattern[1]}${String(i + 1).padStart(pattern[2].length, '0')}`; });
   fs.writeFileSync(root + entry.file, toCsv(chosen));
   entry.count = chosen.length;
+  const counts = chosen.reduce((a, p) => ({ ...a, [p.tier]: (a[p.tier] || 0) + 1 }), {});
   const blurb = entry.blurb?.match(/^(.*?)(\S+(?: and \S+)? boards)\. (?:All \w+|\w+ to \w+)\.$/);     // keep a blurb that names the tiers true
-  if (blurb) entry.blurb = blurb[1] + sizeBlurb(blurb[2].replace(/ boards$/, ''), count(chosen));
+  if (blurb) entry.blurb = blurb[1] + sizeBlurb(blurb[2].replace(/ boards$/, ''), counts);
+  const counted = entry.blurb?.match(/^(.*), \d+ puzzles from easy to hard\.(.*)$/);
+  if (counted) entry.blurb = `${counted[1]}, ${chosen.length} puzzles from easy to hard.${counted[2]}`;
 }
 if (!dry) fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`\nBeginner/Medium/Hard. ${short.length ? `${short.length} books fall short:\n${short.join('\n')}` : 'Every book has its mix.'}`);
+console.log(`\nBeginner/Medium/Hard/Expert. ${off.length ? `${off.length} books miss their mix:\n${off.join('\n')}` : 'Every book has its size and mix.'}`);

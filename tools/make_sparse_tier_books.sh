@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pools for the SPARSE books: for one board size, puzzles of every tier in each of three direction sets, as few arrows as the generator finds.
-# Run from the project root:   SIZE=8x8 WORKERS=9 sh tools/make_sparse_tier_books.sh        (then tools/build_sparse_books.mjs)
+# Run from the project root:   SIZE=8x8 WORKERS=9 sh tools/make_sparse_tier_books.sh        (then node tools/balance_books.mjs --book sparse)
 #   SIZE      8x8 or 12x12 (16x16 and 20x36 are for tries: their budgets are guesses)
 #   SEEDS     seeds per (tier, directions), default 3 for 8x8 and 8 for 12x12;   SEED0 shifts every seed;   WORKERS parallel jobs
 # Tiers: "beginner" and "medium" cap the rules the search may use (a puzzle counts as unique only if rules up to that tier solve it, which

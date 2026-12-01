@@ -70,7 +70,7 @@ writeProgress();
 // ---- summary
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
 const lines = ['# Overnight generation', '', `Started ${new Date(t0).toLocaleString()}, took ${((Date.now() - t0) / 3600000).toFixed(2)} h; ${started} jobs run, ${skipped} not started (past the stop time). Nikoli-style: edge bias 0.8, shade 0.7, tight arrows ${tightRate} per 100 cells.`, '',
-  '| size (cols x rows) | target | made | tiers B/M/H | score min / median / max | clue cells | tight per 100 clues |', '| --- | --- | --- | --- | --- | --- | --- |'];
+  '| size (cols x rows) | target | made | tiers B/M/H/E | score min / median / max | clue cells | tight per 100 clues |', '| --- | --- | --- | --- | --- | --- | --- |'];
 for (const { size, target } of sizes) {
   const ps = [];
   const dir = path.join(outDir, size);
@@ -79,9 +79,9 @@ for (const { size, target } of sizes) {
   let clues = 0, tight = 0;
   for (const raw of uniq) { const P = compile(raw); clues += P.clues.length; P.clues.forEach((c, k) => { if (c.n >= 2 && P.rays[k].filter((i) => P.clueAt[i] < 0).length === 2 * c.n - 1) tight++; }); }
   const sc = uniq.map((p) => p.score).filter((v) => v != null).sort((a, b) => a - b);
-  const t = { Beginner: 0, Medium: 0, Hard: 0 }; for (const p of uniq) t[p.tier] = (t[p.tier] || 0) + 1;
+  const t = { Beginner: 0, Medium: 0, Hard: 0, Expert: 0 }; for (const p of uniq) t[p.tier] = (t[p.tier] || 0) + 1;
   const cells = uniq.length ? area(size) : 0;
-  lines.push(`| ${size} | ${target} | ${uniq.length}${uniq.length < ps.length ? ` (${ps.length - uniq.length} duplicates dropped)` : ''} | ${t.Beginner}/${t.Medium}/${t.Hard} | ${sc.length ? `${sc[0]} / ${sc[sc.length >> 1]} / ${sc[sc.length - 1]}` : '-'} | ${uniq.length ? (100 * clues / (uniq.length * cells)).toFixed(1) + '%' : '-'} | ${clues ? (100 * tight / clues).toFixed(1) : '-'} |`);
+  lines.push(`| ${size} | ${target} | ${uniq.length}${uniq.length < ps.length ? ` (${ps.length - uniq.length} duplicates dropped)` : ''} | ${t.Beginner}/${t.Medium}/${t.Hard}/${t.Expert} | ${sc.length ? `${sc[0]} / ${sc[sc.length >> 1]} / ${sc[sc.length - 1]}` : '-'} | ${uniq.length ? (100 * clues / (uniq.length * cells)).toFixed(1) + '%' : '-'} | ${clues ? (100 * tight / clues).toFixed(1) : '-'} |`);
 }
 fs.writeFileSync(path.join(outDir, 'summary.md'), lines.join('\n') + '\n');
 console.log(lines.join('\n'));

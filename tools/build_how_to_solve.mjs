@@ -1,4 +1,4 @@
-// Write docs/how_to_solve.md: every rule the Hint button knows, in the order a person meets them (cheapest first), each with a screenshot
+// Write docs/how_to_solve.md: every rule the Hint button knows, a tier at a time (cheapest first within a tier), each with a screenshot
 // of a position where Hint shows it. The screenshots link to the hidden "armory" book so a reader can open the same puzzle and try it.
 //
 // The pieces:  node tools/how_to_examples.mjs scan, build   find the examples and write data/armory.csv + docs/examples/examples.json
@@ -6,7 +6,6 @@
 //              node tools/build_how_to_solve.mjs          this file: the markdown (rule descriptions come from the rules table in docs/difficulty.md)
 import fs from 'node:fs';
 import { RULES, TIERS, TIER_INFO, HUMAN_ORDER } from '../js/rating.js';
-import { MEDIUM_MAX } from '../js/imagine.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const SITE = 'https://joshmermelstein.com/yajilin/index.html';
@@ -17,24 +16,25 @@ const byRule = new Map(examples.map((e) => [e.rule, e]));
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const about = {};
 for (const line of fs.readFileSync(root + 'docs/difficulty.md', 'utf8').split('\n')) {
-  const m = line.match(/^\| \d+ \| `(\w+)` \| (.*) \| (?:Beginner|Medium|Hard) \| \d+ \|$/);
+  const m = line.match(/^\| \d+ \| `(\w+)` \| (.*) \| (?:Beginner|Medium\+?|Hard\+?|Expert|-) \| \d+ \|$/);
   if (m) about[m[1]] = cap(m[2]);
 }
 
 const SEARCHED = 'the puzzles searched for these pictures (the square-grid books and the generator\'s puzzle pools, boards of up to 144 cells)';
 const NO_EXAMPLE = {
   noEarlyClose: 'It only ever rules a segment out ("no line joins these two ends"), and the Hint button has nothing to show for that, since you cannot mark "no segment". It appears in a hint as the "Relies on" line instead, and `sameSegmentExits` and `closingCell` are its two visible forms.',
-  pairedEnds: `Only the versions with four or six open ends are left under this name (with two open ends it is \`twoEndsJoin\`), and none of ${SEARCHED} reaches one as the next hint.`,
+  regionPairs: `None of ${SEARCHED} reaches it as the next hint: a short what-if gets there first.`,
   tryEdge: `It is the most expensive rule, and none of ${SEARCHED} needs it as the next hint: cheaper rules, \`tryCell\` among them, get there first.`,
 };
 
-// The rules Hint can show: those of HUMAN_ORDER, and the two "imagine" rules, which are not in it because each of their steps has its own
-// price (see nextSteps in js/rating.js). They are listed where their price in the table puts them.
-const shown = [...HUMAN_ORDER, ...RULES.filter((r) => r.virtual)].sort((p, q) => p.weight - q.weight);
+// The rules Hint can show: those of HUMAN_ORDER, and the "imagine" rules, which are not in it because the tier of each of their steps comes from its
+// length (see nextSteps in js/rating.js). What-ifs whose tier rises with their length are listed under the lowest tier they can have.
+const shown = [...HUMAN_ORDER, ...RULES.filter((r) => r.virtual)].sort((p, q) => TIERS.indexOf(p.tier) - TIERS.indexOf(q.tier) || p.weight - q.weight);
 const costOf = (rule) => {
-  if (!rule.virtual) return `cost ${rule.weight}`;
-  const e = byRule.get(rule.id);
-  return `cost varies with the chain: ${rule.tier === 'Medium' ? `up to ${MEDIUM_MAX}` : `above ${MEDIUM_MAX}`}${e ? `; ${e.weight} for the step pictured` : ''}`;
+  if (!rule.byLines) return `${rule.tier}, cost ${rule.weight}`;
+  const e = byRule.get(rule.id), pictured = e ? `; ${e.weight} for the step pictured` : '';
+  if (rule.virtual) return `${rule.tier}, cost varies with the chain${pictured}`;
+  return `${rule.tier}${rule.tier === 'Expert' ? '' : ' to Expert'} by the lines it needs, cost varies${pictured}`;
 };
 
 const ex = (rule) => {
@@ -83,10 +83,9 @@ say(
   'that puzzle in the app. Pressing Hint all the way through will show you the technique at the position pictured, and you can try the',
   'other moves along the way too.',
   '',
-  'Techniques are listed from the one a person notices first to the one they notice last. That order is the rating system\'s: the solver',
-  'always takes the cheapest rule that applies, and a puzzle\'s difficulty is the total cost of the steps it needs. The cost is shown',
-  'beside each name. The two **imagine** techniques have no fixed cost: each step is priced by the length of its chain, so it can come',
-  'earlier or later than its place in this list.',
+  'Techniques are listed by tier, and within a tier from the one a person notices first. A puzzle\'s tier is the hardest tier it needs; within',
+  'a tier its score adds up the costs of the steps above Beginner. The cost is shown beside each name. A **what-if** (imagine a move, and see',
+  'that something breaks) is tiered by the forced lines it needs: at most one is Medium, two or three Hard, four or more Expert.',
   '',
 );
 
@@ -101,7 +100,7 @@ for (const tier of TIERS.filter((t) => shown.some((r) => r.tier === t))) {
   say(`## ${tier}`, '');
   if (info && info.blurb) say(`A puzzle is rated ${tier} when the hardest thing it needs is this: ${info.blurb}.`, '');
   for (const r of shown.filter((x) => x.tier === tier)) {                       // cheapest first, as the rating tries them
-    say(`### ${r.id}`, '', `*${tier}, ${costOf(r)}*`, '');
+    say(`### ${r.id}`, '', `*${costOf(r)}*`, '');
     if (!about[r.id]) throw new Error(`${r.id}: no row in the rules table of docs/difficulty.md`);
     say(about[r.id], '');
     if (byRule.has(r.id)) {

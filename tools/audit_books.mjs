@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import { parseCsv, compile, solve, decodeSolution, checkSolved, symmetryKey, SHADED, E_ON } from '../js/logic.js';
 import { RULES, solvedByRules, rate } from '../js/rating.js';
 import { probe } from '../js/generator_hex.js';
-import { hexDifficulty, hexTier } from '../js/hexhint.js';
+import { hexDifficulty } from '../js/hexhint.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
@@ -75,7 +75,7 @@ if (process.argv.includes('--worker')) {
     if (withRating && P.hex) {
       const d = hexDifficulty(P);
       if (!d) fail('the hex hints get stuck');
-      else if (d.imagine !== raw.score || hexTier(d.imagine) !== raw.tier) fail(`stored ${raw.tier}/${raw.score} but the hints say ${hexTier(d.imagine)}/${d.imagine}`);
+      else if (d.score !== raw.score || d.tier !== raw.tier) fail(`stored ${raw.tier}/${raw.score} but the hints say ${d.tier}/${d.score}`);
     }
     if (withRating && !P.hex) {
       const q = rate(P);

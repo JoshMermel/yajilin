@@ -15,7 +15,7 @@ const read = (file) => fs.readFileSync(root + file, 'utf8');
 /** A small seeded generator, so a failure repeats. */
 const random = (seed) => () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
 
-for (const id of ['ineq-8x8', 'ineq-10x10', 'ineq-12x12']) {
+for (const id of ['ineq-8x8', 'ineq-10x10']) {
   test(`${id}: automatic dots from an empty board, or from any of the correct boxes, never land on a box of the solution`, () => {
     const rng = random(12345);
     for (const raw of parseCsv(read(`data/${id}.csv`))) {

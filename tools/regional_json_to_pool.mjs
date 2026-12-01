@@ -4,12 +4,14 @@
 // instead). The regions stay as drawn: unnumbered regions keep their borders, since the layout is the design. The best solution is kept
 // (one the --tier rules handle, the highest score among those), rated and appended.
 //   node tools/regional_json_to_pool.mjs sol.json --name REG-ROOMS-8x8-1 --out tools/library/regl_rooms_8x8.csv [--tier Medium] [--seed 1] [--keep 0.5]
-// --tier   Beginner | Medium | Hard (default Hard: every sound rule, trial and error on cells included, but not on segments)
+// --tier   Beginner | Medium | Hard: the generator's rule limits (a rule's `band` in js/rating.js; default Hard: every sound rule, trial and error on cells
+//          included, but not on segments), or NewMedium: only rules that are surely Beginner or Medium for a player. Few layouts allow it; the candidate kept is
+//          then mostly the easiest, which is how new Medium regional puzzles are found.
 // --keep   stop pruning when this share of the regions is still numbered (default 0)
 import fs from 'node:fs';
 import { checkSolved, decodeSolution, solve, toCsvRow, CSV_HEADER_REGIONAL, SHADED, E_ON } from '../js/logic.js';
 import { buildRegionalPuzzle } from '../js/generator.js';
-import { RULES, TIERS, ratePuzzle, solvedByRules } from '../js/rating.js';
+import { RULES, ratePuzzle, solvedByRules } from '../js/rating.js';
 import { mulberry, drawLayout, shuffle } from './regional_layouts.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -17,9 +19,12 @@ const J = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const name = arg('name', 'REG'), out = arg('out'), tier = arg('tier', 'Hard'), keep = +arg('keep', 0), rng = mulberry(+arg('seed', 1));
 const { rows, cols } = J, N = rows * cols, owner = Int16Array.from(J.owner);
 const nRegions = Math.max(...owner) + 1;
-const rulesUpTo = (t, trial) => RULES.filter((r) => !r.assumesUnique && r.id !== 'tryEdge' && (trial || !r.lookahead) && TIERS.indexOf(r.tier) <= TIERS.indexOf(t)).map((r) => r.id);
+const BANDS = ['Beginner', 'Medium', 'Hard'];
+const rulesUpTo = (t, trial) => RULES.filter((r) => !r.assumesUnique && r.id !== 'tryEdge' && (trial || !r.lookahead) && BANDS.indexOf(r.band) <= BANDS.indexOf(t)).map((r) => r.id);
+const AT_ONCE = ['deadEndNeighbor', 'boxStarvesClue'];          // what-ifs that break with no forced line at all
+const surelyMedium = RULES.filter((r) => r.free || (!r.byLines && !r.superseded && (r.tier === 'Beginner' || r.tier === 'Medium')) || AT_ONCE.includes(r.id)).map((r) => r.id);
 // (tryEdge is always left out: trial and error on segments can take a minute per check here, and pruning runs one check per region)
-const target = rulesUpTo(tier, true);
+const target = tier === 'NewMedium' ? surelyMedium : rulesUpTo(tier, true);
 const fallback = rulesUpTo('Hard', false);                 // the Hard rules without trial and error
 const cheap = RULES.filter((r) => !r.assumesUnique && !r.lookahead).map((r) => r.id);
 

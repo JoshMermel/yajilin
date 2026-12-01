@@ -137,7 +137,7 @@ function exampleOf(rule, c, raw, num) {
   const f = nx.res.firings[0];
   const e = explainStep(P, { rule: nx.res.rule, tier: nx.res.tier, weight: nx.res.weight, sets: f.sets, info: f.info }, st);
   if (nx.res.rule !== rule.id) throw new Error(`${rule.id}: replay position shows ${nx.res.rule}`);
-  return { rule: rule.id, tier: rule.tier, weight: nx.res.weight, puzzle: num, name: raw.name, rows: raw.rows, cols: raw.cols, hints: c.at, firings: c.firings, hardest: c.hardest === c.weight, cells: c.cells, edges: c.edges, text: e.text };
+  return { rule: rule.id, tier: nx.res.tier, weight: nx.res.weight, puzzle: num, name: raw.name, rows: raw.rows, cols: raw.cols, hints: c.at, firings: c.firings, hardest: c.hardest === c.weight, cells: c.cells, edges: c.edges, text: e.text };
 }
 
 function add(ruleId) {

@@ -11,7 +11,7 @@ import { byTierScore } from './quota.mjs';
 const root = new URL('..', import.meta.url).pathname, dir = root + 'tools/library/';
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const limit = +arg('limit', 250), sizes = arg('sizes', '8x8,12x12').split(','), modes = arg('modes', 'rot180,rot90,mirror,transpose').split(',');
-const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert'];
+const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert', 'Unsolved'];
 const manifestPath = root + 'data/manifest.json';
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 setBonusSub(manifest, 'Symmetric layout', '🧩', 'The clue cells sit in matching pairs (or fours): reflect or turn the board and every clue lands on a clue. The arrows point any way and the numbers are free; the boxes are not symmetric.');

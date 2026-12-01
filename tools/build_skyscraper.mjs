@@ -11,7 +11,7 @@ import { byTierScore } from './quota.mjs';
 const root = new URL('..', import.meta.url).pathname, dir = root + 'tools/library/';
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const limit = +arg('limit', 250), sizes = arg('sizes', '4x36,6x36,8x36').split(',');
-const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert'];
+const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert', 'Unsolved'];
 const manifestPath = root + 'data/manifest.json', manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 setBonusSub(manifest, 'Skyscraper', '🏙️', 'Tall, narrow boards, up to 36 cells high. One book per width.');
 for (const size of sizes) {

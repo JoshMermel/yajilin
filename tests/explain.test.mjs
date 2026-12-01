@@ -73,11 +73,14 @@ test('boxStarvesClueByLines talks about the lines the box forces, dashed', async
   assert.ok(e.chain.length >= 2 && e.chain.every((x) => x >= 0 && x < P.numEdges));
 });
 
+// two puzzles of the old Sparse books, whose hints imagine boxes and dots
+const SPARSE_PAIR = 'name,rows,cols,clues,solution,rules,tier,score,boxes\nSPARSE-8X8-BOTH-29,8,8,1:2:R:0;2:0:R:0;3:4:Z:2;3:6:L:0;6:6:Q:0,6aacx6ac3c#3a969#3c6ac3c6c39#5#553cx69695x3c3c3c3cx3a9#5x3aaaaa9,tryCell,Hard,2103,\nSPARSE-8X8-BOTH-30,8,8,1:1:R:0;1:6:Z:4;6:5:R:0;7:3:L:1,6aacx6ac5#6969#556969x695569x69x539x696c5x6c3a953c53c#69x39#3a9x,tryCell,Hard,2552,';
+
 test('an imagined box or dot is told step by step, the lines it forces are drawn dashed, and the chain ends in what breaks', async () => {
   const fs = await import('node:fs');
   const { compile, parseCsv, initialState, SHADED, LOOP, E_ON } = await import('../js/logic.js');
   const { nextMarkableStep } = await import('../js/hintstep.js');
-  const raw = parseCsv(fs.readFileSync(new URL('../data/sparse-8x8-both.csv', import.meta.url), 'utf8')).find((p) => p.name === 'SPARSE-8X8-BOTH-29');
+  const [raw] = parseCsv(SPARSE_PAIR);
   const P = compile(raw);
   const cells = new Uint8Array(P.N), edges = new Uint8Array(P.numEdges);
   for (const i of P.boxIdx) cells[i] = 1;
@@ -127,8 +130,8 @@ test('hint texts and highlights: no "exit" role, an imagined step names the clue
   const { nextMarkableStep } = await import('../js/hintstep.js');
   const name = (P, i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
   let imagined = 0, checkedClues = 0, dashed = 0;
-  for (const [file, names] of [['sparse-8x8-both.csv', [29, 30]], ['12x12.csv', [84, 333]], ['frame-experiment.csv', [1, 2]], [null, ['Y6x6_s8009_3']]]) {   // (the last: the imagined step that used to blame the wrong clue)
-    const all = parseCsv(file ? fs.readFileSync(new URL(`../data/${file}`, import.meta.url), 'utf8') : WRONG_CLUE_PUZZLE);
+  for (const [file, names] of [[null, ['SPARSE-8X8-BOTH-29', 'SPARSE-8X8-BOTH-30']], ['12x12.csv', [84, 333]], ['frame-experiment.csv', [1, 2]], [null, ['Y6x6_s8009_3']]]) {   // (the last: the imagined step that used to blame the wrong clue)
+    const all = parseCsv(file ? fs.readFileSync(new URL(`../data/${file}`, import.meta.url), 'utf8') : names[0].startsWith('SPARSE') ? SPARSE_PAIR : WRONG_CLUE_PUZZLE);
     for (const q of names.map((n) => (typeof n === 'string' ? all.find((p) => p.name === n) : all[n % all.length]))) {
       const P = compile(q);
       const cells = new Uint8Array(P.N), edges = new Uint8Array(P.numEdges);
@@ -170,7 +173,7 @@ test('a starved clue says what would fit, and a colour step names the cells it s
   const { RULES, nextStep, applySets } = await import('../js/rating.js');
   const rules = RULES.filter((r) => ['colorBalance', 'segmentStarvesClue', 'boxStarvesClueByPlacements'].includes(r.id));
   const seen = new Set();
-  for (const book of ['8x8', 'regional-dominoes-10x10']) {
+  for (const book of ['8x8', 'regional-mixed']) {
     for (const raw of parseCsv(fs.readFileSync(new URL(`../data/${book}.csv`, import.meta.url), 'utf8')).filter((_, i) => i % 12 === 0)) {
       const P = compile(raw), st = initialState(P);
       for (let k = 0; k < 120; k++) {

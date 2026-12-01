@@ -43,7 +43,7 @@ test('the explainer never invents a contradiction, and finds nearly every one pr
 
 test('an explained imagine step reads as a story: it names the imagined mark, ends in the verdict, and its arrows and trouble spots are marked', () => {
   let seen = 0;
-  for (const [id, k] of [['hex-6x6', 114], ['hex-7x7', 50], ['hex-8x8', 70]]) {
+  for (const [id, k] of [['hex-6x6', 98], ['hex-7x7', 50], ['hex-8x8', 70]]) {
     const P = load(id, k), st = initialState(P), name = nameOf(P);
     for (let n = 0; n < 400; n++) {
       const s = hexNextStep(P, st);

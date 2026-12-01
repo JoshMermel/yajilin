@@ -18,9 +18,9 @@ const sizes = sizesArg(process.argv) || ['8x8', '12x12', '16x16', '20x20', '20x3
 const dir = root + 'tools/library/';
 const KINDS = [
   { kind: 'all', label: (z) => `${z} diagonal`, pools: /^(dg_all_|diag_(beginner|medium|hard)_)/, keep: (cl) => cl.length > 0 && cl.every((c) => c.d >= 4),
-    blurb: 'Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Hard.' },
+    blurb: 'Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Expert.' },
   { kind: 'mixed', label: (z) => `${z} mixed diagonal`, pools: /^(dg_mix|diag_(half|quarter)_)/, keep: (cl) => cl.some((c) => c.d >= 4) && cl.some((c) => c.d < 4),
-    blurb: 'Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Hard.' },
+    blurb: 'Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Expert.' },
 ];
 const shareOf = (p) => p.clues.filter((c) => c.d >= 4).length / p.clues.length;
 const BUCKETS = 5, bucketOf = (p) => Math.min(BUCKETS - 1, Math.floor(shareOf(p) * BUCKETS));

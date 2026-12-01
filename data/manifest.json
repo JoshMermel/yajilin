@@ -8,7 +8,7 @@
     {
       "name": "Default",
       "icon": "📚",
-      "blurb": "The plain board sizes: a thousand puzzles each, easiest first."
+      "blurb": "The plain board sizes: four hundred puzzles each, easiest first."
     },
     {
       "name": "Diagonal",
@@ -35,15 +35,7 @@
     {
       "name": "Sparse",
       "icon": "🔹",
-      "blurb": "As few arrows as a search could find, each book running from Beginner to Hard: about one cell in ten or fewer, against one in six in the main books. An experiment.",
-      "subs": {
-        "8×8": {
-          "icon": "🔹"
-        },
-        "12×12": {
-          "icon": "🔹"
-        }
-      }
+      "blurb": "As few arrows as a search could find: about one cell in ten or fewer, against one in six in the main books. An experiment."
     },
     {
       "name": "Regional",
@@ -54,17 +46,9 @@
           "icon": "🧩",
           "blurb": "The board is cut into the twelve pentominoes, one of each."
         },
-        "Dominoes": {
+        "Mixed": {
           "icon": "🎲",
-          "blurb": "Every region is a domino, so every number is 0 or 1."
-        },
-        "Rooms": {
-          "icon": "🏠",
-          "blurb": "Every region is a rectangle."
-        },
-        "Symmetric": {
-          "icon": "🔄",
-          "blurb": "Turn the board half a way round and every region lands on another one."
+          "blurb": "Regions that are dominoes, rectangles, or in half-turn pairs."
         }
       }
     },
@@ -131,375 +115,314 @@
       "id": "8x8",
       "name": "8×8",
       "file": "data/8x8.csv",
-      "count": 1000,
+      "count": 400,
       "label": "8×8",
       "group": "Default",
-      "blurb": "The smallest board: quick puzzles, a few easier ones among them."
+      "blurb": "The smallest board: quick puzzles. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
       "id": "12x12",
       "name": "12×12",
       "file": "data/12x12.csv",
-      "count": 1000,
+      "count": 400,
       "label": "12×12",
       "group": "Default",
-      "blurb": "Mid-size boards: a hundred Beginner puzzles with plenty of places to start, then Medium and Hard."
+      "blurb": "Mid-size boards. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
       "id": "16x16",
       "name": "16×16",
       "file": "data/16x16.csv",
-      "count": 1000,
+      "count": 400,
       "label": "16×16",
       "group": "Default",
-      "blurb": "Large boards: a hundred Beginner puzzles with plenty of places to start, then Medium and Hard."
+      "blurb": "Large boards. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
       "id": "20x20",
       "name": "20×20",
       "file": "data/20x20.csv",
-      "count": 1000,
+      "count": 400,
       "label": "20×20",
       "group": "Default",
-      "blurb": "Big boards: a hundred Beginner puzzles with plenty of places to start, then Medium and Hard."
+      "blurb": "Big boards. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
       "id": "20x36",
       "name": "20×36",
       "file": "data/20x36.csv",
-      "count": 1000,
+      "count": 400,
       "label": "20×36",
       "group": "Default",
-      "blurb": "The biggest board. Long solves."
+      "blurb": "The biggest board. Long solves. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
       "id": "diagonal-all-8x8",
       "name": "Diagonal: 8×8 diagonal",
       "file": "data/diagonal-all-8x8.csv",
-      "count": 250,
+      "count": 100,
       "label": "8×8 diagonal",
       "group": "Diagonal",
       "sub": "8×8",
-      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Hard."
+      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Expert."
     },
     {
       "id": "diagonal-mixed-8x8",
       "name": "Diagonal: 8×8 mixed diagonal",
       "file": "data/diagonal-mixed-8x8.csv",
-      "count": 250,
+      "count": 100,
       "label": "8×8 mixed diagonal",
       "group": "Diagonal",
       "sub": "8×8",
-      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Hard."
+      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Expert."
     },
     {
       "id": "diagonal-all-12x12",
       "name": "Diagonal: 12×12 diagonal",
       "file": "data/diagonal-all-12x12.csv",
-      "count": 250,
+      "count": 100,
       "label": "12×12 diagonal",
       "group": "Diagonal",
       "sub": "12×12",
-      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Hard."
+      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Expert."
     },
     {
       "id": "diagonal-mixed-12x12",
       "name": "Diagonal: 12×12 mixed diagonal",
       "file": "data/diagonal-mixed-12x12.csv",
-      "count": 250,
+      "count": 100,
       "label": "12×12 mixed diagonal",
       "group": "Diagonal",
       "sub": "12×12",
-      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Hard."
+      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Expert."
     },
     {
       "id": "diagonal-all-16x16",
       "name": "Diagonal: 16×16 diagonal",
       "file": "data/diagonal-all-16x16.csv",
-      "count": 250,
+      "count": 100,
       "label": "16×16 diagonal",
       "group": "Diagonal",
       "sub": "16×16",
-      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Hard."
+      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Expert."
     },
     {
       "id": "diagonal-mixed-16x16",
       "name": "Diagonal: 16×16 mixed diagonal",
       "file": "data/diagonal-mixed-16x16.csv",
-      "count": 250,
+      "count": 100,
       "label": "16×16 mixed diagonal",
       "group": "Diagonal",
       "sub": "16×16",
-      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Hard."
+      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Expert."
     },
     {
       "id": "diagonal-all-20x20",
       "name": "Diagonal: 20×20 diagonal",
       "file": "data/diagonal-all-20x20.csv",
-      "count": 250,
+      "count": 100,
       "label": "20×20 diagonal",
       "group": "Diagonal",
       "sub": "20×20",
-      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Hard."
+      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Expert."
     },
     {
       "id": "diagonal-mixed-20x20",
       "name": "Diagonal: 20×20 mixed diagonal",
       "file": "data/diagonal-mixed-20x20.csv",
-      "count": 250,
+      "count": 100,
       "label": "20×20 mixed diagonal",
       "group": "Diagonal",
       "sub": "20×20",
-      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Hard."
+      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Expert."
     },
     {
       "id": "diagonal-all-20x36",
       "name": "Diagonal: 20×36 diagonal",
       "file": "data/diagonal-all-20x36.csv",
-      "count": 250,
+      "count": 100,
       "label": "20×36 diagonal",
       "group": "Diagonal",
       "sub": "20×36",
-      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Hard."
+      "blurb": "Every arrow points along a diagonal and counts the boxes on its diagonal to the edge. Beginner to Expert."
     },
     {
       "id": "diagonal-mixed-20x36",
       "name": "Diagonal: 20×36 mixed diagonal",
       "file": "data/diagonal-mixed-20x36.csv",
-      "count": 250,
+      "count": 100,
       "label": "20×36 mixed diagonal",
       "group": "Diagonal",
       "sub": "20×36",
-      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Hard."
+      "blurb": "Some arrows point along diagonals and some straight up, down, left or right, in every mix. Beginner to Expert."
     },
     {
-      "id": "sparse-8x8-orthogonal",
-      "name": "Sparse 8×8, orthogonal",
-      "file": "data/sparse-8x8-orthogonal.csv",
-      "count": 30,
-      "label": "8×8 orthogonal",
+      "id": "sparse",
+      "name": "Sparse",
+      "file": "data/sparse.csv",
+      "count": 100,
+      "label": "Sparse",
       "group": "Sparse",
-      "sub": "8×8",
-      "blurb": "Arrows point along rows and columns only, and there are few of them: 5 to 7 on a 8×8 board (one cell in 11 on average). Beginner to Hard."
-    },
-    {
-      "id": "sparse-8x8-diagonal",
-      "name": "Sparse 8×8, diagonal",
-      "file": "data/sparse-8x8-diagonal.csv",
-      "count": 30,
-      "label": "8×8 diagonal",
-      "group": "Sparse",
-      "sub": "8×8",
-      "blurb": "Every arrow is diagonal, and there are few of them: 3 to 6 on a 8×8 board (one cell in 13 on average). Beginner to Hard."
-    },
-    {
-      "id": "sparse-8x8-both",
-      "name": "Sparse 8×8, both",
-      "file": "data/sparse-8x8-both.csv",
-      "count": 30,
-      "label": "8×8 both",
-      "group": "Sparse",
-      "sub": "8×8",
-      "blurb": "Arrows point along rows, columns and diagonals, and there are few of them: 3 to 5 on a 8×8 board (one cell in 15 on average). Beginner to Hard."
-    },
-    {
-      "id": "sparse-12x12-orthogonal",
-      "name": "Sparse 12×12, orthogonal",
-      "file": "data/sparse-12x12-orthogonal.csv",
-      "count": 24,
-      "label": "12×12 orthogonal",
-      "group": "Sparse",
-      "sub": "12×12",
-      "blurb": "Arrows point along rows and columns only, and there are few of them: 14 to 17 on a 12×12 board (one cell in 9 on average). Beginner to Hard."
-    },
-    {
-      "id": "sparse-12x12-diagonal",
-      "name": "Sparse 12×12, diagonal",
-      "file": "data/sparse-12x12-diagonal.csv",
-      "count": 24,
-      "label": "12×12 diagonal",
-      "group": "Sparse",
-      "sub": "12×12",
-      "blurb": "Every arrow is diagonal, and there are few of them: 10 to 15 on a 12×12 board (one cell in 11 on average). Beginner to Hard."
-    },
-    {
-      "id": "sparse-12x12-both",
-      "name": "Sparse 12×12, both",
-      "file": "data/sparse-12x12-both.csv",
-      "count": 24,
-      "label": "12×12 both",
-      "group": "Sparse",
-      "sub": "12×12",
-      "blurb": "Arrows point along rows, columns and diagonals, and there are few of them: 9 to 13 on a 12×12 board (one cell in 13 on average). Beginner to Hard."
+      "blurb": "As few arrows as a search could find, about one cell in ten or fewer, on 8×8 and 12×12 boards: arrows along rows and columns, along diagonals, or both. Beginner to Expert."
     },
     {
       "id": "bonus-longway-8x8",
       "name": "Bonus: the long way round 8×8",
       "file": "data/bonus-longway-8x8.csv",
-      "count": 250,
+      "count": 100,
       "label": "The long way round 8×8",
       "group": "Bonus",
-      "blurb": "8×8 boards. Beginner to Hard.",
+      "blurb": "8×8 boards. Beginner to Expert.",
       "sub": "The long way round"
     },
     {
       "id": "bonus-longway-12x12",
       "name": "Bonus: the long way round 12×12",
       "file": "data/bonus-longway-12x12.csv",
-      "count": 250,
+      "count": 100,
       "label": "The long way round 12×12",
       "group": "Bonus",
-      "blurb": "12×12 boards. Beginner to Hard.",
+      "blurb": "12×12 boards. Beginner to Expert.",
       "sub": "The long way round"
     },
     {
       "id": "bonus-longway-16x16",
       "name": "Bonus: the long way round 16×16",
       "file": "data/bonus-longway-16x16.csv",
-      "count": 250,
+      "count": 100,
       "label": "The long way round 16×16",
       "group": "Bonus",
-      "blurb": "16×16 boards. Beginner to Hard.",
+      "blurb": "16×16 boards. Beginner to Expert.",
       "sub": "The long way round"
     },
     {
       "id": "bonus-onedir-8x8",
       "name": "Bonus: one direction 8×8",
       "file": "data/bonus-onedir-8x8.csv",
-      "count": 250,
+      "count": 100,
       "label": "One direction 8×8",
       "group": "Bonus",
-      "blurb": "8×8 boards. Beginner to Hard.",
+      "blurb": "8×8 boards. Beginner to Expert.",
       "sub": "One direction"
     },
     {
       "id": "bonus-onedir-12x12",
       "name": "Bonus: one direction 12×12",
       "file": "data/bonus-onedir-12x12.csv",
-      "count": 250,
+      "count": 100,
       "label": "One direction 12×12",
       "group": "Bonus",
-      "blurb": "12×12 boards. Beginner to Hard.",
+      "blurb": "12×12 boards. Beginner to Expert.",
       "sub": "One direction"
     },
     {
       "id": "bonus-onedir-16x16",
       "name": "Bonus: one direction 16×16",
       "file": "data/bonus-onedir-16x16.csv",
-      "count": 250,
+      "count": 100,
       "label": "One direction 16×16",
       "group": "Bonus",
-      "blurb": "16×16 boards. Beginner to Hard.",
+      "blurb": "16×16 boards. Beginner to Expert.",
       "sub": "One direction"
     },
     {
       "id": "bonus-zeros-8x8",
       "name": "Bonus: all zeros 8×8",
       "file": "data/bonus-zeros-8x8.csv",
-      "count": 250,
+      "count": 100,
       "label": "All zeros 8×8",
       "group": "Bonus",
-      "blurb": "8×8 boards. Beginner to Hard.",
+      "blurb": "8×8 boards. Beginner to Expert.",
       "sub": "All zeros"
     },
     {
       "id": "bonus-zeros-12x12",
       "name": "Bonus: all zeros 12×12",
       "file": "data/bonus-zeros-12x12.csv",
-      "count": 250,
+      "count": 100,
       "label": "All zeros 12×12",
       "group": "Bonus",
-      "blurb": "12×12 boards. Beginner to Hard.",
-      "sub": "All zeros"
-    },
-    {
-      "id": "bonus-zeros-16x16",
-      "name": "Bonus: all zeros 16×16",
-      "file": "data/bonus-zeros-16x16.csv",
-      "count": 250,
-      "label": "All zeros 16×16",
-      "group": "Bonus",
-      "blurb": "16×16 boards. Beginner to Hard.",
+      "blurb": "12×12 boards. Beginner to Expert.",
       "sub": "All zeros"
     },
     {
       "id": "bonus-nozeros-8x8",
       "name": "Bonus: no zeros 8×8",
       "file": "data/bonus-nozeros-8x8.csv",
-      "count": 250,
+      "count": 100,
       "label": "No zeros 8×8",
       "group": "Bonus",
-      "blurb": "8×8 boards. Beginner to Hard.",
+      "blurb": "8×8 boards. Beginner to Expert.",
       "sub": "No zeros"
     },
     {
       "id": "bonus-nozeros-12x12",
       "name": "Bonus: no zeros 12×12",
       "file": "data/bonus-nozeros-12x12.csv",
-      "count": 250,
+      "count": 100,
       "label": "No zeros 12×12",
       "group": "Bonus",
-      "blurb": "12×12 boards. Beginner to Hard.",
+      "blurb": "12×12 boards. Beginner to Expert.",
       "sub": "No zeros"
     },
     {
       "id": "bonus-nozeros-16x16",
       "name": "Bonus: no zeros 16×16",
       "file": "data/bonus-nozeros-16x16.csv",
-      "count": 250,
+      "count": 100,
       "label": "No zeros 16×16",
       "group": "Bonus",
-      "blurb": "16×16 boards. Beginner to Hard.",
+      "blurb": "16×16 boards. Beginner to Expert.",
       "sub": "No zeros"
     },
     {
       "id": "bonus-symmetry-mix-8x8",
       "name": "Bonus: symmetry mix 8×8",
       "file": "data/bonus-symmetry-mix-8x8.csv",
-      "count": 60,
+      "count": 100,
       "label": "Symmetry mix 8×8",
       "group": "Bonus",
       "sub": "Exact symmetry",
-      "blurb": "Mirror, diagonal-mirror, quarter-turn and half-turn puzzles mixed. 8×8 boards. Beginner to Hard."
+      "blurb": "Mirror, diagonal-mirror, quarter-turn and half-turn puzzles mixed. 8×8 boards. Beginner to Expert."
     },
     {
       "id": "bonus-symmetry-mix-12x12",
       "name": "Bonus: symmetry mix 12×12",
       "file": "data/bonus-symmetry-mix-12x12.csv",
-      "count": 60,
+      "count": 100,
       "label": "Symmetry mix 12×12",
       "group": "Bonus",
       "sub": "Exact symmetry",
-      "blurb": "Mirror, diagonal-mirror, quarter-turn and half-turn puzzles mixed. 12×12 boards. Beginner to Hard."
+      "blurb": "Mirror, diagonal-mirror, quarter-turn and half-turn puzzles mixed. 12×12 boards. Beginner to Expert."
     },
     {
       "id": "bonus-symmetric-layout-8x8",
       "name": "Bonus: symmetric layout 8×8",
       "file": "data/bonus-symmetric-layout-8x8.csv",
-      "count": 250,
+      "count": 100,
       "label": "Symmetric layout 8×8",
       "group": "Bonus",
       "sub": "Symmetric layout",
-      "blurb": "8×8 boards. Beginner to Hard."
+      "blurb": "8×8 boards. Beginner to Expert."
     },
     {
       "id": "bonus-symmetric-layout-12x12",
       "name": "Bonus: symmetric layout 12×12",
       "file": "data/bonus-symmetric-layout-12x12.csv",
-      "count": 250,
+      "count": 100,
       "label": "Symmetric layout 12×12",
       "group": "Bonus",
       "sub": "Symmetric layout",
-      "blurb": "12×12 boards. Beginner to Hard."
+      "blurb": "12×12 boards. Beginner to Expert."
     },
     {
       "id": "bonus-skyscraper-4x36",
       "name": "Bonus: skyscraper 4×36",
       "label": "Skyscraper 4×36",
       "group": "Bonus",
-      "blurb": "4×36 boards. Beginner to Hard.",
+      "blurb": "4×36 boards. Beginner to Expert.",
       "file": "data/bonus-skyscraper-4x36.csv",
-      "count": 250,
+      "count": 100,
       "sub": "Skyscraper"
     },
     {
@@ -507,9 +430,9 @@
       "name": "Bonus: skyscraper 6×36",
       "label": "Skyscraper 6×36",
       "group": "Bonus",
-      "blurb": "6×36 boards. Beginner to Hard.",
+      "blurb": "6×36 boards. Beginner to Expert.",
       "file": "data/bonus-skyscraper-6x36.csv",
-      "count": 250,
+      "count": 100,
       "sub": "Skyscraper"
     },
     {
@@ -517,80 +440,30 @@
       "name": "Bonus: skyscraper 8×36",
       "label": "Skyscraper 8×36",
       "group": "Bonus",
-      "blurb": "8×36 boards. Beginner to Hard.",
+      "blurb": "8×36 boards. Beginner to Expert.",
       "file": "data/bonus-skyscraper-8x36.csv",
-      "count": 250,
+      "count": 100,
       "sub": "Skyscraper"
     },
     {
       "id": "regional-pentominoes",
       "name": "Regional: pentominoes",
       "file": "data/regional-pentominoes.csv",
-      "count": 200,
+      "count": 100,
       "label": "Pentominoes",
       "group": "Regional",
       "sub": "Pentominoes",
-      "blurb": "12×5 and 10×6 boards. Medium to Hard."
+      "blurb": "12×5 and 10×6 boards. Medium to Expert."
     },
     {
-      "id": "regional-dominoes-8x8",
-      "name": "Regional: dominoes 8×8",
-      "file": "data/regional-dominoes-8x8.csv",
-      "count": 51,
-      "label": "Dominoes 8×8",
+      "id": "regional-mixed",
+      "name": "Regional: mixed",
+      "file": "data/regional-mixed.csv",
+      "count": 100,
+      "label": "Dominoes, rooms and symmetric",
       "group": "Regional",
-      "sub": "Dominoes",
-      "blurb": "8×8 boards. Medium to Hard."
-    },
-    {
-      "id": "regional-dominoes-10x10",
-      "name": "Regional: dominoes 10×10",
-      "file": "data/regional-dominoes-10x10.csv",
-      "count": 58,
-      "label": "Dominoes 10×10",
-      "group": "Regional",
-      "sub": "Dominoes",
-      "blurb": "10×10 boards. Medium to Hard."
-    },
-    {
-      "id": "regional-rooms-8x8",
-      "name": "Regional: rooms 8×8",
-      "file": "data/regional-rooms-8x8.csv",
-      "count": 66,
-      "label": "Rooms 8×8",
-      "group": "Regional",
-      "sub": "Rooms",
-      "blurb": "8×8 boards. Medium to Hard."
-    },
-    {
-      "id": "regional-rooms-10x10",
-      "name": "Regional: rooms 10×10",
-      "file": "data/regional-rooms-10x10.csv",
-      "count": 60,
-      "label": "Rooms 10×10",
-      "group": "Regional",
-      "sub": "Rooms",
-      "blurb": "10×10 boards. Medium to Hard."
-    },
-    {
-      "id": "regional-symmetric-8x8",
-      "name": "Regional: symmetric 8×8",
-      "file": "data/regional-symmetric-8x8.csv",
-      "count": 64,
-      "label": "Symmetric 8×8",
-      "group": "Regional",
-      "sub": "Symmetric",
-      "blurb": "8×8 boards. Medium to Hard."
-    },
-    {
-      "id": "regional-symmetric-10x10",
-      "name": "Regional: symmetric 10×10",
-      "file": "data/regional-symmetric-10x10.csv",
-      "count": 67,
-      "label": "Symmetric 10×10",
-      "group": "Regional",
-      "sub": "Symmetric",
-      "blurb": "10×10 boards. Medium to Hard."
+      "sub": "Mixed",
+      "blurb": "8×8 and 10×10 boards. Medium to Expert."
     },
     {
       "id": "frame-experiment",
@@ -609,79 +482,70 @@
       "id": "hex-5x5",
       "name": "Hex: 5×5",
       "file": "data/hex-5x5.csv",
-      "count": 33,
+      "count": 100,
       "label": "5×5",
       "group": "Hex",
-      "blurb": "5×5 hex boards, 33 puzzles from easy to hard. An experiment."
+      "blurb": "5×5 hex boards, 100 puzzles from easy to hard. An experiment."
     },
     {
       "id": "hex-6x6",
       "name": "Hex: 6×6",
       "file": "data/hex-6x6.csv",
-      "count": 116,
+      "count": 100,
       "label": "6×6",
       "group": "Hex",
-      "blurb": "6×6 hex boards, 116 puzzles from easy to hard. An experiment."
+      "blurb": "6×6 hex boards, 100 puzzles from easy to hard. An experiment."
     },
     {
       "id": "hex-7x7",
       "name": "Hex: 7×7",
       "file": "data/hex-7x7.csv",
-      "count": 133,
+      "count": 100,
       "label": "7×7",
       "group": "Hex",
-      "blurb": "7×7 hex boards, 133 puzzles from easy to hard. An experiment."
+      "blurb": "7×7 hex boards, 100 puzzles from easy to hard. An experiment."
     },
     {
       "id": "hex-8x8",
       "name": "Hex: 8×8",
       "file": "data/hex-8x8.csv",
-      "count": 91,
+      "count": 100,
       "label": "8×8",
       "group": "Hex",
-      "blurb": "8×8 hex boards, 91 puzzles from easy to hard. An experiment."
+      "blurb": "8×8 hex boards, 100 puzzles from easy to hard. An experiment."
     },
     {
       "id": "hex-10x10",
       "name": "Hex: 10×10",
       "file": "data/hex-10x10.csv",
-      "count": 80,
+      "count": 100,
       "label": "10×10",
       "group": "Hex",
-      "blurb": "10×10 hex boards, 80 puzzles from easy to hard. An experiment."
+      "blurb": "10×10 hex boards, 100 puzzles from easy to hard. An experiment."
     },
     {
       "id": "ineq-8x8",
       "name": "Inequality: 8×8",
       "file": "data/ineq-8x8.csv",
-      "count": 160,
+      "count": 100,
       "label": "8×8",
       "group": "Inequality",
-      "blurb": "8×8 boards with ≥, ≤ and ≠ numbers, 160 puzzles from easy to hard. An experiment."
+      "blurb": "8×8 boards with ≥, ≤ and ≠ numbers, 100 puzzles from easy to hard. An experiment."
     },
     {
       "id": "ineq-10x10",
       "name": "Inequality: 10×10",
       "file": "data/ineq-10x10.csv",
-      "count": 99,
+      "count": 100,
       "label": "10×10",
       "group": "Inequality",
-      "blurb": "10×10 boards with ≥, ≤ and ≠ numbers, 99 puzzles from easy to hard. An experiment."
-    },
-    {
-      "id": "ineq-12x12",
-      "name": "Inequality: 12×12",
-      "file": "data/ineq-12x12.csv",
-      "count": 120,
-      "label": "12×12",
-      "group": "Inequality",
-      "blurb": "12×12 boards with ≥, ≤ and ≠ numbers, 120 puzzles from easy to hard. An experiment."
+      "blurb": "10×10 boards with ≥, ≤ and ≠ numbers, 100 puzzles from easy to hard. An experiment."
     },
     {
       "id": "armory",
       "name": "Armory",
       "file": "data/armory.csv",
-      "count": 31,
+      "count": 28,
       "hidden": true,
       "blurb": "The worked examples of docs/how_to_solve.md (not listed in the app)."
     }

@@ -26,7 +26,7 @@ function followHints(P, sol) {
 
 test('hex hints: following them from an empty board only ever makes correct marks, and ends with the solved position', () => {
   const totals = { rule: 0, forced: 0, imagine: 0 };
-  for (const [id, ks] of [['hex-5x5', [0, 8, 20]], ['hex-6x6', [0, 30, 60, 110]], ['hex-7x7', [5, 70, 125]], ['hex-8x8', [10, 50, 85]]]) {
+  for (const [id, ks] of [['hex-5x5', [0, 8, 20]], ['hex-6x6', [0, 30, 60, 98]], ['hex-7x7', [5, 70, 99]], ['hex-8x8', [10, 50, 85]]]) {
     for (const k of ks) {
       const P = load(id, k), sol = decodeSolution(P, P.solution);
       const { st, kinds } = followHints(P, sol);
@@ -56,17 +56,18 @@ test('hex hints: a solved position has no step, and a contradictory one has none
 import { hexDifficulty, hexTier } from '../js/hexhint.js';
 
 test('hexDifficulty counts the imagine steps of playing with the hints; the tier follows the score', () => {
-  for (const [id, k] of [['hex-5x5', 2], ['hex-6x6', 60], ['hex-7x7', 100]]) {
+  for (const [id, k] of [['hex-5x5', 2], ['hex-6x6', 60], ['hex-7x7', 99]]) {
     const P = load(id, k), sol = decodeSolution(P, P.solution);
     const d = hexDifficulty(P), r = followHints(P, sol);
     assert.equal(d.imagine, r.kinds.imagine);
     assert.equal(d.forced, r.kinds.forced + r.kinds.rule);
   }
-  assert.deepEqual([0, 2, 3, 11, 12, 40].map(hexTier), ['Beginner', 'Beginner', 'Medium', 'Medium', 'Hard', 'Hard']);
+  // tiered like the square what-ifs: by the most forced lines any imagine step follows
+  assert.deepEqual([[], [0], [1, 0], [1, 2], [3], [4, 1]].map(hexTier), ['Beginner', 'Medium', 'Medium', 'Hard', 'Hard', 'Expert']);
 });
 
 test('hex hints: a step never marks what the player has already drawn (a cell a segment touches is on the loop), and a rule step has a reason and a place to look', () => {
-  for (const [id, k] of [['hex-6x6', 114], ['hex-7x7', 20], ['hex-8x8', 40]]) {
+  for (const [id, k] of [['hex-6x6', 98], ['hex-7x7', 20], ['hex-8x8', 40]]) {
     const P = load(id, k), sol = decodeSolution(P, P.solution), st = initialState(P);
     for (let n = 0; n < 400; n++) {
       const s = hexNextStep(P, st);

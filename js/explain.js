@@ -37,7 +37,7 @@ const RULE_NAMES = {
   twoEndsJoin: 'Open ends of an area', pairedEnds: 'Open ends of an area', parityPocket: 'Odd open ends', parityForces: 'Odd open ends', crossingParity: 'Crossing a border',
   colorBalance: 'Chessboard colours', chokepoint: 'Only one way in', chokepointArea: 'Only one way in',
   segmentShortChain: 'A line would force lines', segmentForcesLines: 'A line would force lines', segmentClosesLoop: 'A line would close the loop', segmentStarvesClue: 'A line would starve a clue',
-  boxStarvesClueByPlacements: 'A box would starve a clue', imagine: 'Imagine a move', imagineLong: 'Imagine a move (long)', tryCell: 'Trial and error', tryEdge: 'Trial and error', uniqueRoute: 'Only one solution',
+  boxStarvesClueByPlacements: 'A box would starve a clue', imagine: 'Imagine a move', imagineLong: 'Imagine a move (long)', imagineDeep: 'Imagine a move (very long)', tryCell: 'Trial and error', tryEdge: 'Trial and error', uniqueRoute: 'Only one solution',
   'arrow-done': 'Clue has all its boxes', 'arrow-full': 'Clue needs every open cell', 'next-to-box': 'Boxes never touch', 'no-room': 'Dead end', 'two-exits': 'Only two ways out', forced: 'Forced together',
 };
 export const ruleName = (id) => RULE_NAMES[id] || id;
@@ -492,7 +492,8 @@ export function explainStep(P, step, st = null) {
       break;
     }
     case 'imagine':
-    case 'imagineLong': {
+    case 'imagineLong':
+    case 'imagineDeep': {
       // An imagined box or dot, followed by the easy rules until something breaks (js/imagine.js). The chain is told step by step from the pruned facts.
       role('focus', info.cell);
       const box = info.hyp === 'box';

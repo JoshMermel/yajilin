@@ -30,7 +30,7 @@ export function setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendi
     const doneCount = book.puzzles.filter(isDone).length;
     $('browse-summary').textContent = `${book.name}: ${doneCount} of ${book.puzzles.length} solved`;
     // Headings only where they help: tiers if the book runs through them in order, otherwise board sizes if it runs through those in order.
-    const TIER_ORDER = ['Beginner', 'Medium', 'Hard', 'Expert'];
+    const TIER_ORDER = ['Beginner', 'Medium', 'Hard', 'Expert', 'Unsolved'];
     const inOrder = (vals) => new Set(vals).size > 1 && vals.every((v, i) => i === 0 || v >= vals[i - 1]);
     const byTier = book.puzzles.every((P) => P.tier) && inOrder(book.puzzles.map((P) => TIER_ORDER.indexOf(P.tier)));
     const bySize = !byTier && inOrder(book.puzzles.map((P) => P.rows * P.cols));

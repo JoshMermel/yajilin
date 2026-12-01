@@ -13,7 +13,7 @@ const root = new URL('..', import.meta.url).pathname, dir = root + 'tools/librar
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const separate = process.argv.includes('--separate');
 const limit = +arg('limit', 60), sizes = arg('sizes', '8x8,12x12').split(','), modes = arg('modes', 'mirror,transpose,rot90,rot180').split(',');
-const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert'];
+const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert', 'Unsolved'];
 const KINDS = {
   mirror: { id: 'mirror', label: 'Mirror', sub: 'Mirror', icon: '🪞', blurb: 'The whole puzzle is its own reflection, left to right: every clue has a twin on the other side, pointing the other way, with the same number. A column of clues runs up the middle.' },
   transpose: { id: 'diagonal-mirror', label: 'Diagonal mirror', sub: 'Diagonal mirror', icon: '◩', blurb: 'The whole puzzle is its own reflection across the diagonal: a clue and its twin swap rows and columns, with the same number. The diagonal itself is boxes and voids, and the loop touches it only twice.' },

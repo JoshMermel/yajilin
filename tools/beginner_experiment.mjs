@@ -16,7 +16,7 @@ import { rate, RULES } from '../js/rating.js';
 const root = new URL('..', import.meta.url).pathname;
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const n = +arg('n', 20), outDir = path.resolve(root, arg('out', 'experiments/beginner'));
-const tier = (t) => RULES.filter((r) => r.tier === t && !r.free && !r.assumesUnique && !r.lookahead).map((r) => r.id);
+const tier = (t) => RULES.filter((r) => r.band === t && !r.free && !r.assumesUnique && !r.lookahead).map((r) => r.id);
 const B = tier('Beginner'), M = tier('Medium');
 const SETS = {
   'beginner without noEarlyClose': B.filter((id) => id !== 'noEarlyClose'),
@@ -66,13 +66,13 @@ await new Promise((resolve) => {
 });
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
 const lines = ['# Generating puzzles for a given set of rules', '', `${n} attempts per row; acceptance only by the rule set itself (no lookahead), 20 s budget per puzzle.`, '',
-  '| rule set | size | pruned | made | gen time | clue cells | redundant clues | score | tiers B/M/H | hardest rule (top) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'];
+  '| rule set | size | pruned | made | gen time | clue cells | redundant clues | score | tiers B/M/H/E | hardest rule (top) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'];
 for (const j of jobs) {
   const d = JSON.parse(fs.readFileSync(path.join(outDir, key(j) + '.json'), 'utf8')), R = d.results;
-  const t = { Beginner: 0, Medium: 0, Hard: 0 }; for (const r of R) t[r.tier] = (t[r.tier] || 0) + 1;
+  const t = { Beginner: 0, Medium: 0, Hard: 0, Expert: 0 }; for (const r of R) t[r.tier] = (t[r.tier] || 0) + 1;
   const h = {}; for (const r of R) h[r.hardest] = (h[r.hardest] || 0) + 1;
   const top = Object.entries(h).sort((a, b) => b[1] - a[1])[0];
-  lines.push(`| ${j.set} | ${j.cols}x${j.rows} | ${j.prune ? 'yes' : 'no'} | ${R.length}/${n} | ${R.length ? (mean(R.map((r) => r.ms)) / 1000).toFixed(1) + ' s' : '-'} | ${R.length ? (100 * mean(R.map((r) => r.density))).toFixed(1) + '%' : '-'} | ${R.length ? mean(R.map((r) => r.redundant)).toFixed(2) : '-'} | ${R.length ? Math.round(mean(R.map((r) => r.score))) : '-'} | ${t.Beginner}/${t.Medium}/${t.Hard} | ${top ? top[0] + ' ' + top[1] : '-'} |`);
+  lines.push(`| ${j.set} | ${j.cols}x${j.rows} | ${j.prune ? 'yes' : 'no'} | ${R.length}/${n} | ${R.length ? (mean(R.map((r) => r.ms)) / 1000).toFixed(1) + ' s' : '-'} | ${R.length ? (100 * mean(R.map((r) => r.density))).toFixed(1) + '%' : '-'} | ${R.length ? mean(R.map((r) => r.redundant)).toFixed(2) : '-'} | ${R.length ? Math.round(mean(R.map((r) => r.score))) : '-'} | ${t.Beginner}/${t.Medium}/${t.Hard}/${t.Expert} | ${top ? top[0] + ' ' + top[1] : '-'} |`);
 }
 fs.writeFileSync(path.join(outDir, 'summary.md'), lines.join('\n') + '\n');
 console.log(lines.join('\n'));

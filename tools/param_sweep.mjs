@@ -19,7 +19,7 @@ const n = +arg('n', 30), baseSeed = +arg('seed', 1000);
 const outDir = path.resolve(root, arg('out', 'experiments/sweep'));
 const ROWS = +arg('rows', 14), COLS = +arg('cols', 14);
 
-const firstOf = (tier) => RULES.findIndex((r) => r.tier === tier);
+const firstOf = (band) => RULES.findIndex((r) => r.band === band);
 // name, what changed (group), generator options, optional size override
 const BASE = { density: 0.24, shadeShare: 0.55, prune: true, acceptU: 20, clump: 0.5 };
 const SETTINGS = [
@@ -101,7 +101,7 @@ const rows_ = [];
 for (const s of SETTINGS) {
   const d = JSON.parse(fs.readFileSync(path.join(outDir, `${s.name}.json`), 'utf8'));
   const R = d.results;
-  const tiers = { Beginner: 0, Medium: 0, Hard: 0, Expert: 0 }; for (const r of R) tiers[r.tier]++;
+  const tiers = { Beginner: 0, Medium: 0, Hard: 0, Expert: 0, Unsolved: 0 }; for (const r of R) tiers[r.tier]++;
   const rules = {}; for (const r of R) rules[r.rule] = (rules[r.rule] || 0) + 1;
   const topRule = Object.entries(rules).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${k} ${v}`).join(', ');
   const lookahead = mean(R.map((r) => (r.counts.tryCell || 0) + (r.counts.tryEdge || 0)));

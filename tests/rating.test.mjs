@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, solve, initialState, cloneState, cluesFromString, SHADED, LOOP, E_ON, E_OFF, UNKNOWN } from '../js/logic.js';
-import { chokepointCheck, rate, RULES, RULE_IDS, SHORT_CHAIN, nextStep, closure, contradiction, TIERS, rangeDeduce, oddOpenEnds, solvedByRules, lineRoom } from '../js/rating.js';
+import { chokepointCheck, rate, RULES, RULE_IDS, SHORT_CHAIN, nextStep, closure, contradiction, TIERS, rangeDeduce, oddOpenEnds, solvedByRules, lineRoom, tierOfLines, whatIfCost } from '../js/rating.js';
 // The rules added in the 2026-11-21 review (dot hypotheses, segment starvation, the Medium splits of the chain and parity rules). Some older
 // pattern tests leave them out (rate(P, { without })), so they still show the rule they were written for; the new rules get their own tests.
-const NEW_RULES = ['dotShortChain', 'dotForcesLines', 'twoEndsJoin', 'shadeFewLines', 'segmentShortChain', 'parityPocket', 'segmentStarvesClue', 'chokepoint', 'chokepointArea', 'imagine', 'imagineLong'];
+const NEW_RULES = ['dotShortChain', 'dotForcesLines', 'twoEndsJoin', 'shadeFewLines', 'segmentShortChain', 'parityPocket', 'segmentStarvesClue', 'chokepoint', 'chokepointArea', 'imagine', 'imagineLong', 'imagineDeep'];
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -41,9 +41,29 @@ test('rule table is well formed', () => {
     assert.ok(TIERS.includes(r.tier), r.id);
     assert.ok(Number.isInteger(r.weight) && r.weight > 0 && typeof r.find === 'function' && r.label, `${r.id}: every rule has an integer cost above zero`);
   }
-  // easiest first: tiers never go down the table
-  const tiers = RULES.filter((r) => !r.virtual).map((r) => TIERS.indexOf(r.tier));    // (the imagine rules sit at the end: their price varies)
-  assert.deepEqual(tiers, [...tiers].sort((a, b) => a - b));
+  // the generator's bands never go down the table (its rule limits are prefixes of it), except the lookahead rules' neighbours at the end
+  const bands = RULES.filter((r) => !r.virtual).map((r) => ['Beginner', 'Medium', 'Hard'].indexOf(r.band));
+  assert.ok(bands.every((b) => b >= 0));
+  assert.deepEqual(bands, [...bands].sort((a, b) => a - b));
+  // the Beginner rules are the same set for the player and for the generator
+  assert.deepEqual(RULES.filter((r) => r.tier === 'Beginner').map((r) => r.id), RULES.filter((r) => r.band === 'Beginner').map((r) => r.id));
+});
+
+test('a what-if is tiered by the forced lines it needs', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 12].map((n) => tierOfLines(n)), ['Medium', 'Medium', 'Hard', 'Hard', 'Expert', 'Expert']);
+  assert.deepEqual([0, 3, 4].map((n) => tierOfLines(n, true)), ['Hard', 'Hard', 'Expert'], 'an area argument or a starved clue is Hard at least');
+});
+
+test('a puzzle takes the hardest tier of its steps, and its score leaves out the Beginner steps unless it is a Beginner', () => {
+  for (const { P } of uniquePuzzles(44, 30, 6, 6, 7)) {
+    const r = rate(P);
+    if (!r.solved) { assert.equal(r.tier, 'Unsolved'); continue; }
+    const top = Math.max(0, ...r.steps.map((s) => TIERS.indexOf(s.tier)));
+    assert.equal(r.tier, TIERS[top]);
+    const above = r.steps.filter((s) => s.tier !== 'Beginner');
+    assert.equal(r.work, above.length);
+    assert.equal(r.score, (r.tier === 'Beginner' ? r.steps : above).reduce((a, s) => a + s.weight + (s.extra || 0), 0));
+  }
 });
 
 test('every step the rules take agrees with the unique solution (soundness)', () => {
@@ -68,7 +88,7 @@ test('every step the rules take agrees with the unique solution (soundness)', ()
       for (let i = 0; i < P.N; i++) assert.equal(r.state.cell[i], sol.cell[i]);
     } else {
       assert.equal(r.rules, 'unsolved');
-      assert.equal(r.tier, 'Expert');
+      assert.equal(r.tier, 'Unsolved');
     }
   }
   assert.ok(solvedCount >= puzzles.length * 0.5, `only ${solvedCount}/${puzzles.length} solved by the rules`);
@@ -186,7 +206,7 @@ test('pattern: a box would turn neighbours into dots and leave a clue no room (b
   assert.deepEqual(ruleSets('boxStarvesClue', compile({ name: 'ok', rows: 4, cols: 7, clues: [{ r: 0, c: 0, d: 5, n: 1 }] })), []);
 });
 
-test('boxStarvesClueByLines (late Medium) follows a neighbour left with two ways out; boxStarvesClue (Medium) does not', () => {
+test('boxStarvesClueByLines (a late generator-Medium rule) follows a neighbour left with two ways out; boxStarvesClue (Medium) does not', () => {
   // a 1-arrow pointing left along the bottom row of a 3x5 board; (2,1) is on the loop. A box at (1,1) would leave (2,1) with only
   // (2,0) and (2,2) as ways out, so both become dots and the arrow has nothing left to shade.
   const P = compile({ name: 'bsc2', rows: 3, cols: 5, clues: [{ r: 2, c: 3, d: 3, n: 1 }] });
@@ -202,8 +222,8 @@ test('boxStarvesClueByLines (late Medium) follows a neighbour left with two ways
   // (2,1) is a dot-to-be even when unknown, since it touches the box; the same chain then shows without the starting dot
   const g = RULES.find((r) => r.id === 'boxStarvesClueByLines').find(P, initialState(P), {}).find((x) => x.info.cell === 1 * 5 + 1);
   assert.deepEqual(g.info.dots, [2 * 5 + 0, 2 * 5 + 1, 2 * 5 + 2]);
-  assert.equal(RULES.find((r) => r.id === 'boxStarvesClue').tier, 'Medium');
-  assert.equal(RULES.find((r) => r.id === 'boxStarvesClueByLines').tier, 'Medium');    // late Medium since 2026-11-21: one forced step
+  assert.equal(RULES.find((r) => r.id === 'boxStarvesClue').band, 'Medium');
+  assert.equal(RULES.find((r) => r.id === 'boxStarvesClueByLines').band, 'Medium');    // late Medium in the generator's rules: one forced step
 });
 
 test('lookahead hints: the shortest chain comes first, and shadeShortChain only takes short ones', () => {
@@ -222,8 +242,8 @@ test('lookahead hints: the shortest chain comes first, and shadeShortChain only 
   for (const f of near) assert.ok(all.includes(f.info.cell));
   assert.ok(checked + near.length > 0);
   assert.ok(rule('shadeShortChain').weight < rule('shadeForcesLines').weight);
-  // a chain you can follow by eye is a Medium-tier step, tried before boxStarvesClue
-  assert.equal(rule('shadeShortChain').tier, 'Medium');
+  // a chain you can follow by eye is among the generator's Medium rules, tried before boxStarvesClue
+  assert.equal(rule('shadeShortChain').band, 'Medium');
   assert.ok(rule('shadeShortChain').weight < rule('boxStarvesClue').weight);
 });
 
@@ -322,13 +342,13 @@ test('pattern: imagine a box, add the forced lines, a cell gets three lines (sha
   const fs = RULES.find((r) => r.id === 'shadeForcesLines').find(P, st, {});
   assert.ok(fs.length > 0);
   for (const f of fs) assert.equal(sol.solutions[0].cell[f.info.cell], LOOP, 'the imagined box would break something: the cell is a dot');
-  // the human rating imagines instead: two chains of one and four lines; four lines make the second one a Hard step
+  // the human rating imagines instead: two chains of one line and one of four; four lines make the last an Expert step
   const now = rate(P);
   assert.ok(now.solved);
   const imagined = now.steps.filter((s) => s.rule.startsWith('imagine'));
-  assert.deepEqual(imagined.map((s) => s.rule), ['imagine', 'imagineLong']);
-  assert.equal(now.tier, 'Hard');
-  assert.equal(now.rules, 'imagineLong');
+  assert.deepEqual(imagined.map((s) => [s.rule, s.info.nE]), [['imagine', 1], ['imagine', 1], ['imagineDeep', 4]]);
+  assert.equal(now.tier, 'Expert');
+  assert.equal(now.rules, 'imagineDeep');
 });
 
 // Brute force over all subsets: the slow, obviously right version of rangeDeduce.
@@ -519,10 +539,10 @@ test('pattern: a box would turn a neighbour into a dot whose two ways out close 
   const P = stuckPuzzle('d09', CLUES09[0], CLUES09[1], CLUES09[2]);
   // G10 and I10 are the two ends of one path; a box at H11 would make H10 a dot with just those two ways out
   const r = rate(P);
-  assert.ok(r.solved && r.tier !== 'Expert');
+  assert.ok(r.solved);
   const step = r.steps.find((s) => s.rule.startsWith('imagine') && s.sets.some(([k, i, v]) => k === 'c' && i === cellIdx(P, 'H11') && v === LOOP));
   assert.ok(step, 'the solver should find H11 by imagining a box next to it');
-  assert.equal(step.tier, 'Medium');
+  assert.equal(step.tier, tierOfLines(step.info.nE, step.info.area));
 });
 
 test('pattern: the only two open ends in a sealed-off area join each other (pairedEnds)', () => {
@@ -530,11 +550,11 @@ test('pattern: the only two open ends in a sealed-off area join each other (pair
   // E4 and D5 are alone in their area, so they join: D7 and D6 become the ends of one path and cannot be joined. With two open ends this
   // is the Medium split of pairedEnds (twoEndsJoin)
   const r = rate(P, { without: NEW_RULES.filter((id) => id !== 'twoEndsJoin') });
-  assert.ok(r.solved && r.tier !== 'Expert');
+  assert.ok(r.solved);
   const d6 = cellIdx(P, 'D6');
   const step = r.steps.find((s) => s.rule === 'twoEndsJoin' && s.sets.some(([k, i, v]) => k === 'e' && i === 2 * d6 + 1 && v === E_OFF));
   assert.ok(step, 'the solver should rule out the segment D6-D7 with twoEndsJoin');
-  assert.equal(RULES.find((q) => q.id === 'twoEndsJoin').tier, 'Medium');
+  assert.equal(RULES.find((q) => q.id === 'twoEndsJoin').tier, 'Hard');
 });
 
 import { parseCsv, decodeSolution } from '../js/logic.js';
@@ -616,24 +636,24 @@ test('rangeSameOne: two same-direction clues with one cell between them (Beginne
   assert.equal(RULES.find((r) => r.id === 'rangeSameOne').tier, 'Beginner');
 });
 
-test('the order a person meets the rules in: cheapest first, bookkeeping costs something, tiers as reviewed', () => {
-  const w = HUMAN_ORDER.map((r) => r.weight);
-  assert.deepEqual(w, [...w].sort((a, b) => a - b));
-  const pos = (id) => RULES.filter((r) => !r.free).sort((p, q) => p.weight - q.weight).findIndex((r) => r.id === id);   // (the table by price, with the rules the imagined chain replaced)
+test('the order a person meets the rules in: a tier at a time, cheapest first, bookkeeping costs something', () => {
+  const key = HUMAN_ORDER.map((r) => TIERS.indexOf(r.tier) * 1000 + r.weight);
+  assert.deepEqual(key, [...key].sort((a, b) => a - b));
+  const pos = (id) => HUMAN_ORDER.findIndex((r) => r.id === id);
   assert.ok(pos('shadedNeighbor') < pos('clueDone'));
   assert.ok(pos('forcedExits') < pos('tightCell') && pos('tightCell') < pos('noEarlyClose'));   // tightCell is board geometry: Beginner (2026-11-21)
-  assert.ok(pos('closingCell') < pos('deadEndNeighbor') && pos('sameSegmentExits') < pos('deadEndNeighbor'));   // the "don't close the loop early" rules are Beginner, like Nikoli's easy puzzles use them
-  assert.ok(pos('rangeFacing') < pos('shadeForcesLines'));                                         // counting along one line comes before the chains
+  assert.ok(pos('closingCell') < pos('cluePlacements'));                                          // the "don't close the loop early" rules are Beginner
   assert.ok(pos('crossingParity') < pos('parityForces') && pos('parityForces') < pos('uniqueRoute') && pos('uniqueRoute') < pos('tryCell'));
-  // the Medium splits come before the rules they are cut from
-  for (const [easy, hard] of [['shadeFewLines', 'shadeForcesLines'], ['segmentShortChain', 'segmentForcesLines'], ['parityPocket', 'parityForces'], ['twoEndsJoin', 'pairedEnds'], ['dotShortChain', 'dotForcesLines']]) assert.ok(pos(easy) < pos(hard), easy);
+  assert.ok(pos('twoEndsJoin') < pos('pairedEnds') && pos('parityPocket') < pos('parityForces'));
+  assert.ok(HUMAN_ORDER.every((r) => !r.superseded && !r.virtual && !r.free));
   const tier = (id) => RULES.find((r) => r.id === id).tier;
-  assert.equal(tier('noEarlyClose'), 'Beginner'); assert.equal(tier('closingCell'), 'Beginner'); assert.equal(tier('sameSegmentExits'), 'Beginner');
-  assert.equal(tier('tightCell'), 'Beginner'); assert.equal(tier('deadEndNeighbor'), 'Medium'); assert.equal(tier('boxStarvesClueByLines'), 'Medium'); assert.equal(tier('rangeFacingKnown'), 'Medium');
+  for (const id of ['noEarlyClose', 'closingCell', 'sameSegmentExits', 'tightCell', 'forcedExits', 'clueTight']) assert.equal(tier(id), 'Beginner', id);
+  for (const id of ['cluePlacements', 'placementDeadEnd', 'rangeSame', 'rangeFacingKnown']) assert.equal(tier(id), 'Medium', id);
+  for (const id of ['twoEndsJoin', 'parityPocket', 'chokepoint', 'rangeFacing', 'pairedEnds', 'uniqueRoute']) assert.equal(tier(id), 'Hard', id);
+  for (const id of ['tryCell', 'tryEdge', 'imagineDeep']) assert.equal(tier(id), 'Expert', id);
   assert.equal(RULES.find((r) => r.id === 'forcedExits').weight, RULES.find((r) => r.id === 'deadEnd').weight);
-  // every Hard rule costs more than every Medium rule
-  const max = (t) => Math.max(...RULES.filter((r) => r.tier === t).map((r) => r.weight)), min = (t) => Math.min(...RULES.filter((r) => r.tier === t).map((r) => r.weight));
-  assert.ok(min('Hard') > max('Medium') && min('Medium') > max('Beginner'));
+  const w = (id) => RULES.find((r) => r.id === id).weight;
+  for (const [easy, hard] of [['shadeFewLines', 'shadeForcesLines'], ['dotShortChain', 'dotForcesLines'], ['tightCell', 'deadEndNeighbor']]) assert.ok(w(easy) < w(hard), easy);
   // bookkeeping shows up in a rating as steps with a price
   const P = compile({ name: 'b', rows: 3, cols: 3, clues: [{ r: 1, c: 1, d: 1, n: 0 }] });
   const r = rate(P);
@@ -747,12 +767,13 @@ test('imagine a dot: a dot that breaks something within a few easy steps makes t
     assert.equal(sol.cell[s.info.cell], SHADED, 'a dot that breaks something: the cell is a box');
     // the price is the one formula for boxes and dots: lines needed, cells passed through, a surcharge past three lines, and a surcharge for an area argument
     const { nE, nB, nD, area } = s.info;
+    assert.equal(s.weight, whatIfCost(s.info, area));
     assert.equal(s.weight, 8 + 5 * nE + 2 * (nB + nD) + (nE > 3 ? 10 * (nE - 3) : 0) + (area ? 12 : 0));
-    assert.equal(s.tier, s.weight <= 30 ? 'Medium' : 'Hard');
-    assert.equal(s.rule, s.weight <= 30 ? 'imagine' : 'imagineLong');
+    assert.equal(s.tier, tierOfLines(nE, area));
+    assert.equal(s.rule, { Medium: 'imagine', Hard: 'imagineLong', Expert: 'imagineDeep' }[s.tier]);
   }
-  assert.ok(dots.some((s) => s.weight === 14 && s.tier === 'Medium'), 'a short dot chain is a Medium step');
-  // the cheaper chain wins, whichever way it goes: no step is priced above a chain that was available
+  assert.ok(dots.some((s) => s.tier === 'Medium'), 'a short dot chain is a Medium step');
+  // the shortest chain wins, whichever way it goes
   const imagined = r.steps.filter((s) => s.rule.startsWith('imagine'));
   assert.ok(imagined.some((s) => s.info.hyp === 'box') && imagined.some((s) => s.info.hyp === 'dot'), 'both polarities compete');
 });
@@ -760,14 +781,14 @@ test('imagine a dot: a dot that breaks something within a few easy steps makes t
 test('the score charges the long cases more: trial and error by its chain, the Hard chain rules by the lines they need', () => {
   const P = compile({ name: 'd06', rows: 10, cols: 10, clues: cluesFromString('0:4:L:1;0:7:D:1;2:2:R:1;2:4:R:1;2:7:L:0;3:0:D:1;3:5:D:1;4:0:R:2;4:2:R:2;4:5:L:1;4:6:D:0;7:4:R:0;8:1:U:0;8:2:D:0;8:4:R:0;9:7:L:0') });
   const r = rate(P);
-  assert.equal(r.score, r.steps.reduce((a, s) => a + s.weight + (s.extra || 0), 0));
+  assert.equal(r.score, r.steps.filter((s) => s.tier !== 'Beginner').reduce((a, s) => a + s.weight + (s.extra || 0), 0));
   for (const s of r.steps) assert.ok(Number.isInteger(s.extra ?? 0) && (s.extra ?? 0) >= 0, s.rule);
   const extraOf = (id) => RULES.find((q) => q.id === id).extra;
-  for (const id of ['tryCell', 'tryEdge', 'shadeForcesLines', 'segmentForcesLines', 'parityForces', 'dotForcesLines']) assert.equal(typeof extraOf(id), 'function', id);
+  for (const id of ['tryCell', 'tryEdge', 'shadeForcesLines', 'parityForces', 'dotForcesLines']) assert.equal(typeof extraOf(id), 'function', id);
   assert.equal(extraOf('tryCell')(P, initialState(P), { cost: 7, info: {} }), 14);
 });
 
-test('chokepoint (Medium): one cell as the only way into an area with loop cells means the loop cannot get in and out', () => {
+test('chokepoint (Hard): one cell as the only way into an area with loop cells means the loop cannot get in and out', () => {
   // Josh's example (the Frame book's FRAME-IRR-MIX-10x10-1): the area G2-I3 under the top arrows joins the rest of the board through G3 and I3.
   // If I3 did not go down, G3 would be the only way in, so I3-I4 is a segment.
   const P = compile({ name: 'gates', rows: 10, cols: 10, clues: cluesFromString('0:0:V:-1;0:1:V:-1;0:2:D:1;0:3:D:2;0:4:V:-1;0:5:V:-1;0:6:D:3;0:7:V:-1;0:8:D:1;0:9:V:-1;1:0:R:3;1:5:V:-1;1:9:L:3;2:0:V:-1;2:9:V:-1;3:0:R:1;3:7:V:-1;3:9:L:1;4:0:R:2;4:2:V:-1;4:4:V:-1;4:6:V:-1;4:9:L:2;5:0:V:-1;5:6:V:-1;5:9:V:-1;6:0:V:-1;6:4:V:-1;6:5:V:-1;6:9:V:-1;7:0:R:3;7:9:L:3;8:0:V:-1;8:1:V:-1;8:9:V:-1;9:0:V:-1;9:1:V:-1;9:2:U:1;9:3:U:2;9:4:V:-1;9:5:V:-1;9:6:U:3;9:7:V:-1;9:8:U:1;9:9:V:-1') });
@@ -781,7 +802,7 @@ test('chokepoint (Medium): one cell as the only way into an area with loop cells
   assert.equal(f.info.cut, G3);
   assert.ok(f.info.part.includes(cellIdx(P, 'H2')) && f.info.part.length <= 6, JSON.stringify(f.info.part));
   assert.match(explainStep(P, { rule: 'chokepoint', info: f.info, sets: f.sets }, st).text, /^Without a line between I3 and I4, the marked area \(\d+ cells?\) could only be reached through G3\./);
-  assert.equal(rule.tier, 'Medium');
+  assert.equal(rule.tier, 'Hard');
   assert.equal(RULES.find((r) => r.id === 'chokepointArea').tier, 'Hard');
   void I4;
 });
@@ -816,11 +837,11 @@ test('chokepoint: the part reported is the smaller real side of the cut, not jus
   assert.deepEqual(right.part.map(transposed).sort((a, b) => a - b), down.part.slice().sort((a, b) => a - b));
 });
 
-test('imagine: a region puzzle after 21 steps is told as an imagined box, step by step, ending in what breaks', () => {
-  // REGL-SYMMETRIC-10x10-8 after its first 21 steps (the hint report that started the unified imagine rule: the region numbered 1 at F8 has F8 and E9 open).
+test('imagine: a region puzzle after 30 steps is told as an imagined box, step by step, ending in what breaks', () => {
+  // REGL-SYMMETRIC-10x10-8 after its first 30 steps (the hint report that started the unified imagine rule: the region numbered 1 at F8 has F8 and E9 open).
   const P = compile(parseCsv(`name,rows,cols,clues,solution,rules,tier,score,boxes,regions\n${REGL_ROW}\n`)[0]);
   const st = initialState(P);
-  for (let k = 0; k < 21; k++) for (const f of nextSteps(P, st).firings) applySets(st, f.sets);
+  for (let k = 0; k < 30; k++) for (const f of nextSteps(P, st).firings) applySets(st, f.sets);
   const r = nextSteps(P, st), G5 = cellIdx(P, 'G5');
   assert.equal(r.rule, 'imagine');
   assert.equal(r.tier, 'Medium');

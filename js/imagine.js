@@ -5,22 +5,23 @@
 // lines or too few ways out, a clue that has too many boxes or cannot reach its number, the loop closing early (an "easy" contradiction), or, failing that
 // within a few steps, an area argument (a part of the board cut off from the loop, an odd number of open ends: the full `contradiction` of rating.js).
 // The chain is then pruned to the facts the contradiction really depends on (by ablation: forbid a derived fact, and if the contradiction still follows it was
-// not needed), and priced by what is left, the same for a box and for a dot: the lines it needs matter most, the cells it passes through a little. The cheapest
-// imagined chain over all cells wins, so "assume a dot" and "assume a box" compete on length, not on polarity.
+// not needed). Which of several routes survives depends on the order the facts are tried in, so TRIM_ORDERS orders are tried and the best is kept; a line
+// forced from both its ends counts once. Chains are compared by the lines they need first (the number that decides a step's tier, see rating.js), then by the
+// cells they pass through, the same for a box and for a dot; an area argument comes after every chain of up to two lines. The cheapest imagined chain over all
+// cells wins, so "assume a dot" and "assume a box" compete on length, not on polarity.
 //
 // Speed (all of it exact: the same results as following every hypothesis with the full-board rules; tests/imagine.test.mjs checks the pieces):
 //  - the position the search starts from has no firing of the easy rules, so after a fact is added only what it touches can fire or break: the rules and the
 //    contradiction check look only there (`Ctx`, `LOCAL`, `easyContradictionAfter`), and a rule is only asked again when a fact of a kind it reads has been added;
-//  - ablation runs resume from a snapshot of the generation where the forbidden fact would first be derived;
-//  - pruning gives up on a candidate once the facts already known to be needed price it above the best one so far;
 //  - the area arguments are only looked for when there are fewer easy chains than candidates priced, since the easy ones come first.
 import { cloneState, SHADED, LOOP, UNKNOWN, CLUE, E_ON, E_OFF, E_UNKNOWN } from './logic.js';
 
-// ---------------------------------------------------------------- the price of a chain
-export const AREA_PENALTY = 12;       // an area argument (cut-off part, odd open ends) is harder to see than touching boxes
-export const MEDIUM_MAX = 30;         // an imagined chain priced above this is a Hard step
-export const IMAGINE_COST = ({ nE, nB, nD }) => 8 + 5 * nE + 2 * (nB + nD) + (nE > 3 ? 10 * (nE - 3) : 0);   // lines needed, plus the cells passed through, and a surcharge past three lines
-const MAX_CAND = 8;                   // chains priced per search (the shortest ones by raw length)
+// ---------------------------------------------------------------- which chain comes first
+// (What a step then adds to a puzzle's score is rating.js's business.)
+export const IMAGINE_COST = ({ nE, nB, nD }) => 100 * nE + 2 * (nB + nD);   // lines needed first, then the cells passed through
+export const AREA_PENALTY = 250;      // an area argument (cut-off part, odd open ends) is harder to see than touching boxes: after chains of two lines, before three
+const MAX_CAND = 16;                  // chains priced per search (the shortest ones by raw length)
+export const TRIM_ORDERS = 8;         // orders the pruning is tried in
 const MAX_RAW = 30;                   // a hypothesis that needs more facts than this to break something is not followed further
 const AREA_FACTS = 12;                // ... and an area argument counts only within this many facts
 
@@ -142,7 +143,6 @@ const cSet = (i, v) => ['c', i, v], eSet = (x, v) => ['e', x, v];
  *  all their neighbours), the clues counting a changed cell, and those that can see a box beside an open cell. `unordered`: hand back the sets themselves. */
 export class Ctx {
   constructor(P) { this.P = P; this.s = { cells: new Set(), shaded: new Set(), onEdges: new Set(), onEnds: new Set(), region: new Set(), clues: new Set(), nearClues: new Set() }; this.ver = 0; this.cache = {}; }
-  clone() { const c = new Ctx(this.P); for (const k in this.s) c.s[k] = new Set(this.s[k]); c.ver = this.ver; return c; }
   add(sets) {
     const { P, s } = this;
     const touch = (c) => { s.region.add(c); for (let d = 0; d < 4; d++) { const j = P.nb[c * 4 + d]; if (j >= 0) s.region.add(j); } };
@@ -258,17 +258,14 @@ export const LOCAL = {
 
 // ---------------------------------------------------------------- following a hypothesis
 /** hyp: [['c', i, v]...]. forbid: Set of fact keys that may not be derived by a non-free rule. contr: the contradiction to look for (easy by default).
- *  record: keep the state at the start of every generation, so a later run that only forbids facts from generation g on can resume there.
- *  resume: such a snapshot (from a run with the same hypothesis whose forbid set differs only by facts first derivable at that generation).
- *  Returns { ok (a contradiction was reached), facts (the derived cells and segments, in order), steps, state, snaps }. */
-export function run(P, st, hyp, forbid = null, maxFacts = 80, contr = easyContradiction, record = false, resume = null) {
-  let s2, facts, steps, g0, snaps = null, pend, gate, cx;
+ *  Returns { ok (a contradiction was reached), facts (the derived cells and segments, in order), steps, state }. */
+export function run(P, st, hyp, forbid = null, maxFacts = 80, contr = easyContradiction) {
   const incr = contr === easyContradiction;   // the incremental check needs a state that had no easy contradiction before `pend` was applied
-  if (resume) { s2 = cloneState(resume.state); facts = resume.facts.slice(0, resume.nf); steps = resume.steps; g0 = resume.g; pend = resume.pend; gate = resume.gate.slice(); cx = resume.cx.clone(); if (record) snaps = resume.snaps.slice(0, g0); }
-  else { s2 = cloneState(st); applySets(s2, hyp); facts = []; steps = 0; g0 = 0; pend = hyp; gate = new Array(RUN_IDS.length).fill(kindsOf(hyp)); cx = new Ctx(P); cx.add(hyp); if (record) snaps = []; }
-  for (let g = g0; g < 400; g++) {
-    if (record) snaps[g] = { state: cloneState(s2), facts, nf: facts.length, steps, g, snaps, pend, gate: gate.slice(), cx: cx.clone() };
-    if (incr ? easyContradictionAfter(P, s2, pend) : contr(P, s2)) return { ok: true, facts, steps, snaps, state: s2 };
+  const s2 = cloneState(st); applySets(s2, hyp);
+  const facts = [], gate = new Array(RUN_IDS.length).fill(kindsOf(hyp)), cx = new Ctx(P); cx.add(hyp);
+  let steps = 0, pend = hyp;
+  for (let g = 0; g < 400; g++) {
+    if (incr ? easyContradictionAfter(P, s2, pend) : contr(P, s2)) return { ok: true, facts, steps, state: s2 };
     let fired = false;
     for (let ri = 0; ri < RUN_IDS.length; ri++) {
       if (!(gate[ri] & RUN_DEP[ri])) continue;
@@ -286,14 +283,14 @@ export function run(P, st, hyp, forbid = null, maxFacts = 80, contr = easyContra
       pend = sets;
       cx.add(sets);
       { const m = kindsOf(sets); for (let q = 0; q < gate.length; q++) gate[q] |= m; }
-      if (!FREE.has(id)) { steps++; for (const t of sets) facts.push({ k: t[0], i: t[1], v: t[2], rule: id, step: steps, g, clue: t.clue }); }
-      if (!ok) return { ok: true, facts, steps, snaps, state: s2 };
-      if (facts.length > maxFacts) return { ok: false, facts, steps, snaps, state: s2 };
+      if (!FREE.has(id)) { steps++; for (const t of sets) facts.push({ k: t[0], i: t[1], v: t[2], rule: id, step: steps, clue: t.clue }); }
+      if (!ok) return { ok: true, facts, steps, state: s2 };
+      if (facts.length > maxFacts) return { ok: false, facts, steps, state: s2 };
       fired = true; break;
     }
-    if (!fired) return { ok: false, facts, steps, snaps, state: s2 };
+    if (!fired) return { ok: false, facts, steps, state: s2 };
   }
-  return { ok: false, facts, steps, snaps, state: s2 };
+  return { ok: false, facts, steps, state: s2 };
 }
 
 /** The scan run for one hypothesis: follow it with the easy rules up to maxRaw facts. Returns { ok: true, area: false, facts } on an easy contradiction,
@@ -342,34 +339,30 @@ export function scan(P, st, hyp, maxRaw = MAX_RAW, areaFacts = AREA_FACTS, defer
   return finish();
 }
 
-/** Prune by ablation: forbid each derived fact in turn (last first); if the contradiction still follows, it was not needed.
- *  abort(neededCounts) -> true gives up early (returns { aborted: true }) once the facts known to be needed already make the chain too costly.
+/** Prune by ablation: forbid each derived fact in turn; if the contradiction still follows, it was not needed. Done in TRIM_ORDERS orders (last first, first
+ *  first, then shuffled the same way every time) and the cheapest result is kept.
  *  Returns { raw, n, nE, nB, nD (the lines, boxes and dots the pruned chain needs), steps, facts, forbid } or null. */
-export function pruned(P, st, hyp, contr = easyContradiction, abort = null) {
-  let r = run(P, st, hyp, null, 80, contr, true);
-  if (!r.ok) return null;
-  const raw = r.facts.length;
-  const forbid = new Set(), needed = [new Set(), new Set(), new Set()];
-  for (let pass = 0; pass < 4; pass++) {
-    let changed = false;
-    for (let a = r.facts.length - 1; a >= 0; a--) {
-      const f = r.facts[a], kk = key(f.k, f.i, f.v);
+export function pruned(P, st, hyp, contr = easyContradiction) {
+  const first = run(P, st, hyp, null, 80, contr);
+  if (!first.ok) return null;
+  let best = null, seed = 12345;
+  const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  for (let o = 0; o < TRIM_ORDERS; o++) {
+    let r = first; const forbid = new Set(), needed = new Set();
+    for (;;) {
+      const open = r.facts.map((f) => key(f.k, f.i, f.v)).filter((k) => !needed.has(k));
+      if (!open.length) break;
+      const kk = open[o === 0 ? open.length - 1 : o === 1 ? 0 : rnd(open.length)];
       forbid.add(kk);
-      const t = run(P, st, hyp, forbid, 80, contr, true, r.snaps[f.g]);
-      if (t.ok) { changed = true; r = t; a = Math.min(a, r.facts.length); }   // not needed: take the new, shorter run
-      else {
-        forbid.delete(kk);
-        // this fact is needed whatever else is forbidden later, so the final chain has at least the needed ones: `abort` can tell that it cannot be the cheapest
-        if (abort) { needed[f.k === 'e' ? 0 : f.v === SHADED ? 1 : 2].add(kk); if (abort({ nE: needed[0].size, nB: needed[1].size, nD: needed[2].size })) return { aborted: true }; }
-      }
+      const t = run(P, st, hyp, forbid, 80, contr);
+      if (t.ok) r = t; else { forbid.delete(kk); needed.add(kk); }
     }
-    if (!changed) break;
+    const facts = [...new Map(r.facts.map((f) => [key(f.k, f.i, f.v), f])).values()];     // a line forced from both ends counts once
+    const nE = facts.filter((f) => f.k === 'e').length, nB = facts.filter((f) => f.k === 'c' && f.v === SHADED).length, nD = facts.filter((f) => f.k === 'c' && f.v === LOOP).length;
+    const cost = IMAGINE_COST({ nE, nB, nD });
+    if (!best || cost < best.cost) best = { cost, pr: { raw: first.facts.length, n: facts.length, nE, nB, nD, steps: r.steps, facts, forbid: [...forbid] } };
   }
-  r = run(P, st, hyp, forbid, 80, contr);
-  const nE = r.facts.filter((f) => f.k === 'e').length;
-  const nB = r.facts.filter((f) => f.k === 'c' && f.v === SHADED).length;
-  const nD = r.facts.filter((f) => f.k === 'c' && f.v === LOOP).length;
-  return { raw, n: r.facts.length, nE, nB, nD, steps: r.steps, facts: r.facts, forbid: [...forbid] };
+  return best.pr;
 }
 
 // ---------------------------------------------------------------- the search
@@ -410,10 +403,8 @@ export function bestImagine(P, st, { maxCand = MAX_CAND, maxRaw = MAX_RAW } = {}
   let best = null;
   for (const c of cands.slice(0, maxCand)) {
     const pen = c.area ? AREA_PENALTY : 0;
-    // a chain with the facts already known to be needed priced above the best (or equal, when it would not win the tie) cannot be the cheapest
-    const abort = best ? (nec) => { const lb = IMAGINE_COST(nec) + pen; return lb > best.cost || (lb === best.cost && !(c.pol === SHADED && best.pol !== SHADED)); } : null;
-    const pr = pruned(P, st, [['c', c.cell, c.pol]], c.area ? fullContradiction : undefined, abort);
-    if (!pr || pr.aborted) continue;
+    const pr = pruned(P, st, [['c', c.cell, c.pol]], c.area ? fullContradiction : undefined);
+    if (!pr) continue;
     const cost = IMAGINE_COST(pr) + pen;
     if (!best || cost < best.cost || (cost === best.cost && c.pol === SHADED && best.pol !== SHADED)) best = { cell: c.cell, pol: c.pol, cost, pr, area: c.area, cands: cands.length };
   }

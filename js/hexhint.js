@@ -10,6 +10,7 @@
 // never a step by itself.
 import { cloneState, initialState, propagate, colName, UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF } from './logic.js';
 import { explainImagine } from './hexwhy.js';
+import { tierOfLines, whatIfCost } from './rating.js';
 
 const MAX_FORCED = 8;
 
@@ -179,23 +180,26 @@ export function applyHexStep(st, step) {
 }
 
 /**
- * How hard a hex puzzle is for a player, measured by playing it with the hints: how many 'imagine' steps (a what-if that fails) the solution needs,
- * and how many 'forced' steps. `imagine` is the score; null if the hints get stuck before the end.
+ * How hard a hex puzzle is for a player, measured by playing it with the hints. Every 'imagine' step (a what-if that fails) is rated by the forced lines it
+ * follows, as the square what-ifs are (tierOfLines); the puzzle's tier is the hardest of its steps (Beginner without any imagine step). `imagine` counts the
+ * imagine steps and `forced` the others; `lines` lists the forced lines of each imagine step; `work` is the number of steps above Beginner (the imagine
+ * steps); `score` orders puzzles within a tier (the cost of the imagine steps, or the number of steps for a Beginner). null if the hints get stuck.
  */
 export function hexDifficulty(P) {
-  const st = initialState(P);
-  let imagine = 0, forced = 0;
+  const st = initialState(P), lines = [];
+  let forced = 0;
   for (let k = 0; k < 4 * P.N; k++) {
     const s = hexNextStep(P, st);
     if (!s) break;
-    if (s.kind === 'imagine') imagine++; else forced++;
+    if (s.kind === 'imagine') lines.push(s.chain.length); else forced++;
     applyHexStep(st, s);
   }
   const touched = new Uint8Array(P.N);                              // a cell a segment touches is on the loop, dot or not
   for (let x = 0; x < P.numEdges; x++) if (st.e[x] === E_ON) { touched[P.edgeA[x]] = 1; touched[P.edgeB[x]] = 1; }
   for (let i = 0; i < P.N; i++) if (P.clueAt[i] < 0 && st.cell[i] === UNKNOWN && !touched[i]) return null;
-  return { imagine, forced };
+  const score = lines.length ? lines.reduce((a, n) => a + whatIfCost({ nE: n, nB: 0, nD: 0 }), 0) : forced;
+  return { imagine: lines.length, forced, lines, work: lines.length, tier: hexTier(lines), score };
 }
 
-/** The tier for a score (the number of imagine steps): up to 2 Beginner, up to 11 Medium, then Hard. */
-export const hexTier = (imagine) => (imagine <= 2 ? 'Beginner' : imagine <= 11 ? 'Medium' : 'Hard');
+/** The tier of a hex puzzle from the forced lines of each of its imagine steps: the hardest of them, Beginner without any. */
+export const hexTier = (lines) => (lines.length ? tierOfLines(Math.max(...lines)) : 'Beginner');

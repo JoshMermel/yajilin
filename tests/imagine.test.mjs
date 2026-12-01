@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, initialState, cloneState, cluesFromString, SHADED, LOOP, UNKNOWN } from '../js/logic.js';
-import { RULES, nextStep, applySets, contradiction, rate } from '../js/rating.js';
-import { run, scan, pruned, bestImagine, easyContradiction, easyContradictionAfter, replayImagine, IMAGINE_COST, MEDIUM_MAX } from '../js/imagine.js';
+import { RULES, nextStep, applySets, contradiction, rate, tierOfLines } from '../js/rating.js';
+import { run, scan, pruned, bestImagine, easyContradiction, easyContradictionAfter, replayImagine, IMAGINE_COST, AREA_PENALTY } from '../js/imagine.js';
 
 // positions where the easy rules have nothing more to do (the solver is about to imagine something): the precondition of the incremental machinery
 const PUZZLES = [
@@ -123,8 +123,8 @@ test('bestImagine finds the cheapest chain: no scanned hypothesis is cheaper, an
   for (const P of PUZZLES) for (const st of stallPositions(P, 2)) {
     const best = bestImagine(P, st);
     assert.ok(best, P.name);
-    assert.equal(best.cost, IMAGINE_COST(best.pr) + (best.area ? 12 : 0));
-    // brute force over every easy chain (the area ones only count when there are fewer than eight easy ones)
+    assert.equal(best.cost, IMAGINE_COST(best.pr) + (best.area ? AREA_PENALTY : 0));
+    // brute force over every easy chain (the area ones only count when there are fewer than sixteen easy ones)
     const costs = [];
     for (let i = 0; i < P.N; i++) {
       if (st.cell[i] !== UNKNOWN) continue;
@@ -135,10 +135,10 @@ test('bestImagine finds the cheapest chain: no scanned hypothesis is cheaper, an
         if (pr) costs.push({ i, pol, cost: IMAGINE_COST(pr), raw: r.facts.length, rawE: r.facts.filter((f) => f.k === 'e').length });
       }
     }
-    if (costs.length >= 8) {
-      // only the eight shortest by raw length are priced, so the winner is the cheapest of those
-      const first = costs.sort((a, b) => a.rawE - b.rawE || a.raw - b.raw || (a.pol === SHADED ? -1 : 1)).slice(0, 8);
-      assert.equal(best.cost, Math.min(...first.map((c) => c.cost)), `${P.name}: the cheapest of the eight shortest`);
+    if (costs.length >= 16) {
+      // only the sixteen shortest by raw length are priced, so the winner is the cheapest of those
+      const first = costs.sort((a, b) => a.rawE - b.rawE || a.raw - b.raw || (a.pol === SHADED ? -1 : 1)).slice(0, 16);
+      assert.equal(best.cost, Math.min(...first.map((c) => c.cost)), `${P.name}: the cheapest of the sixteen shortest`);
     }
     // the conclusion is the unique solution's value (soundness is also checked along whole solves in rating.test.mjs)
     const re = replayImagine(P, st, { cell: best.cell, hyp: best.pol === SHADED ? 'box' : 'dot', forbid: best.pr.forbid, area: best.area });
@@ -146,17 +146,17 @@ test('bestImagine finds the cheapest chain: no scanned hypothesis is cheaper, an
   }
 });
 
-test('the imagined chain is a step like the others: priced by its length, Medium up to the split, a box or a dot competes on length alone', () => {
+test('the imagined chain is a step like the others: tiered by its forced lines, a box or a dot competes on length alone', () => {
   const P = PUZZLES[1];
   const r = rate(P);
   assert.ok(r.solved);
   for (const s of r.steps.filter((q) => q.rule.startsWith('imagine'))) {
-    assert.equal(s.tier, s.weight <= MEDIUM_MAX ? 'Medium' : 'Hard');
-    assert.equal(s.rule, s.tier === 'Medium' ? 'imagine' : 'imagineLong');
+    assert.equal(s.tier, tierOfLines(s.info.nE, s.info.area));
+    assert.equal(s.rule, { Medium: 'imagine', Hard: 'imagineLong', Expert: 'imagineDeep' }[s.tier]);
     assert.ok(Number.isInteger(s.weight) && s.weight >= 8);
   }
   // without the imagined chain the superseded rules are not used either: the human rating has no other cell-hypothesis rule left
-  const without = rate(P, { without: ['imagine', 'imagineLong'] });
+  const without = rate(P, { without: ['imagine', 'imagineLong', 'imagineDeep'] });
   assert.ok(!without.steps.some((s) => RULES.find((q) => q.id === s.rule).superseded));
   assert.ok(contradiction(P, initialState(P)) === false);
 });

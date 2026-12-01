@@ -3,7 +3,7 @@
 **Current:** six books, one for each board size (8×8, 12×12) and direction set (orthogonal, diagonal, both), each running from Beginner
 through Medium to Hard, with as few arrows as the search found at each tier. They replace the three mixed-size experiment books described
 under "Earlier experiment" below (their generator, `generateSparse`, is the same; what changed is the difficulty control, the symmetry
-deduping and the book layout). Pools: `tools/make_sparse_tier_books.sh` (`SIZE=8x8` or `12x12`); books: `node tools/build_sparse_books.mjs`.
+deduping and the book layout). Pools: `tools/make_sparse_tier_books.sh` (`SIZE=8x8` or `12x12`); books: `node tools/build_sparse_books.mjs` (removed 2026-12-01, when the six books became one, chosen by `tools/balance_books.mjs`).
 
 | Book | Puzzles | Beginner arrows | Medium arrows | Hard arrows | Boxes |
 |---|---|---|---|---|---|

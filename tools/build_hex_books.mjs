@@ -2,12 +2,12 @@
 //
 //   node tools/build_hex_books.mjs 5x5 6x6 7x7 8x8
 //
-// Puzzles are deduplicated and scored by playing them with the hex hints (js/hexhint.js): the score is the number of 'imagine' steps (a what-if that
-// fails) the solution needs. A book runs easiest first; the tier comes from the score (Beginner up to 2, Medium up to 11, Hard above), the same
-// scale on every size. (Not calibrated against players yet.)
+// Puzzles are deduplicated and rated by playing them with the hex hints (js/hexhint.js, hexDifficulty): the tier comes from the longest 'imagine' step (a
+// what-if that fails), by the same line counts as on square boards. A book runs by tier, then score; tools/balance_books.mjs then chooses its mix.
+// (Not calibrated against players yet.)
 import fs from 'node:fs';
 import { parseCsv, toCsv, symmetryKey, compile } from '../js/logic.js';
-import { hexDifficulty, hexTier } from '../js/hexhint.js';
+import { hexDifficulty } from '../js/hexhint.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const dir = `${root}tools/library/hex/`;
@@ -35,7 +35,7 @@ for (const size of sizes) {
   for (const p of puzzles) {
     const d = hexDifficulty(compile(p));
     if (!d) { console.error(`${p.name}: the hints get stuck, dropped`); p.drop = true; continue; }
-    p.score = d.imagine; p.tier = hexTier(d.imagine);
+    p.score = d.score; p.tier = d.tier;
   }
   puzzles.splice(0, puzzles.length, ...puzzles.filter((p) => !p.drop));
   puzzles.sort((a, b) => (a.score - b.score) || (a.clues.length - b.clues.length));
