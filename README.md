@@ -35,7 +35,6 @@ then open <http://localhost:8766>. Tests: `node --test tests/*.test.mjs`.
 - [Making puzzles](docs/generator.md): the generator, the tools, and what each book holds.
 - [Difficulty](docs/difficulty.md): the rules, their tiers and costs, and how a score is made.
 - [How to solve](docs/how_to_solve.md): every rule Hint knows, with pictures.
-- [TODO](TODO.md).
 
 ## Layout
 

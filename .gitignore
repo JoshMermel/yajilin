@@ -17,3 +17,6 @@ data/large-nk.csv
 data/range-samples.csv
 tools/fetch_puzzlemadness.mjs
 tools/import_puzzlemadness.mjs
+
+# Local notes: kept on this computer only.
+TODO.md
