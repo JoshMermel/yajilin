@@ -386,6 +386,33 @@ export function solvedByRules(P, upto = FIRST_LOOKAHEAD) {
 export const BEGINNER_UPTO = RULES.findIndex((r) => r.tier === 'Medium');
 const BEGINNER_FREE = RULES.slice(0, BEGINNER_UPTO).filter((r) => r.free), BEGINNER_REAL = RULES.slice(0, BEGINNER_UPTO).filter((r) => !r.free);
 
+/**
+ * Apply a deduction and carry out the bookkeeping it starts (boxes switch their segments off, a drawn segment makes both its cells loop
+ * cells, a cell with two segments has no others), looking only at what changed. Starting from a position where the bookkeeping rules have
+ * nothing to do, it ends in one again: the same one that running those rules over the whole board would reach. False on a conflict.
+ */
+function applyTidy(P, st, sets) {
+  const { cell, e } = st, { ed, cols } = P, boxes = [], lines = [];
+  for (const [k, i, v] of sets) {
+    const arr = k === 'c' ? cell : e;
+    if (arr[i] === v) continue;
+    if (arr[i] !== 0) return false;
+    arr[i] = v;
+    if (k === 'c') { if (v === SHADED) boxes.push(i); } else if (v === E_ON) lines.push(i);
+  }
+  while (boxes.length) { const i = boxes.pop(); for (let d = 0; d < 4; d++) { const x = ed[i * 4 + d]; if (x < 0) continue; if (e[x] === E_ON) return false; e[x] = E_OFF; } }
+  while (lines.length) {
+    const x = lines.pop(), a = x >> 1, b = (x & 1) ? a + cols : a + 1;
+    for (let c = a; ; c = b) {
+      if (cell[c] === UNKNOWN) cell[c] = LOOP; else if (cell[c] !== LOOP) return false;
+      const on = onCount(P, st, c);
+      if (on > 2) return false;
+      if (on === 2) for (let d = 0; d < 4; d++) { const y = ed[c * 4 + d]; if (y >= 0 && e[y] === E_UNKNOWN) e[y] = E_OFF; }
+      if (c === b) break;
+    }
+  }
+  return true;
+}
 /** Apply the firings; true if anything changed, null on a conflict. */
 function applyFirings(st, firings) {
   let changed = false;
@@ -412,12 +439,34 @@ export function solvedByBeginnerRules(P) {
   for (let any = true; any;) {
     any = false;
     for (const r of BEGINNER_REAL) {
-      const c = applyFirings(st, r.find(P, st, {}));
-      if (c === null) return { solved: false, state: st };
-      if (c) { any = true; if (!beginnerBookkeeping(P, st)) return { solved: false, state: st }; }
+      for (const f of r.find(P, st, {})) {
+        if (!any) for (const [k, i, v] of f.sets) if ((k === 'c' ? st.cell : st.e)[i] !== v) { any = true; break; }
+        if (!applyTidy(P, st, f.sets)) return { solved: false, state: st };
+      }
     }
   }
   return { solved: isComplete(P, st), state: st };
+}
+
+/**
+ * solvedByRules(P, upto) for a puzzle built from a solution (the generator's), several times faster and with the same answer: such a
+ * position can never become impossible, so that is checked once at the end instead of before every rule, and the bookkeeping follows only
+ * what changed. The other rules still run in table order, starting again from the first after each one that fires.
+ */
+export function solvedByGeneratorRules(P, upto = FIRST_LOOKAHEAD) {
+  const st = initialState(P);
+  const stuck = () => ({ solved: false, state: st });
+  if (!beginnerBookkeeping(P, st)) return stuck();
+  next: for (;;) {
+    for (let r = 0; r < upto; r++) {
+      if (RULES[r].free || RULES[r].costly) continue;
+      const found = RULES[r].find(P, st, { upto: r });
+      if (!found.length) continue;
+      for (const f of found) if (!applyTidy(P, st, f.sets)) return stuck();
+      continue next;
+    }
+    return { solved: isComplete(P, st) && !contradiction(P, st), state: st };
+  }
 }
 
 /**

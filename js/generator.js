@@ -9,7 +9,7 @@
 //      they could not decide into clues, and ask again.
 //   4. Optionally prune: turn clues back into shaded cells while the rules still solve it.
 import { compile, initialState, propagate, encodeSolution, decodeSolution, solve, mergeBlankRegions, SHADED, LOOP, E_ON, E_OFF, E_UNKNOWN, DR, DC, UNKNOWN } from './logic.js';
-import { solvedByRules, solvedByBeginnerRules, BEGINNER_UPTO, closure, RULES } from './rating.js';
+import { solvedByRules, solvedByGeneratorRules, solvedByBeginnerRules, BEGINNER_UPTO, closure, RULES } from './rating.js';
 
 /** Small deterministic PRNG (mulberry32) so a seed reproduces a puzzle. */
 export function makeRng(seed) {
@@ -593,7 +593,7 @@ function undecidedScore(P, st) {
 }
 
 /** Do the rules up to `upto` solve it? (A Beginner limit has a faster way to the same answer.) */
-const check = (P, upto) => (upto === BEGINNER_UPTO ? solvedByBeginnerRules(P) : solvedByRules(P, upto));
+const check = (P, upto) => (upto === BEGINNER_UPTO ? solvedByBeginnerRules(P) : solvedByGeneratorRules(P, upto));
 
 /**
  * Generate one puzzle whose solution the rules find without trial and error. Returns { puzzle, stats } or null.
@@ -679,7 +679,7 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
   const fullLimit = fullBelow === null ? Math.max(20, N * 0.08) : fullBelow;
   const evaluate = () => {
     const P = buildPuzzle(rows, cols, loop, clueDir, name, opFor);
-    let r = useCheap ? solvedByRules(P, cheapUpto) : check(P, upto);
+    let r = useCheap ? solvedByGeneratorRules(P, cheapUpto) : check(P, upto);
     let base = r.solved ? 0 : undecidedScore(P, r.state) + 0.001;
     if (useCheap && !r.solved && base <= fullLimit) {
       r = check(P, upto);
@@ -705,7 +705,13 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
   };
   let bestSeen = cur;
   const oneWay = !!dirs && dirs.length === 1;
-  for (; iter < maxIter && !acceptable() && Date.now() - t0 < budgetMs; iter++) {
+  // A climb mostly either finishes within about 2.5 * N iterations or not at all, so give up there and start over (Default recipe, 8x8 to
+  // 20x36: at most 1 in 200 finished climbs took longer; long way round, skyscraper, inequality and diagonal: about 1 in 100 or fewer). Not so
+  // with a number style (all zeros and no zeros mostly need far longer), and one direction was not measured: those keep the full length.
+  // The cooling still follows maxIter, so a climb that finishes goes exactly as it did before. Counted in iterations, so a seed gives the
+  // same puzzle on any machine.
+  const stopAt = numbers || oneDirection ? maxIter : Math.min(maxIter, Math.ceil(2.5 * N));
+  for (; iter < stopAt && !acceptable() && Date.now() - t0 < budgetMs; iter++) {
     if (cur.u < bestSeen.u) bestSeen = cur;
     const temp = 0.6 * (1 - iter / maxIter) + 0.05; // simulated annealing: sometimes accept a worse position
     const und = [];

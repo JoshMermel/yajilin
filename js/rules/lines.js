@@ -296,6 +296,7 @@ export function hypothesisProof(P, st, sets, cap = Infinity) {
 export const SHORT_CHAIN = 2;
 
 const SHORT_SEARCH = 8;                       // the most segments followLines draws (needed or not) before shadeShortChain gives up on a box
+const GIVE_UP = 24;                           // the quick first look stops after this many
 
 /**
  * A box makes some cell end up with three lines, and only a couple of lines are needed to get there (SHORT_CHAIN). The firings come
@@ -303,11 +304,54 @@ const SHORT_SEARCH = 8;                       // the most segments followLines d
  * unlimited rules, shadeForcesLines and shadeClosesLoop, which are Hard.
  */
 export function shadeShortChain(P, st) {
-  const out = [];
-  for (let i = 0; i < P.N; i++) {
+  const { N, ed, nb, cols } = P, out = [];
+  const cell = Uint8Array.from(st.cell), e = Int8Array.from(st.e), onc = new Int8Array(N);
+  for (let x = 0; x < P.numEdges; x++) if (e[x] === E_ON) { const a = x >> 1; onc[a]++; onc[(x & 1) ? a + cols : a + 1]++; }
+  const queue = [], queued = new Uint8Array(N), setCells = [], setEdges = [];
+  let forced = 0;
+  const push = (c) => { if (c >= 0 && !queued[c]) { queued[c] = 1; queue.push(c); } };
+  const around = (c) => { push(c); for (let d = 0; d < 4; d++) push(nb[c * 4 + d]); };
+  const putCell = (c, v) => { if (cell[c] === UNKNOWN) { cell[c] = v; setCells.push(c); around(c); } };
+  const putEdge = (x, v) => {
+    if (e[x] !== E_UNKNOWN) return;
+    e[x] = v; setEdges.push(x);
+    const a = x >> 1, b = (x & 1) ? a + cols : a + 1;
+    if (v === E_ON) { onc[a]++; onc[b]++; forced++; around(a); around(b); putCell(a, LOOP); putCell(b, LOOP); } else { push(a); push(b); }
+  };
+  const breaks = (box) => {
+    cell[box] = SHADED; setCells.push(box); around(box);
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head]; queued[i] = 0;
+      const s = cell[i];
+      if (s === CLUE) continue;
+      if (s === SHADED) { for (let d = 0; d < 4; d++) { const x = ed[i * 4 + d]; if (x < 0) continue; putEdge(x, E_OFF); putCell(nb[i * 4 + d], LOOP); } continue; }
+      const on = onc[i];
+      if (on > 0 && s === UNKNOWN) putCell(i, LOOP);
+      if (s !== LOOP && !on) continue;
+      let ex = 0;
+      for (let d = 0; d < 4; d++) { const x = ed[i * 4 + d]; if (x < 0) continue; const j = nb[i * 4 + d]; if (e[x] === E_OFF || cell[j] === SHADED || (e[x] !== E_ON && onc[j] >= 2)) continue; ex++; }
+      if (on > 2 || ex < 2) return true;
+      for (let d = 0; d < 4; d++) {
+        const x = ed[i * 4 + d];
+        if (x < 0 || e[x] !== E_UNKNOWN || cell[nb[i * 4 + d]] === SHADED) continue;
+        if (on === 2) putEdge(x, E_OFF); else if (ex === 2 && onc[nb[i * 4 + d]] < 2) putEdge(x, E_ON);
+      }
+      if (forced > GIVE_UP) return false;
+    }
+    return false;
+  };
+  const undo = () => {
+    for (const x of setEdges) { if (e[x] === E_ON) { const a = x >> 1; onc[a]--; onc[(x & 1) ? a + cols : a + 1]--; } e[x] = E_UNKNOWN; }
+    for (const c of setCells) cell[c] = UNKNOWN;
+    for (const c of queue) queued[c] = 0;
+    setEdges.length = 0; setCells.length = 0; queue.length = 0; forced = 0;
+  };
+  for (let i = 0; i < N; i++) {
     if (st.cell[i] !== UNKNOWN) continue;
+    const hit = breaks(i); undo();
+    if (!hit) continue;
     const probe = cloneState(st); probe.cell[i] = SHADED;
-    if (followLines(P, probe, SHORT_SEARCH) < 0) continue;       // (cheap check first; the trace below costs more)
+    if (followLines(P, probe, SHORT_SEARCH) < 0) continue;
     const pr = boxProof(P, st, i, SHORT_SEARCH);
     if (pr && pr.three && pr.edges.length <= SHORT_CHAIN) out.push(firing([setCell(i, LOOP)], { cell: i, stranded: pr.bad, forced: pr.edges.length }));
   }
