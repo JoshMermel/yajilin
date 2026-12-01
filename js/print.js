@@ -34,12 +34,29 @@ export function parseSelection(text, total) {
 // --- Page layout ---------------------------------------------------------------------------------------------
 // Boards are laid out by CELL SIZE, not by a fixed count: every board in the selection is drawn with cells of about SIZES[size]
 // millimetres (a puzzle needs room to draw a loop in, an answer only has to show it), and a page carries as many columns and rows of
-// them as fit. The printable area is the smaller of A4 and Letter minus the 12 mm margins (see style.css), so it is the same on both.
+// them as fit on the chosen paper.
 export const SIZES = {
   comfortable: { label: 'Comfortable', puzzle: 7, answer: 4 },
   compact: { label: 'Compact', puzzle: 5.5, answer: 3.2 },
 };
-export const PAGE = { w: 186, h: 255, head: 14, caption: 8.5, colGap: 5, rowGap: 6 };      // mm
+// `w` x `h` is a paper's printable area in mm: the sheet less `margin` on every side. 'standard' is the smaller of A4 and Letter, so one
+// layout serves both, and its margin is the one in style.css. A paper with a `sheet` also asks the print dialog for that sheet (pageRule),
+// and `name` is what to choose there.
+export const PAPERS = {
+  standard: { w: 186, h: 255, margin: 12 },
+  a5: { w: 132, h: 194, margin: 8, sheet: 'A5 portrait', name: 'A5' },
+  'half-letter': { w: 123.7, h: 199.9, margin: 8, sheet: '5.5in 8.5in', name: 'half letter (5.5 × 8.5 in)' },
+};
+/** With room for binding, each page leaves this much more (mm) on its inner edge: left on odd pages, right on even ones (style.css). */
+export const BINDING_MM = 5;
+export const PAGE = { head: 14, caption: 8.5, colGap: 5, rowGap: 6 };      // mm, the same on every paper
+const paperOf = (id) => PAPERS[id] ?? PAPERS.standard;
+
+/** The CSS that sets the sheet and its margins for a booklet, or '' where style.css already does. */
+export function pageRule(id) {
+  const { sheet, margin } = paperOf(id);
+  return sheet ? `@media print { @page { size: ${sheet}; margin: ${margin}mm; } }` : '';
+}
 const BOARD_PAD = 0.12;       // a board's svg is this many cell units wider and taller than its cells (see boardSvg)
 const CAPTION_CHAR_MM = 2.0;  // a caption's text is about 2 mm a character at 3.6 mm type
 
@@ -59,28 +76,50 @@ export function captionMm(P, answer = false) {
 
 /** The grid of boards on a page for these puzzles: { cellMm, cols, rows, perPage }. The cell size is `cellMm`, shrunk if the biggest
  *  board would not fit on a page at that size. All boards share the cell size and the grid (the biggest board sets it). */
-export function layoutFor(puzzles, cellMm, answer = false) {
+export function layoutFor(puzzles, cellMm, { answer = false, paper = 'standard', binding = false } = {}) {
+  const { h: areaH, w: fullW } = paperOf(paper), areaW = fullW - (binding ? BINDING_MM : 0);
   let w = 0, h = 0;
   for (const p of puzzles) { const [pw, ph] = boardUnits(p); w = Math.max(w, pw); h = Math.max(h, ph); }
   if (!w) return { cellMm, cols: 1, rows: 1, perPage: 1 };
-  const cell = Math.min(cellMm, PAGE.w / w, (PAGE.h - PAGE.head - PAGE.caption) / h);
+  const cell = Math.min(cellMm, areaW / w, (areaH - PAGE.head - PAGE.caption) / h);
   const boardH = h * cell;
   let itemW = 0;
   for (const p of puzzles) itemW = Math.max(itemW, boardUnits(p)[0] * cell, captionMm(p, answer));
-  const cols = Math.max(1, Math.floor((PAGE.w + PAGE.colGap) / (itemW + PAGE.colGap)));
-  const rows = Math.max(1, Math.floor((PAGE.h - PAGE.head + PAGE.rowGap) / (boardH + PAGE.caption + PAGE.rowGap)));
+  const cols = Math.max(1, Math.floor((areaW + PAGE.colGap) / (itemW + PAGE.colGap)));
+  const rows = Math.max(1, Math.floor((areaH - PAGE.head + PAGE.rowGap) / (boardH + PAGE.caption + PAGE.rowGap)));
   return { cellMm: cell, cols, rows, perPage: cols * rows };
 }
 
-/** How many pages a booklet takes and how many boards go on each. `keyIds` are the puzzles that have an answer (none: no key). */
-export function planPrint({ puzzles, ids, keyIds = [], size = 'comfortable' }) {
+// An answer only has to be compared with, so to save paper big boards are shrunk until MIN_ANSWERS fit on a page, down to cells of
+// MIN_ANSWER_MM (a board that would need smaller ones keeps the usual layout).
+export const MIN_ANSWERS = 4, MIN_ANSWER_MM = 2;
+
+/** The answer key's grid: layoutFor at `cellMm`, or at the largest cell size below it that puts MIN_ANSWERS on a page. */
+export function answerLayout(puzzles, cellMm, { paper, binding } = {}) {
+  const at = (mm) => layoutFor(puzzles, mm, { answer: true, paper, binding });
+  const usual = at(cellMm);
+  if (usual.perPage >= MIN_ANSWERS || at(MIN_ANSWER_MM).perPage < MIN_ANSWERS) return usual;
+  let fits = MIN_ANSWER_MM, tooBig = cellMm;             // (bigger cells never put more on a page, so halve the gap between these)
+  while (tooBig - fits > 0.001) {
+    const mid = (fits + tooBig) / 2;
+    if (at(mid).perPage >= MIN_ANSWERS) fits = mid; else tooBig = mid;
+  }
+  return at(fits);
+}
+
+/** How many pages a booklet takes and how many boards go on each. `keyIds` are the puzzles that have an answer (none: no key).
+ *  A bound booklet shows pages side by side as 2|3, 4|5, ...: after an even number of puzzle pages, the first answer page would face the
+ *  last puzzle, so a blank page goes between them (`blankPages`). */
+export function planPrint({ puzzles, ids, keyIds = [], size = 'comfortable', paper = 'standard', binding = false }) {
   const { puzzle: puzzleMm, answer: answerMm } = SIZES[size] ?? SIZES.comfortable;
-  const puzzleLayout = layoutFor(ids.map((id) => puzzles[id - 1]), puzzleMm);
-  const keyLayout = keyIds.length ? layoutFor(keyIds.map((id) => puzzles[id - 1]), answerMm, true) : null;
+  const puzzleLayout = layoutFor(ids.map((id) => puzzles[id - 1]), puzzleMm, { paper, binding });
+  const keyLayout = keyIds.length ? answerLayout(keyIds.map((id) => puzzles[id - 1]), answerMm, { paper, binding }) : null;
+  const puzzlePages = Math.ceil(ids.length / puzzleLayout.perPage);
   return {
     puzzleLayout, keyLayout,
     perPage: puzzleLayout.perPage, keyPerPage: keyLayout?.perPage ?? 0,
-    puzzlePages: Math.ceil(ids.length / puzzleLayout.perPage),
+    puzzlePages,
+    blankPages: binding && keyLayout && puzzlePages % 2 === 0 ? 1 : 0,
     keyPages: keyLayout ? Math.ceil(keyIds.length / keyLayout.perPage) : 0,
   };
 }
@@ -202,6 +241,9 @@ function hexBoardSvg(P, sol) {
 }
 
 // --- The page --------------------------------------------------------------------------------------------------
+const PAGE_RULE_ID = 'print-page-rule';
+/** Take the booklet's sheet size away again, so that printing the game itself uses the person's usual paper. */
+export const clearPageRule = () => document.getElementById(PAGE_RULE_ID)?.remove();
 const div = (cls, parent, text) => {
   const el = document.createElement('div');
   el.className = cls;
@@ -215,12 +257,20 @@ const div = (cls, parent, text) => {
  *   book       { title } the current book
  *   puzzles    the book's compiled puzzles;  ids  the 1-based numbers to print
  *   size       'comfortable' or 'compact' (SIZES)
+ *   paper      a key of PAPERS
+ *   binding    leave room on the inner edge of each page, for a booklet printed on both sides and bound on the left
  *   solutionOf puzzle -> decoded solution ({ cell, e }) or null
  */
-export function buildPrintRoot({ book, puzzles, ids, size = 'comfortable', includeKey, solutionOf }) {
+export function buildPrintRoot({ book, puzzles, ids, size = 'comfortable', paper = 'standard', binding = false, includeKey, solutionOf }) {
   let root = document.getElementById('print-root');
   if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
   root.textContent = '';
+  root.dataset.paper = paper;
+  root.toggleAttribute('data-narrow', paperOf(paper).w < 150);          // a smaller header (style.css)
+  root.toggleAttribute('data-binding', binding);
+  clearPageRule();
+  const rule = pageRule(paper);
+  if (rule) document.head.append(Object.assign(document.createElement('style'), { id: PAGE_RULE_ID, textContent: rule }));
 
   const link = (text, cls) => { const a = document.createElement('a'); a.href = SITE_URL; a.textContent = text; a.className = cls; return a; };
   const addPages = (list, layout, withSolution, heading) => {
@@ -244,8 +294,9 @@ export function buildPrintRoot({ book, puzzles, ids, size = 'comfortable', inclu
   };
 
   const keyIds = includeKey ? ids.filter((id) => solutionOf(puzzles[id - 1])) : [];
-  const plan = planPrint({ puzzles, ids, keyIds, size });
+  const plan = planPrint({ puzzles, ids, keyIds, size, paper, binding });
   addPages(ids, plan.puzzleLayout, false, null);
+  if (plan.blankPages) div('print-page', root, '\u00a0');             // (not empty: a page with nothing on it may not be printed)
   if (keyIds.length) addPages(keyIds, plan.keyLayout, true, 'Answers');
   return root;
 }

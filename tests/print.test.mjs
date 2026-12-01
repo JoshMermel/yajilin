@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseCsv, compile, decodeSolution, SHADED, E_ON } from '../js/logic.js';
-import { parseSelection, layoutFor, planPrint, boardSvg, SIZES, PAGE, SITE_URL, SITE_TEXT, MAX_PRINT } from '../js/print.js';
+import { parseSelection, layoutFor, planPrint, boardSvg, SIZES, PAGE, PAPERS, BINDING_MM, MIN_ANSWERS, MIN_ANSWER_MM, answerLayout, pageRule, SITE_URL, SITE_TEXT, MAX_PRINT } from '../js/print.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const load = (id) => parseCsv(fs.readFileSync(`${root}data/${id}.csv`, 'utf8')).map(compile);
@@ -33,19 +33,82 @@ test('layout: boards are placed by cell size, and bigger boards mean fewer per p
   assert.equal(small.cols * small.rows, small.perPage);
 });
 
-test('every puzzle of every shipped book fits on a page at both sizes, with cells big enough to read', () => {
+test('every puzzle of every shipped book fits on a page of each paper at both sizes, with cells big enough to read', () => {
   const manifest = JSON.parse(fs.readFileSync(`${root}data/manifest.json`, 'utf8'));
   for (const b of manifest.books) {
     const ps = load(b.id);
     // the biggest board of the book on its own (the layout is set by the biggest board)
     const biggest = ps.reduce((m, p) => (p.rows * p.cols > m.rows * m.cols ? p : m));
     for (const size of Object.keys(SIZES)) {
-      const L = layoutFor([biggest], SIZES[size].puzzle);
-      assert.ok(L.cellMm >= 3.9, `${b.id} ${size}: cells ${L.cellMm.toFixed(2)} mm`);
-      assert.ok(L.cols >= 1 && L.rows >= 1 && L.perPage >= 1);
-      assert.ok(biggest.cols * L.cellMm <= PAGE.w + 1e-6 && biggest.rows * L.cellMm <= PAGE.h - PAGE.head + 1e-6, `${b.id} ${size}: does not fit`);
+      for (const [paper, sheet] of Object.entries(PAPERS)) {
+        for (const binding of [false, true]) {
+          const L = layoutFor([biggest], SIZES[size].puzzle, { paper, binding }), where = `${b.id} ${size} ${paper}${binding ? ' bound' : ''}`;
+          const width = sheet.w - (binding ? BINDING_MM : 0);
+          assert.ok(L.cellMm >= 3.9, `${where}: cells ${L.cellMm.toFixed(2)} mm`);
+          assert.ok(L.cols >= 1 && L.rows >= 1 && L.perPage >= 1);
+          assert.ok(biggest.cols * L.cellMm <= width + 1e-6 && biggest.rows * L.cellMm <= sheet.h - PAGE.head + 1e-6, `${where}: does not fit`);
+        }
+      }
     }
   }
+});
+
+test('A5 and half letter: a 20x36 fits on one page, and each asks for its own sheet', () => {
+  const tall = load('20x36').slice(0, 3), small = load('8x8').slice(0, 12);
+  for (const [paper, wide, high, least] of [['a5', 148, 210, 4.7], ['half-letter', 5.5 * 25.4, 8.5 * 25.4, 4.9]]) {
+    const L = layoutFor(tall, SIZES.comfortable.puzzle, { paper }), sheet = PAPERS[paper];
+    assert.equal(L.perPage, 1);
+    assert.ok(L.cellMm > least, `${paper}: cells ${L.cellMm.toFixed(2)} mm`);
+    assert.equal(planPrint({ puzzles: tall, ids: [1, 2, 3], paper }).puzzlePages, 3);
+    assert.ok(layoutFor(small, SIZES.compact.puzzle, { paper }).perPage < layoutFor(small, SIZES.compact.puzzle).perPage);
+    assert.ok(sheet.w + 2 * sheet.margin <= wide + 1e-6 && sheet.h + 2 * sheet.margin <= high + 1e-6, `${paper}: the area and its margins fit the sheet`);
+  }
+  assert.equal(pageRule('a5'), '@media print { @page { size: A5 portrait; margin: 8mm; } }');
+  assert.equal(pageRule('half-letter'), '@media print { @page { size: 5.5in 8.5in; margin: 8mm; } }');
+  assert.equal(pageRule('standard'), '');
+  assert.ok(fs.readFileSync(`${root}style.css`, 'utf8').includes(`@page { margin: ${PAPERS.standard.margin}mm; }`));
+});
+
+test('room for binding: the inner edge is the left of odd pages and the right of even ones, and boards are laid out in what is left', () => {
+  const css = fs.readFileSync(`${root}style.css`, 'utf8');
+  assert.ok(css.includes(`.print-page:nth-child(odd) { padding-left: ${BINDING_MM}mm; }`));
+  assert.ok(css.includes(`.print-page:nth-child(even) { padding-right: ${BINDING_MM}mm; }`));
+  const wide = load('20x20').slice(0, 1);                                       // a board the page's width limits
+  const free = layoutFor(wide, 99, { paper: 'half-letter' }), bound = layoutFor(wide, 99, { paper: 'half-letter', binding: true });
+  assert.ok(bound.cellMm < free.cellMm);
+  const tall = load('20x36').slice(0, 1);                                       // a board its height limits loses nothing
+  assert.equal(layoutFor(tall, 99, { paper: 'half-letter', binding: true }).cellMm, layoutFor(tall, 99, { paper: 'half-letter' }).cellMm);
+});
+
+test('a bound booklet never opens with answers beside the last puzzle: a blank page follows an even number of puzzle pages', () => {
+  const ps = load('20x36');
+  const plan = (count, more) => planPrint({ puzzles: ps, ids: Array.from({ length: count }, (_, i) => i + 1), paper: 'half-letter', ...more });
+  const key = [1, 2, 3, 4];
+  assert.equal(plan(4, { binding: true, keyIds: key }).blankPages, 1);
+  assert.equal(plan(3, { binding: true, keyIds: key.slice(0, 3) }).blankPages, 0, 'the answers are already on the back of the last puzzle');
+  assert.equal(plan(4, { binding: false, keyIds: key }).blankPages, 0);
+  assert.equal(plan(4, { binding: true }).blankPages, 0, 'no answers, nothing to hide');
+});
+
+test('the answer key puts at least four on a page in every shipped book, shrinking only the boards that need it', () => {
+  const manifest = JSON.parse(fs.readFileSync(`${root}data/manifest.json`, 'utf8'));
+  for (const b of manifest.books) {
+    const ps = load(b.id), biggest = [ps.reduce((m, p) => (p.rows * p.cols > m.rows * m.cols ? p : m))];
+    for (const [size, { answer }] of Object.entries(SIZES)) {
+      for (const paper of Object.keys(PAPERS)) {
+        for (const binding of [false, true]) {
+          const usual = layoutFor(biggest, answer, { answer: true, paper, binding }), key = answerLayout(biggest, answer, { paper, binding });
+          const where = `${b.id} ${size} ${paper}${binding ? ' bound' : ''}`;
+          assert.ok(key.perPage >= MIN_ANSWERS && key.cellMm >= MIN_ANSWER_MM, `${where}: ${key.perPage} a page at ${key.cellMm.toFixed(2)} mm`);
+          if (usual.perPage >= MIN_ANSWERS) assert.deepEqual(key, usual, where);
+          else assert.ok(key.cellMm < usual.cellMm, where);
+        }
+      }
+    }
+  }
+  const plan = planPrint({ puzzles: load('20x36'), ids: [1, 2, 3, 4, 5], keyIds: [1, 2, 3, 4, 5], paper: 'half-letter', binding: true });
+  assert.equal(plan.keyPerPage, 4);
+  assert.equal(plan.keyPages, 2);
 });
 
 test('planPrint counts the pages of the puzzles and of the answer key', () => {

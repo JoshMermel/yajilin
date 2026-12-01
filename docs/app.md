@@ -27,7 +27,8 @@ full or blocked), the app says once that progress is not being saved. Undo histo
 
 ## Printing
 
-Settings → Print puzzles makes a booklet of any range of the current book (`1-10, 15`), optionally followed by an answer key. Boards are
-drawn in fixed black and white (so dark mode and paper agree), laid out by cell size so a page holds as many as fit (A4 and Letter alike),
-and every page's header links to the site, so a PDF ("Save as PDF" in the print dialog) leads back to the puzzles (`js/print.js`, tested in
-`tests/print.test.mjs`).
+Settings → Print puzzles makes a booklet of any range of the current book (`1-10, 15`), optionally followed by an answer key (large boards are
+shrunk there so that at least four answers share a page). Boards are drawn in fixed black and white (so dark mode and paper agree) and laid
+out by cell size so a page holds as many as fit, on A4 or Letter (one layout for both), A5 or half letter, with optional room for binding on
+the inner edge of each page (for printing on both sides; a blank page then keeps the answers from facing the last puzzle). Every page's header
+links to the site, so a PDF ("Save as PDF" in the print dialog) leads back to the puzzles (`js/print.js`, tested in `tests/print.test.mjs`).

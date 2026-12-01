@@ -338,6 +338,15 @@ button.ghost { background: transparent; }
 #print-root .print-name, #print-root .print-url { color: inherit; text-decoration: none; }
 #print-root .print-url { font-size: 3.2mm; color: #555; }
 #print-root .print-book { margin-left: auto; font-size: 3.6mm; color: #333; }
+/* A5 and half letter are narrow: a smaller header that stays on one line (a taller one would push boards off the page), and a very long
+   book name is cut short */
+#print-root[data-narrow] .print-head { gap: 2.5mm; }
+#print-root[data-narrow] .print-brand { font-size: 4.2mm; }
+#print-root[data-narrow] .print-url { font-size: 2.8mm; }
+#print-root[data-narrow] .print-book { font-size: 2.8mm; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Room for binding (BINDING_MM in js/print.js): more space on the inner edge, which is the left of odd pages and the right of even ones */
+#print-root[data-binding] .print-page:nth-child(odd) { padding-left: 5mm; }
+#print-root[data-binding] .print-page:nth-child(even) { padding-right: 5mm; }
 /* the number of columns is --cols (js/print.js: as many boards as fit at the chosen cell size); the gaps match PAGE there */
 #print-root .print-grid { display: grid; grid-template-columns: repeat(var(--cols, 1), max-content); gap: 6mm 5mm; justify-content: center; justify-items: center; align-content: start; }
 #print-root .print-item { margin: 0; text-align: center; }
