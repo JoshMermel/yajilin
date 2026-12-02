@@ -7,7 +7,7 @@
 //   2. Aim arrows at it: turn holes into arrow cells (a direction and the number of boxes along that line), most useful first, until the puzzle
 //      (arrows + boxes + loop) has exactly one solution.
 //   3. Prune: turn arrows back into boxes while the solution stays unique.
-import { compile, initialState, cloneState, propagate, solve, encodeSolution, SHADED, LOOP, UNKNOWN, E_UNKNOWN, E_ON, E_OFF, hexStep } from './logic.js';
+import { compile, initialState, cloneState, propagate, solve, encodeSolution, emptyLineArrows, SHADED, LOOP, UNKNOWN, E_UNKNOWN, E_ON, E_OFF, hexStep } from './logic.js';
 
 const shuffle = (arr, rng) => { for (let i = arr.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
 
@@ -166,12 +166,19 @@ export function probe(P) {
 
 const uniqueSolution = (P, maxNodes) => { const r = solve(P, { limit: 2, maxNodes }); return r.exceeded ? null : r.count === 1 ? r : false; };
 
-/** For each hole, the direction whose line covers the most cells that no earlier arrow's line covers (ties random): n = 0 arrows still pin cells to the loop. */
+/** How many cells lie on the line from cell i in direction d to the edge of the board. */
+function lineLength(rows, cols, i, d) {
+  let n = 0, [r, c] = hexStep((i / cols) | 0, i % cols, d);
+  while (r >= 0 && c >= 0 && r < rows && c < cols) { n++; [r, c] = hexStep(r, c, d); }
+  return n;
+}
+
+/** For each hole, the direction whose line covers the most cells that no earlier arrow's line covers (ties random): n = 0 arrows still pin cells to the loop. A line of no cells at all is never chosen. */
 function coveringDirections(rows, cols, holes, rng) {
   const covered = new Set(), arrows = new Map();
   for (const i of shuffle([...holes], rng)) {
     let best = 0, bestGain = -1;
-    for (const d of shuffle([0, 1, 2, 3, 4, 5], rng)) {
+    for (const d of shuffle([0, 1, 2, 3, 4, 5].filter((q) => lineLength(rows, cols, i, q) > 0), rng)) {
       let [r, c] = hexStep((i / cols) | 0, i % cols, d), gain = 0;
       while (r >= 0 && c >= 0 && r < rows && c < cols) { if (!covered.has(r * cols + c)) gain++; [r, c] = hexStep(r, c, d); }
       if (gain > bestGain) { bestGain = gain; best = d; }
@@ -200,7 +207,7 @@ export function generateHex(rows, cols, rng, { name = 'hex', maxNodes = 100000, 
   const test = mode === 'unique' ? (P) => !!uniqueSolution(P, pruneNodes) : (P) => probeLevel(P) >= 0;
   for (let k = 0; k < restarts && !arrows; k++) {
     const a = coveringDirections(rows, cols, holes, rng);
-    if (k > 0) for (const i of a.keys()) if (rng() < 0.2) a.set(i, (rng() * 6) | 0);        // a few random turns away from the greedy cover
+    if (k > 0) for (const i of a.keys()) if (rng() < 0.2) { const d = (rng() * 6) | 0; if (lineLength(rows, cols, i, d) > 0) a.set(i, d); }        // a few random turns away from the greedy cover
     checks++;
     if (test(hexPuzzle(rows, cols, holes, a, name))) arrows = a;
   }
@@ -225,7 +232,7 @@ export function generateHex(rows, cols, rng, { name = 'hex', maxNodes = 100000, 
       if (!arrows.has(i)) continue;
       const d0 = arrows.get(i);
       let freed = false;
-      for (const d of shuffle([0, 1, 2, 3, 4, 5].filter((x) => x !== d0), rng)) {
+      for (const d of shuffle([0, 1, 2, 3, 4, 5].filter((x) => x !== d0 && lineLength(rows, cols, i, x) > 0), rng)) {
         arrows.set(i, d);
         if (!stillUnique()) continue;
         // the new direction keeps it unique: does it let another arrow go?
@@ -241,7 +248,15 @@ export function generateHex(rows, cols, rng, { name = 'hex', maxNodes = 100000, 
     }
     if (!gained) break;
   }
-  const P = hexPuzzle(rows, cols, holes, arrows, name);
+  let P = hexPuzzle(rows, cols, holes, arrows, name);
+  // An arrow must count something: one whose line holds only other arrows (the line is not empty, but nothing in it can be a box) is turned another way if
+  // the puzzle stays solvable, and if none can be, this attempt is given up.
+  for (const k of emptyLineArrows(P)) {
+    const i = P.clues[k].r * cols + P.clues[k].c, d0 = arrows.get(i);
+    for (const d of shuffle([0, 1, 2, 3, 4, 5].filter((x) => x !== d0 && lineLength(rows, cols, i, x) > 0), rng)) { arrows.set(i, d); if (stillUnique()) break; arrows.set(i, d0); }
+  }
+  P = hexPuzzle(rows, cols, holes, arrows, name);
+  if (emptyLineArrows(P).length) return { fail: 'an arrow that counts nothing' };
   // The solution: in 'probe' mode the lookahead has solved the puzzle, which (the deductions are sound) proves it has exactly this one solution, with
   // no exhaustive search (which at 10x10 can hit any node cap). 'unique' mode searches.
   let solved, nodes = 0;

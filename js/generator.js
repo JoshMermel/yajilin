@@ -8,7 +8,7 @@
 //      exactly one solution and needs no exhaustive search. If they get stuck, turn more shaded cells near the cells
 //      they could not decide into clues, and ask again.
 //   4. Optionally prune: turn clues back into shaded cells while the rules still solve it.
-import { compile, initialState, propagate, encodeSolution, decodeSolution, solve, mergeBlankRegions, SHADED, LOOP, E_ON, E_OFF, E_UNKNOWN, DR, DC, UNKNOWN } from './logic.js';
+import { compile, initialState, propagate, encodeSolution, decodeSolution, solve, mergeBlankRegions, emptyLineArrows, SHADED, LOOP, E_ON, E_OFF, E_UNKNOWN, DR, DC, UNKNOWN } from './logic.js';
 import { solvedByRules, solvedByGeneratorRules, solvedByBeginnerRules, BEGINNER_UPTO, closure, RULES } from './rating.js';
 
 /** Small deterministic PRNG (mulberry32) so a seed reproduces a puzzle. */
@@ -563,7 +563,7 @@ export function styleGap(P, numbers, minMean = 2.0, boxRange = null) {
     const share = boxes / Math.max(1, boxes + P.clues.filter((c) => c.n >= 0).length);       // (a void is neither)
     gap += (Math.max(0, boxRange[0] - share) + Math.max(0, share - boxRange[1])) * 8;
   }
-  return gap + numberGap(P, numbers, minMean);
+  return gap + numberGap(P, numbers, minMean) + 4 * emptyLineArrows(P).length;      // (an arrow that counts nothing is a flaw however the numbers are styled)
 }
 function numberGap(P, numbers, minMean) {
   const n = P.clues.map((c) => c.n).filter((v) => v >= 0);                // the arrows' numbers (voids have none)

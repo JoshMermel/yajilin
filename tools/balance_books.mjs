@@ -5,14 +5,14 @@
 //
 // A book's candidates are its own puzzles, then those of older copies of it (--from: directories holding files named like those in data/), then the pools in
 // tools/library/ that belong to it (sources below). All are rated with the current rules (remembered in --cache, tools/library/ratings.jsonl). A puzzle above
-// Beginner needs a least amount of work (minWork), some books limit the arrows of a Beginner or of every puzzle, and no puzzle goes in two books, so the
+// Beginner needs a least amount of work (minWork), no arrow may count nothing (emptyLineArrows), some books limit the arrows of a Beginner or of every puzzle, and no puzzle goes in two books, so the
 // books are chosen together; with --book, the others stay as they are. A book keeps its own puzzles where the mix allows, thinned evenly by score. Places a
 // tier cannot fill go to another (Hard first). Books are ordered by tier, then score, and renumbered; saved progress follows a puzzle's content. Hidden
 // books and the all-Beginner gentle intro are left alone.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseCsv, toCsv, symmetryKey } from '../js/logic.js';
+import { parseCsv, toCsv, symmetryKey, compile, emptyLineArrows } from '../js/logic.js';
 import { chooseBooks, sizeKey, bookSize, bookShares, minWork, BEGINNER_ARROW_LIMIT, SPARSE_ARROW_LIMIT } from './quota.mjs';
 import { rateAll } from './ratings.mjs';
 import { sizeBlurb } from './bonus_manifest.mjs';
@@ -84,6 +84,9 @@ const chosenNow = (e) => !e.hidden && !e.keepOrder && !EXEMPT.has(e.id) && (!onl
 const prints = new WeakMap();
 const print = (p) => { let k = prints.get(p); if (k === undefined) prints.set(p, (k = symmetryKey(p))); return k; };
 
+// no book has an arrow that counts nothing (its line holds only arrows, or nothing at all)
+const countsNothing = (p) => emptyLineArrows(compile({ ...p, clues: p.clues.map((c) => ({ ...c })) })).length > 0;
+
 // the puzzles that are already somewhere else in the app are taken
 const used = new Set();
 for (const e of manifest.books) if (!chosenNow(e) && !e.hidden) for (const p of read(root + e.file)) used.add(print(p));
@@ -93,7 +96,7 @@ const books = manifest.books.filter(chosenNow).map((entry) => {
   const book = read(root + entry.file), from = sources(entry.id);
   if (!from) throw new Error(`${entry.id}: no sources are defined for this book`);
   const sizes = new Set(book.map(sizeKey)), seen = new Set();
-  const fresh = (list) => list.filter((p) => { const k = print(p); if (seen.has(k) || !sizes.has(sizeKey(p))) return false; if (from.keep && !from.keep(p)) return false; seen.add(k); return true; });
+  const fresh = (list) => list.filter((p) => { const k = print(p); if (seen.has(k) || !sizes.has(sizeKey(p))) return false; if (from.keep && !from.keep(p)) return false; if (countsNothing(p)) return false; seen.add(k); return true; });
   const levels = [
     fresh(book),
     ...older.map((dir) => { const f = path.join(dir, path.basename(entry.file)); return fs.existsSync(f) ? fresh(read(f)) : []; }),

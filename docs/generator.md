@@ -93,6 +93,8 @@ all-Beginner gentle intro and the hidden books are left alone.
 The Diagonal books limit the arrows of a Beginner (`BEGINNER_ARROW_LIMIT`: the median of each book's Medium and Hard puzzles on 2026-11-29, fixed since),
 and the Sparse book limits the arrows of every puzzle by size and kind (`SPARSE_ARROW_LIMIT`).
 
+No arrow may count nothing: its line must hold a cell that is not itself an arrow (`emptyLineArrows` in `js/logic.js`). The generators steer away from them (a climb treats one as a flaw to fix; the hex generator never points an arrow off the board), `tools/generate.mjs` skips any that slip through, the chooser leaves them out of books, and the audit fails a book that has one.
+
 **Growing a short tier.** The generator's `--max-tier medium` limits its rules (a rule's `band` in `js/rating.js`), not the player's tier: at 16×16 and up most
 of what it makes then rates Medium, and some of it Hard. For regional puzzles, `tools/regional_json_to_pool.mjs --tier NewMedium` finds Mediums on a few
 layouts in ten (the default recipes rate Expert almost always).

@@ -3,7 +3,7 @@
 //   2. the ordinary generator runs with only the Beginner rules, which ends with more arrows than usual;
 //   3. squeeze() turns arrows into boxes while the Beginner rules still solve the puzzle.
 // The themed Bonus books use the same steps within their theme (THEMES).
-import { solve, initialState, decodeSolution, checkSolved, SHADED, LOOP, UNKNOWN, E_ON, DR, DC } from './logic.js';
+import { solve, initialState, decodeSolution, checkSolved, emptyLineArrows, SHADED, LOOP, UNKNOWN, E_ON, DR, DC } from './logic.js';
 import { RULES, BEGINNER_UPTO, beginnerBookkeeping, solvedByBeginnerRules, ratePuzzle } from './rating.js';
 import { generatePuzzle, buildPuzzle, pickDirection } from './generator.js';
 
@@ -180,6 +180,7 @@ export function generateBeginner(rows, cols, rng, { target, maxClues = target, n
   const squeezed = squeeze(r.puzzle, rng, { target, budgetMs, maxChecks, name, onImprove, theme });
   const P = squeezed.puzzle, checks = squeezed.checks;
   if (P.clues.length > maxClues) return { puzzle: null, reason: 'arrows', clues: P.clues.length, checks };
+  if (emptyLineArrows(P).length) return { puzzle: null, reason: 'empty line', clues: P.clues.length, checks };       // (an arrow that counts nothing)
   // checked from outside the generator's own path: a valid stored solution that the ordinary rule engine reaches, and only that one
   const sol = decodeSolution(P, P.solution), done = solvedByBeginnerRules(P);
   const shaded = Uint8Array.from(sol.cell, (v) => (v === SHADED ? 1 : 0)), edges = Int8Array.from(sol.e, (v) => (v === E_ON ? 1 : 0));

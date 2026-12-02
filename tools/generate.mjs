@@ -11,7 +11,7 @@
 // the moment it is found, so a long run can be stopped at any time. Every puzzle is checked (solution valid, exactly one
 // solution by the exhaustive solver) and rated with the human-style solver before it is stored.
 import fs from 'node:fs';
-import { compile, solve, decodeSolution, checkSolved, toCsvRow, CSV_HEADER, CSV_HEADER_REGIONAL, SHADED, E_ON } from '../js/logic.js';
+import { compile, solve, decodeSolution, checkSolved, emptyLineArrows, toCsvRow, CSV_HEADER, CSV_HEADER_REGIONAL, SHADED, E_ON } from '../js/logic.js';
 import { generatePuzzle, generateRegional, generateVoidsOnly, generateSparse, makeRng } from '../js/generator.js';
 import { generateLayout } from '../js/generator_layouts.js';
 import { ratePuzzle, RULES, solvedByRules } from '../js/rating.js';
@@ -71,6 +71,7 @@ for (let attempt = 0; made < count && attempt < count * 4; attempt++) {
     : generatePuzzle(rows, cols, rng, { name, ops, minOps: +arg('min-ops', 0), density, shadeShare, acceptU, clump, upto, edgeBias, oneDirection, directions, numbers, minMean, boxRange, cheapFirst, tightArrows: Math.round(tightRate * cols * rows / 100), prune: arg('prune', '1') !== '0', voids, diagonal, loopGate: arg('gate', '1') !== '0', tight: arg('tight', '1') !== '0', budgetMs: budget * 1000 });
   if (!r) { console.log(`${name}: no puzzle within ${budget} s`); continue; }
   const P = r.puzzle;
+  if (emptyLineArrows(P).length) { console.log(`${name}: an arrow counts nothing, skipping`); continue; }
   // check: the stored solution is valid and the exhaustive solver agrees it is the only one
   const sol = decodeSolution(P, P.solution);
   const shaded = Uint8Array.from(sol.cell, (v) => (v === SHADED ? 1 : 0));

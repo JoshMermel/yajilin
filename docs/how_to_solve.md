@@ -211,9 +211,9 @@ A cell has only two ways out and both lead to the two ends of one path: using th
 <a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=10">
 <img src="images/closingCell.png" width="480" alt="closingCell"></a>
 
-*BONUS-INTRO-047, 6×6: the board after 23 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
+*BONUS-SYMMETRY-MIX-8X8-078, 8×8: the board after 21 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "E2 has only two ways out, E3 and D2, and both lead to the two ends of one path. Using both would close the loop early, so E2 is a box."
+Hint says: "C3 has only two ways out, C2 and B3, and both lead to the two ends of one path. Using both would close the loop early, so C3 is a box."
 
 ---
 
@@ -305,9 +305,9 @@ Two clues in a line point the same way with two or more cells between them: thos
 <a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=13">
 <img src="images/rangeSame.png" width="480" alt="rangeSame"></a>
 
-*8X8-0338, 8×8: the board after 25 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
+*BONUS-SYMMETRIC-LAYOUT-8X8-043, 8×8: the board after 24 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "The 1↓ clue at F2 and the 1↓ clue at F5 point the same way, so the cells between them hold 1 − 1 = 0 boxes: they get dots."
+Hint says: "The 1↓ clue at D1 and the 1↓ clue at D4 point the same way, so the cells between them hold 1 − 1 = 0 boxes: they get dots."
 
 ---
 
@@ -384,7 +384,7 @@ Hint says: "With a box at A4, the marked area (12 cells) could only be reached t
 <a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=15">
 <img src="images/parityPocket.png" width="480" alt="parityPocket"></a>
 
-*BONUS-SYMMETRIC-LAYOUT-8X8-063, 8×8: the board after 27 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
+*BONUS-SYMMETRIC-LAYOUT-8X8-068, 8×8: the board after 27 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
 Hint says: "No line between E8 and F8 would cut off an area with 3 open ends (purple), which can't be paired up. So the loop runs between them."
 
@@ -529,9 +529,9 @@ Hint says: "However the 6 open ends of this sealed-off area pair up, C2 and B3 e
 <a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=24">
 <img src="images/uniqueRoute.png" width="480" alt="uniqueRoute"></a>
 
-*BONUS-SYMMETRIC-LAYOUT-8X8-089, 8×8: the board after 35 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
+*BONUS-SYMMETRIC-LAYOUT-8X8-098, 8×8: the board after 37 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "Some ways to join the open ends here could be drawn two ways over the same cells (two solutions). Without those, there is a line between F4 and F5."
+Hint says: "Some ways to join the open ends here could be drawn two ways over the same cells (two solutions). Without those, there is a line between A3 and A4."
 
 ---
 

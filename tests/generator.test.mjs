@@ -180,7 +180,7 @@ test('generatePuzzle with planted tight arrows is valid, unique, and has tight a
 
 test('style gaps: zeros, twos and the box share', async () => {
   const { styleGap, numbersOk } = await import('../js/generator.js');
-  const P = (ns, solution = '') => ({ clues: ns.map((n) => ({ n })), solution });
+  const P = (ns, solution = '') => ({ clues: ns.map((n) => ({ n })), rays: ns.map(() => [0]), solution });
   assert.ok(numbersOk(P([0, 0, 0]), 'zeros'));
   assert.ok(!numbersOk(P([0, 1, 0]), 'zeros'));
   assert.ok(numbersOk(P([2, 3, 5]), 'twos'));
@@ -202,4 +202,31 @@ test('pruning keeps a hard number style: a pruned all-zeros puzzle still has onl
     assert.ok(solvedByRules(r.puzzle).solved, 'and the rules still solve it');
   }
   assert.ok(made >= 1, 'at least one 8x8 all-zeros puzzle came out');
+});
+
+import { emptyLineArrows } from '../js/logic.js';
+import { generateHex } from '../js/generator_hex.js';
+
+test('an arrow that counts nothing: at a wall, or pointing only at other arrows (voids and regions never count)', () => {
+  const wall = compile({ name: 'wall', rows: 3, cols: 3, clues: [{ r: 0, c: 1, d: 0, n: 0 }, { r: 1, c: 1, d: 1, n: 0 }] });
+  assert.deepEqual(emptyLineArrows(wall), [0]);                                   // up from the top row; right has a cell
+  const blocked = compile({ name: 'blocked', rows: 1, cols: 3, clues: [{ r: 0, c: 0, d: 1, n: 0 }, { r: 0, c: 1, d: 1, n: 0 }, { r: 0, c: 2, d: 1, n: -1 }] });
+  assert.deepEqual(emptyLineArrows(blocked), [0, 1], 'the first points at the second and then a void, the second at the void: neither has a cell to count');
+});
+
+test('generated puzzles have no arrow that counts nothing, on square and hex boards', () => {
+  const rng = makeRng(77);
+  for (let k = 0; k < 4; k++) {
+    const r = generatePuzzle(6, 6, rng, { name: `e${k}`, budgetMs: 20000 });
+    assert.ok(r, 'a 6x6 puzzle within 20 s');
+    assert.deepEqual(emptyLineArrows(compile(r.puzzle)), []);
+  }
+  let hex = 0;
+  for (let k = 0; k < 12; k++) {
+    const g = generateHex(5, 5, makeRng(100 + k), { budgetMs: 20000 });
+    if (g.fail) continue;
+    hex++;
+    assert.deepEqual(emptyLineArrows(g.puzzle), []);
+  }
+  assert.ok(hex >= 4, `only ${hex} hex puzzles of 12 attempts`);
 });

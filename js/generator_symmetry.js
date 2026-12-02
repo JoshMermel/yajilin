@@ -16,7 +16,7 @@
 // The method: choose a symmetric set of holes (cells the loop skips: boxes, arrows, voids) that leaves exactly one loop (found by the ordinary
 // solver: a unique loop is symmetric by the argument above), then climb over which holes are boxes, arrows and voids, always in whole
 // orbits of the symmetry, as js/generator_layouts.js does for the layout experiments.
-import { solve, compile, initialState, LOOP, E_ON, UNKNOWN } from './logic.js';
+import { solve, compile, initialState, emptyLineArrows, LOOP, E_ON, UNKNOWN } from './logic.js';
 import { solvedByRules } from './rating.js';
 import { buildPuzzle, tightLoop, _internals } from './generator.js';
 
@@ -197,7 +197,7 @@ function generateOnce(rows, cols, symName, rng, { name = 'gen', budgetMs = 60000
   const evaluate = () => {
     const P = buildPuzzle(rows, cols, loop, clueMap(), name);
     const r = solvedByRules(P, upto);
-    const gap = P.clues.filter((c) => c.n >= 0 && ((numbers === 'nozeros' && c.n < 1) || (numbers === 'twos' && c.n < 2))).length;
+    const gap = P.clues.filter((c) => c.n >= 0 && ((numbers === 'nozeros' && c.n < 1) || (numbers === 'twos' && c.n < 2))).length + emptyLineArrows(P).length;
     return { P, r, gap, u: (r.solved ? 0 : undecidedScore(P, r.state) + 0.001) + 3 * gap };
   };
   let cur = evaluate(), iter = 0, checks = 1;

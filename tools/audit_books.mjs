@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { parseCsv, compile, solve, decodeSolution, checkSolved, symmetryKey, SHADED, E_ON } from '../js/logic.js';
+import { parseCsv, compile, solve, decodeSolution, checkSolved, symmetryKey, emptyLineArrows, SHADED, E_ON } from '../js/logic.js';
 import { RULES, solvedByRules, rate } from '../js/rating.js';
 import { probe } from '../js/generator_hex.js';
 import { hexDifficulty } from '../js/hexhint.js';
@@ -45,6 +45,7 @@ if (process.argv.includes('--worker')) {
     let P;
     try { P = compile(raw); } catch (e) { return fail(`does not compile: ${e.message}`); }
     for (const c of raw.clues) if (c.n > P.rays[raw.clues.indexOf(c)].length) return fail('a clue number is larger than its line');
+    if (emptyLineArrows(P).length) return fail('an arrow counts nothing: its line holds no cell that is not an arrow');
     if (P.regional) {                                                      // regions: every cell in one, and each region in one piece
       for (const [g, cells] of P.regionCells.entries()) {
         if (!cells.length) return fail(`region ${g} is empty`);

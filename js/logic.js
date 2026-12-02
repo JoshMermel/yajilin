@@ -77,6 +77,12 @@ export function hexSymmetries(rows, cols) {
 /** The characters of a hex puzzle's solution string: a loop cell's exit mask has 6 bits, so one of 64 symbols ('x' and '#' are taken). */
 const SOL_ALPHABET = '0123456789abcdefghijklmnopqrstuvwyzABCDEFGHIJKLMNOPQRSTUVWXYZ+/_';
 
+/**
+ * The arrows whose line holds no cell that is not itself an arrow (clue indexes): one at a wall counts nothing, and neither does one that points only at
+ * other arrows. No book has one. Voids have no line and regional numbers count a region, so they are never listed.
+ */
+export const emptyLineArrows = (P) => P.clues.map((c, k) => k).filter((k) => P.clues[k].n >= 0 && !P.clues[k].region && !P.rays[k].length);
+
 /** Puzzle = { name, rows, cols, clues: [{r, c, d, n}], solution?: string, rules?, tier?, score? }.
  *  compile() adds the lookup tables every other function uses. */
 export function compile(p) {

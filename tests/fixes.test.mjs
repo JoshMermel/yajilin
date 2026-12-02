@@ -180,3 +180,16 @@ test('a stored solution that does not solve its puzzle is not used', () => {
 test('the frame experiment is not listed in the picker', () => {
   assert.equal(JSON.parse(read('data/manifest.json')).books.find((b) => b.id === 'frame-experiment').hidden, true);
 });
+
+test('no listed book has an arrow that counts nothing: every arrow has a cell in its line that is not an arrow itself', async () => {
+  const { emptyLineArrows } = await import('../js/logic.js');
+  const manifest = JSON.parse(read('data/manifest.json'));
+  let checked = 0;
+  for (const b of manifest.books.filter((x) => !x.hidden)) {
+    for (const raw of parseCsv(read(b.file))) {
+      checked++;
+      assert.deepEqual(emptyLineArrows(compile(raw)), [], `${b.id} ${raw.name}`);
+    }
+  }
+  assert.ok(checked > 5000, `${checked} puzzles`);
+});

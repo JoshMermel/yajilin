@@ -12,7 +12,7 @@
 // unique if the rules can solve it), then a climb chooses which holes are boxes, voids or arrows, and which way the arrows point.
 import { solvedByRules, RULES } from './rating.js';
 import { tightLoop, buildPuzzle, _internals } from './generator.js';
-import { UNKNOWN, LOOP } from './logic.js';
+import { UNKNOWN, LOOP, emptyLineArrows } from './logic.js';
 import { generateSymmetric, SYMMETRY_MODES } from './generator_symmetry.js';
 
 const { gridNeighbours, undecidedScore, pickDirection, shuffle } = _internals;
@@ -88,7 +88,7 @@ export function generateLayout(rows, cols, rng, { mode = 'symmetric', name = 'ge
   const evaluate = () => {
     const P = buildPuzzle(rows, cols, loop, clueMap(), name);
     const r = solvedByRules(P, upto);
-    const gap = P.clues.filter((c) => c.n >= 0 && ((numbers === 'nozeros' && c.n < 1) || (numbers === 'twos' && c.n < 2) || (uniform !== null && c.n !== uniform))).length;
+    const gap = P.clues.filter((c) => c.n >= 0 && ((numbers === 'nozeros' && c.n < 1) || (numbers === 'twos' && c.n < 2) || (uniform !== null && c.n !== uniform))).length + emptyLineArrows(P).length;
     return { P, r, gap, u: (r.solved ? 0 : undecidedScore(P, r.state) + 0.001) + 3 * gap };
   };
   let cur = evaluate(), iter = 0, checks = 1;
@@ -218,7 +218,7 @@ function generateSparseFrame(rows, cols, rng, { name, budgetMs, shadeShare, upto
     const P = buildPuzzle(rows, cols, loop, clueMap(), name);
     let r = solvedByRules(P, useCheap ? cheapUpto : upto), u = r.solved ? 0 : undecidedScore(P, r.state) + 0.001;
     if (useCheap && !r.solved && u <= fullLimit) { r = solvedByRules(P, upto); u = r.solved ? 0 : undecidedScore(P, r.state) + 0.001; }
-    const gap = gapOf();
+    const gap = gapOf() + emptyLineArrows(P).length;
     return { P, r, u: u + 2 * gap, gap };
   };
   let cur = evaluate(), iter = 0, checks = 1;
