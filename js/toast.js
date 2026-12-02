@@ -4,18 +4,16 @@ import { $ } from './dom.js';
 let toastTimer = null;
 export function toast(msg) {
   const t = $('toast');
-  t.classList.remove('hint', 'below', 'ghost', 'busy');
+  t.classList.remove('hint', 'busy');
   t.textContent = msg; t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, Math.max(3500, msg.length * 70));     // a long message stays longer
 }
-// A message that sits in the page under the board keeps its space when it goes away (invisible, not removed): taking it out would shorten the page,
-// the board would jump under the pointer, and the click that dismissed it would land on the wrong cell.
-export function retireToast(t) {
-  if (t.classList.contains('below') && !t.hidden) { t.classList.add('ghost'); } else t.hidden = true;
-}
+// The message box floats over the bottom of the window and never moves the page. The Hint panel is tall, so while it is up the page gets room under
+// the board (--toast-space) to scroll the last rows above it; the room stays when the panel goes, so the page does not shorten and jump.
+export function retireToast(t) { t.hidden = true; }
 export function hideHintToast() { const t = $('toast'); if (t.classList.contains('hint')) retireToast(t); }
-export function dropToast() { const t = $('toast'); t.hidden = true; t.classList.remove('hint', 'below', 'ghost', 'busy'); }   // no message and no reserved space (a new puzzle)
+export function dropToast() { const t = $('toast'); t.hidden = true; t.classList.remove('hint', 'busy'); document.documentElement.style.removeProperty('--toast-space'); }   // a new puzzle: no message, no reserved room
 
 /** Stop a notice's timer from hiding what is put in the box next. */
 export const holdToast = () => clearTimeout(toastTimer);

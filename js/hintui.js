@@ -25,7 +25,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
 
   function dismissToast() {
     const t = $('toast');
-    if (t.hidden || t.classList.contains('ghost') || t.classList.contains('busy')) return;     // "looking for a step" stays until there is one
+    if (t.hidden || t.classList.contains('busy')) return;     // "looking for a step" stays until there is one
     retireToast(t);
     if (state.hint && state.hint.visible) { state.hint.visible = false; board.render(state.marks, analyse()); } // dismissed: keep our place in the cycle
   }
@@ -81,10 +81,32 @@ export function setupHint({ state, board, analyse, solutionOf }) {
     });
   }
 
+  /** The panel floats over the bottom of the window: give the page room under the board, so the last rows can be scrolled above it (it only grows). */
+  function makeRoom(t) {
+    const root = document.documentElement, need = Math.ceil(t.getBoundingClientRect().height) + 24;
+    if (need > (parseFloat(root.style.getPropertyValue('--toast-space')) || 0)) root.style.setProperty('--toast-space', `${need}px`);
+  }
+
+  /**
+   * Scroll the page only if the hint's answer (the ghost marks and the ringed cell) is out of sight or under the panel, and then only as far as it takes
+   * (a hint used to scroll the panel into view, which moved the whole board, and the Hint button with it).
+   */
+  function revealAnswer(t) {
+    const els = $('board').querySelectorAll('.ghost-shade, .ghost-dot, .ghost-seg, .hint-focus-ring, .wrong, .wrong-seg');
+    if (!els.length) return;
+    let top = Infinity, bottom = -Infinity;
+    for (const el of els) { const r = el.getBoundingClientRect(); top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
+    const margin = 12, floor = t.getBoundingClientRect().top - margin;
+    let d = 0;
+    if (bottom - top > floor - margin) d = top - margin;           // taller than the room above the panel: its top edge first
+    else if (bottom > floor) d = bottom - floor;
+    else if (top < margin) d = top - margin;
+    if (Math.abs(d) > 1) window.scrollBy({ top: d, behavior: 'smooth' });
+  }
+
   function showWaiting() {
     const t = $('toast');
     holdToast();
-    t.classList.remove('ghost', 'below');
     t.classList.add('hint', 'busy');
     t.textContent = 'Looking for a step… On some boards this takes a while.';
     t.hidden = false;
@@ -105,7 +127,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
     const h = state.hint, P = state.P;
     const t = $('toast');
     holdToast();
-    t.classList.remove('ghost', 'busy');
+    t.classList.remove('busy');
     t.classList.add('hint');
     t.replaceChildren();
     const line = (cls, text) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = text; t.appendChild(d); };
@@ -165,15 +187,9 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       if (h.res.firings.length > 1) line('hint-more', `${h.idx + 1} of ${h.res.firings.length} steps of this rule; press Hint for the next.`);
     }
     t.hidden = false;
-    // sit at the bottom of the window unless that would cover the board: then it goes in the page, just under the board (scrolled into view)
-    t.classList.remove('below');
-    const b = $('board').getBoundingClientRect(), tr = t.getBoundingClientRect();
-    if (tr.top < b.bottom && tr.bottom > b.top) {
-      t.classList.add('below');
-      const r = t.getBoundingClientRect();
-      if (scroll && r.bottom > innerHeight) t.scrollIntoView({ block: 'end', behavior: 'smooth' });
-    }
+    makeRoom(t);
     board.render(state.marks, analyse(), overlay);
+    if (scroll) revealAnswer(t);
     if (h.kind === 'step' && h.background.length && h.relies[h.idx] === undefined) askWhatItReliesOn(h, h.idx);
   }
 
