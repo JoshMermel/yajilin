@@ -223,6 +223,8 @@ button.ghost { background: transparent; }
 .settings-row-text { display: flex; flex-direction: column; gap: 2px; }
 .settings-label { font-weight: 600; font-size: 0.95rem; color: var(--text-primary); }
 .settings-desc { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.35; }
+.settings-status:empty { display: none; }
+.settings-status { color: var(--text-primary); }
 .settings-row button { white-space: nowrap; flex-shrink: 0; }
 #palette-group[hidden], .palette-custom[hidden] { display: none; }
 .settings-row--sub { cursor: default; border-bottom: none; padding-bottom: 8px; padding-left: 14px; }

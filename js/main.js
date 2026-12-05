@@ -9,6 +9,7 @@ import { setupModal, modalOpen, closeOpenModal } from './modals.js';
 import { setupHint } from './hintui.js';
 import { setupPickers, syncBookButton } from './pickers.js';
 import { setupPrint } from './printui.js';
+import { setupOffline } from './offlineui.js';
 import { setupPaletteUI, paletteOptions } from './paletteui.js';
 import { nextMark, reconcile as reconcileDots, applyAutoDots } from './marks.js';
 import { sanitizeCustom, validId } from './palettes.js';
@@ -455,6 +456,7 @@ async function init() {
   state.books = manifest.books || [];
   state.groups = manifest.groups || [];
   restoreFileBook();
+  offline.keep();
   if (!state.books.length) {
     syncBookButton(state);
     $('puz-info').textContent = failed ? 'Could not load the puzzle books. Check your connection and reload, or load a CSV in Settings.' : 'No puzzle books yet. Load a CSV in Settings.';
@@ -492,6 +494,7 @@ const helpModal = setupModal('help-modal', 'help-btn');
 // the very first visit opens the rules, then remembers it was seen (like polyomino-panel and star battle)
 if (!store.get('yj_seenHelp')) { store.set('yj_seenHelp', '1'); helpModal.open(); }
 setupPrint({ state, settingsModal });
+const offline = setupOffline({ state });
 setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendingBook: () => bookRequest++, solvedSet, bookSolved, hasSave });
 const hintUI = setupHint({ state, board, analyse, solutionOf });
 

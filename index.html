@@ -223,6 +223,17 @@
             </div>
             <button type="button" id="print-btn">Print…</button>
           </div>
+          <label class="settings-row">
+            <div class="settings-row-text">
+              <span class="settings-label">Offline play</span>
+              <span class="settings-desc">Saves the app and every puzzle book on this device (a few megabytes), so they work with no internet connection. Wait for "Ready" before going offline. Updates show up on the second visit after they are published.</span>
+              <span class="settings-desc settings-status" id="offline-status" role="status"></span>
+            </div>
+            <div class="toggle-switch">
+              <input type="checkbox" id="setting-offline" role="switch">
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            </div>
+          </label>
         </div>
         <h3 class="settings-section">Your progress</h3>
         <div class="settings-list">
@@ -269,6 +280,11 @@
     </div>
   </div>
 
+  <!-- Offline play (js/offline.js). Its own script, ahead of the app, so ?sw=off works even if the app itself is broken. -->
+  <script type="module">
+    import { boot } from './js/offline.js';
+    boot();
+  </script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

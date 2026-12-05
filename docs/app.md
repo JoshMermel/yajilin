@@ -25,6 +25,14 @@ The settings dialog keeps the real settings apart from its Tools (load puzzles f
 Progress is saved in `localStorage`, keyed by a hash of the puzzle (size and clues), so it survives renumbering. If a write fails (storage
 full or blocked), the app says once that progress is not being saved. Undo history is kept for each puzzle while the page is open.
 
+## Offline play
+
+Settings → Offline play (off by default) saves the app and every listed book on the device through a service worker (`sw.js`), so it works
+with no connection; wait for the line under the switch to say "Ready". The app's files are refreshed together in the background when the page
+is opened online (an update shows on the following visit) and books one by one as they are opened. Whatever is missing is fetched on the next
+visit or when the connection returns. Turning the switch off removes this app's worker and caches, leaving other apps on the same site alone;
+`?sw=on` / `?sw=off` in the address does the same. A new module the page loads must be added to `APP_SHELL` in `sw.js` (a test checks).
+
 ## Printing
 
 Settings → Print puzzles makes a booklet of any range of the current book (`1-10, 15`), optionally followed by an answer key (large boards are
