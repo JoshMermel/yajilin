@@ -389,38 +389,13 @@ export const segmentClosesLoop = (P, st) => segmentForces(P, st, true);
 
 // ---- splits by size: the easy cases of the forced-lines and parity rules are Medium (see the table)
 
-/** The most lines that may matter (boxProof) for shadeFewLines, and how far followLines may draw before it gives up on a box. */
+/** The most forced lines the Medium splits allowed: the score of shadeForcesLines charges extra past it. */
 export const FEW_LINES = 3;
-
-const FEW_SEARCH = 16;
-
-/** shadeForcesLines (three lines or a stranded cell, not the loop closing) when at most FEW_LINES of the forced lines matter. */
-export function shadeFewLines(P, st) {
-  const out = [];
-  for (let i = 0; i < P.N; i++) {
-    if (st.cell[i] !== UNKNOWN) continue;
-    const probe = cloneState(st); probe.cell[i] = SHADED;
-    if (followLines(P, probe, FEW_SEARCH) < 0 || probe.closedEarly) continue;
-    const pr = boxProof(P, st, i, FEW_SEARCH);
-    if (pr && pr.edges.length <= FEW_LINES) out.push(firing([setCell(i, LOOP)], { cell: i, stranded: pr.bad, forced: pr.edges.length }));
-  }
-  return out.sort((a, b) => a.info.forced - b.info.forced || a.info.cell - b.info.cell);
-}
 
 /** The lines a segment hypothesis needs to reach its contradiction (hypothesisProof), or Infinity. */
 export function segmentNeeded(P, st, info) {
   const pr = hypothesisProof(P, st, [setEdge(info.edge, info.assumed === 'off' ? E_OFF : E_ON)]);
   return pr ? pr.edges.length : Infinity;
-}
-
-/** The most lines that may matter for segmentShortChain. */
-export const SEGMENT_SHORT = 2;
-
-/** segmentForcesLines when at most SEGMENT_SHORT of the forced lines matter. */
-export function segmentShortChain(P, st) {
-  return segmentForcesLines(P, st)
-    .filter((f) => f.info.forced <= 4 * SEGMENT_SHORT && segmentNeeded(P, st, f.info) <= SEGMENT_SHORT)
-    .sort((a, b) => a.info.forced - b.info.forced);
 }
 
 // ---- imagine a segment, and a clue runs out of room

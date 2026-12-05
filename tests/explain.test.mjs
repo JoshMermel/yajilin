@@ -113,7 +113,7 @@ test('boxStarvesClueByPlacements says what the clue still needs against the room
   const P = compile({ name: 's', rows: 10, cols: 10, clues: cluesFromString(S) });
   const rule = RULES.find((r) => r.id === 'boxStarvesClueByPlacements');
   const st = initialState(P);
-  const NEW_RULES = ['dotShortChain', 'dotForcesLines', 'twoEndsJoin', 'shadeFewLines', 'segmentShortChain', 'parityPocket', 'segmentStarvesClue', 'chokepoint', 'chokepointArea'];   // (they would get there first)
+  const NEW_RULES = ['twoEndsJoin', 'parityPocket', 'segmentStarvesClue', 'chokepoint', 'chokepointArea'];   // (they would get there first)
   closure(P, st, RULES.slice(0, FIRST_LOOKAHEAD).filter((r) => r.id !== rule.id && !NEW_RULES.includes(r.id)).map((r) => r.id));
   const f = rule.find(P, st, {})[0];
   const ex = explainStep(P, { rule: rule.id, info: f.info, sets: f.sets }, st);
@@ -122,7 +122,7 @@ test('boxStarvesClueByPlacements says what the clue still needs against the room
   assert.deepEqual(ex.roles.focus, [f.info.cell]);
 });
 
-const WRONG_CLUE_PUZZLE = 'name,rows,cols,clues,solution,rules,tier,score,boxes,regions\nY6x6_s8009_3,6,6,0:5:D:1;1:2:Z:0;1:3:C:1;3:1:D:0;4:2:U:0,6aaac#3c##3c696aa95#3acx3c#x3cx3aaa9,shadeFewLines,Medium,235,,';
+const WRONG_CLUE_PUZZLE = 'name,rows,cols,clues,solution,rules,tier,score,boxes,regions\nY6x6_s8009_3,6,6,0:5:D:1;1:2:Z:0;1:3:C:1;3:1:D:0;4:2:U:0,6aaac#3c##3c696aa95#3acx3c#x3cx3aaa9,imagine,Medium,235,,';
 
 test('hint texts and highlights: no "exit" role, an imagined step names the clue that really needs the box, no cell is listed twice, drawn lines are handed to the board', async () => {
   const fs = await import('node:fs');

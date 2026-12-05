@@ -4,7 +4,7 @@ import { compile, solve, initialState, cloneState, cluesFromString, SHADED, LOOP
 import { chokepointCheck, rate, RULES, RULE_IDS, SHORT_CHAIN, nextStep, closure, contradiction, TIERS, rangeDeduce, oddOpenEnds, solvedByRules, lineRoom, tierOfLines, whatIfCost } from '../js/rating.js';
 // The rules added in the 2026-11-21 review (dot hypotheses, segment starvation, the Medium splits of the chain and parity rules). Some older
 // pattern tests leave them out (rate(P, { without })), so they still show the rule they were written for; the new rules get their own tests.
-const NEW_RULES = ['dotShortChain', 'dotForcesLines', 'twoEndsJoin', 'shadeFewLines', 'segmentShortChain', 'parityPocket', 'segmentStarvesClue', 'chokepoint', 'chokepointArea', 'imagine', 'imagineLong', 'imagineDeep'];
+const NEW_RULES = ['twoEndsJoin', 'parityPocket', 'segmentStarvesClue', 'chokepoint', 'chokepointArea', 'imagine', 'imagineLong', 'imagineDeep'];
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -527,7 +527,7 @@ test('pattern: the loop crosses the border of any rectangle an even number of ti
   assert.equal(asMap(ruleSets('crossingParity', Q, s3)).e0, E_OFF);
 });
 
-// Two positions where the first version of the solver was stuck (from tools/stuck_report.mjs: a generated puzzle minus one clue).
+// Two positions where the first version of the solver was stuck (each a generated puzzle minus one clue).
 const stuckPuzzle = (name, rows, cols, clues) => compile({ name, rows, cols, clues: cluesFromString(clues) });
 const upto = (id) => RULE_IDS.indexOf(id);
 const cellIdx = (P, name) => (+name.slice(1) - 1) * P.cols + (name.charCodeAt(0) - 65);
@@ -653,7 +653,7 @@ test('the order a person meets the rules in: a tier at a time, cheapest first, b
   for (const id of ['tryCell', 'tryEdge', 'imagineDeep']) assert.equal(tier(id), 'Expert', id);
   assert.equal(RULES.find((r) => r.id === 'forcedExits').weight, RULES.find((r) => r.id === 'deadEnd').weight);
   const w = (id) => RULES.find((r) => r.id === id).weight;
-  for (const [easy, hard] of [['shadeFewLines', 'shadeForcesLines'], ['dotShortChain', 'dotForcesLines'], ['tightCell', 'deadEndNeighbor']]) assert.ok(w(easy) < w(hard), easy);
+  assert.ok(w('tightCell') < w('deadEndNeighbor'));
   // bookkeeping shows up in a rating as steps with a price
   const P = compile({ name: 'b', rows: 3, cols: 3, clues: [{ r: 1, c: 1, d: 1, n: 0 }] });
   const r = rate(P);
@@ -784,7 +784,7 @@ test('the score charges the long cases more: trial and error by its chain, the H
   assert.equal(r.score, r.steps.filter((s) => s.tier !== 'Beginner').reduce((a, s) => a + s.weight + (s.extra || 0), 0));
   for (const s of r.steps) assert.ok(Number.isInteger(s.extra ?? 0) && (s.extra ?? 0) >= 0, s.rule);
   const extraOf = (id) => RULES.find((q) => q.id === id).extra;
-  for (const id of ['tryCell', 'tryEdge', 'shadeForcesLines', 'parityForces', 'dotForcesLines']) assert.equal(typeof extraOf(id), 'function', id);
+  for (const id of ['tryCell', 'tryEdge', 'shadeForcesLines', 'parityForces']) assert.equal(typeof extraOf(id), 'function', id);
   assert.equal(extraOf('tryCell')(P, initialState(P), { cost: 7, info: {} }), 14);
 });
 

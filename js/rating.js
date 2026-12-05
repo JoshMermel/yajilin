@@ -26,7 +26,7 @@ import { onCount, applySets, validEdge, firing, setCell, setEdge } from './rules
 import { contradiction } from './rules/contradiction.js';
 import { bookkeepingShadedEdges, bookkeepingEdgeEnds, bookkeepingFullCells, clueDone, clueNot, clueFull, shadedNeighbor, deadEnd, forcedExits, tightCell, deadEndNeighbor, boxStarvesClue, boxStarvesClueByLines } from './rules/counting.js';
 import { clueTight, cluePlacements, placementDeadEnd, rangeSameOne, rangeSame, rangeFacingKnown, rangeFacing, regionPairs } from './rules/ranges.js';
-import { shadeForcesLines, shadeClosesLoop, boxStarvesClueByPlacements, boxProof, SHORT_CHAIN, shadeShortChain, segmentForcesLines, segmentClosesLoop, FEW_LINES, shadeFewLines, segmentNeeded, SEGMENT_SHORT, segmentShortChain, segmentStarvesClue, followLines, lineRoom } from './rules/lines.js';
+import { shadeForcesLines, shadeClosesLoop, boxStarvesClueByPlacements, boxProof, SHORT_CHAIN, shadeShortChain, segmentForcesLines, segmentClosesLoop, FEW_LINES, segmentNeeded, segmentStarvesClue, followLines, lineRoom } from './rules/lines.js';
 import { sameSegmentExits, closingCell, closingNeighbor, uniqueRoute, noEarlyClose, twoEndsJoin, pairedEndsMany } from './rules/ends.js';
 import { crossingParity, colorBalance, parityForces, POCKET_ENDS, parityPocket, CHOKE_AREA, chokepoint, chokepointArea, POCKET_AREA } from './rules/areas.js';
 import { bestImagine, setFullContradiction } from './imagine.js';
@@ -35,7 +35,7 @@ import { bestImagine, setFullContradiction } from './imagine.js';
 export { applySets, oddOpenEnds, oddOpenGroup } from './rules/position.js';
 export { contradiction } from './rules/contradiction.js';
 export { rangeBounds, rangeDeduce, regionDeduce, regionPairs } from './rules/ranges.js';
-export { followLines, lineRoom, roomGroups, boxProof, hypothesisProof, SHORT_CHAIN, FEW_LINES, SEGMENT_SHORT } from './rules/lines.js';
+export { followLines, lineRoom, roomGroups, boxProof, hypothesisProof, SHORT_CHAIN, FEW_LINES } from './rules/lines.js';
 export { colorBalanceFirings, POCKET_ENDS, chokepointCheck, CHOKE_AREA, POCKET_AREA } from './rules/areas.js';
 
 export const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert', 'Unsolved'];
@@ -56,69 +56,6 @@ export const tierOfLines = (lines, wide = false) => (lines > HARD_LINES ? 'Exper
 export const beyondHints = (puzzle) => puzzle.rules === 'unsolved';
 
 export const UNDETERMINED_WEIGHT = 100; // per cell the rules leave undecided (about one Hard step)
-
-// ---- imagine a dot
-//
-// The mirror of the "imagine a box" rules: put a dot on a cell that a clue counts, follow the easy consequences (a clue then needing every
-// open cell it has left, or exactly every other one; dots next to boxes; dead ends; a cell with two ways out using both), and if that ends in a
-// contradiction the cell is a box (or, when the dot only forces the clue's one other open cell to be its last box, that cell is a dot: info.box).
-// dotShortChain allows DOT_SHORT steps (Medium); dotForcesLines follows them to the end (Hard).
-
-const DOT_RULES = ['shadedNeighbor', 'clueDone', 'clueFull', 'clueTight', 'deadEnd', 'forcedExits'];
-export const DOT_SHORT = 4;
-/**
- * Put a dot at `cell` and apply DOT_RULES (with the bookkeeping) until they stop, a contradiction appears, or `cap` steps are taken.
- * Returns { contradiction, steps, trace: [{ rule, sets, infos }], s2 }.
- */
-export function dotTrace(P, st, cell, cap = Infinity) {
-  const s2 = cloneState(st); s2.cell[cell] = LOOP;
-  const trace = [];
-  let steps = 0;
-  for (let guard = 0; guard < 500; guard++) {
-    if (contradiction(P, s2)) return { contradiction: true, steps, trace, s2 };
-    let fired = false;
-    for (const r of RULES) {
-      if (!(r.free || DOT_RULES.includes(r.id))) continue;
-      const fs = r.find(P, s2, {});
-      if (!fs.length) continue;
-      const sets = fs.flatMap((f) => f.sets).filter(([k, i, v]) => (k === 'c' ? s2.cell : s2.e)[i] !== v);
-      let ok = true;
-      for (const f of fs) if (!applySets(s2, f.sets)) ok = false;
-      if (!r.free) { steps++; trace.push({ rule: r.id, sets, infos: fs.map((f) => f.info) }); }
-      if (!ok) return { contradiction: true, steps, trace, s2 };
-      fired = true;
-      break;
-    }
-    if (!fired || steps > cap) return { contradiction: false, steps, trace, s2 };
-  }
-  return { contradiction: false, steps, trace, s2 };
-}
-
-/** The cells some clue counts (where a dot changes what a clue can do). */
-const countedCells = (P) => {
-  if (P._counted) return P._counted;
-  const c = new Uint8Array(P.N);
-  P.clues.forEach((cl, k) => { if (cl.n >= 0) for (const i of P.rays[k]) c[i] = 1; });
-  return (P._counted = c);
-};
-
-function dotChain(P, st, cap) {
-  const out = [], counted = countedCells(P);
-  for (let i = 0; i < P.N; i++) {
-    if (st.cell[i] !== UNKNOWN || !counted[i]) continue;
-    const t = dotTrace(P, st, i, cap);
-    if (!t.contradiction || t.steps > cap) continue;
-    // A dot whose first consequence is "the clue's only other open cell is its last box" is the same thing as imagining that box: it makes
-    // the clue complete, so `i` is a dot again and the rest follows. A person finds that one the other way round ("a box at X is
-    // impossible, so X is a dot"), and then the clue itself makes `i` a box as a next step, so that is how it is reported.
-    const first = t.trace[0], f = first && first.rule === 'clueFull' && first.infos.length === 1 ? first.infos[0] : null;
-    if (f && f.cells.length === 1 && P.rays[f.clue].includes(i)) out.push(firing([setCell(f.cells[0], LOOP)], { cell: i, box: f.cells[0], steps: t.steps }));
-    else out.push(firing([setCell(i, SHADED)], { cell: i, steps: t.steps }));
-  }
-  return out.sort((a, b) => a.info.steps - b.info.steps || a.info.cell - b.info.cell);
-}
-const dotShortChain = (P, st) => dotChain(P, st, DOT_SHORT);
-const dotForcesLines = (P, st) => dotChain(P, st, Infinity);
 
 /** Try each undecided cell / segment both ways with the rules below this one; a contradiction decides it. */
 function lookahead(kind) {
@@ -160,7 +97,6 @@ function lookahead(kind) {
 // the order a person meets the rules in is by the base cost). Two per line, end or step past what the rule's Medium split allows.
 const extraShadeLines = (P, st, f) => { const pr = boxProof(P, st, f.info.cell); return 2 * Math.max(0, (pr ? pr.edges.length : f.info.forced) - FEW_LINES); };
 const extraParity = (P, st, f) => 2 * Math.max(0, f.info.ends.length - POCKET_ENDS);
-const extraDotSteps = (P, st, f) => 2 * Math.max(0, f.info.steps - DOT_SHORT);
 const extraTrial = (P, st, f) => 2 * (f.cost || 0);                  // trial and error: two per step of the chain it follows
 
 export const RULES = [
@@ -190,9 +126,6 @@ export const RULES = [
   { id: 'boxStarvesClueByLines', superseded: true, tier: 'Hard', band: 'Medium', weight: 27, find: boxStarvesClueByLines, label: 'a box here would turn its neighbors into dots and force the lines of a neighbor left with two ways out, and that leaves a clue no room for its number: this cell is a dot' },
   { id: 'twoEndsJoin', tier: 'Hard', band: 'Medium', weight: 22, find: twoEndsJoin, label: 'a sealed-off area has just two open ends: they join each other, so their far ends cannot be joined' },
   { id: 'parityPocket', tier: 'Hard', band: 'Medium', weight: 28, costly: true, find: parityPocket, label: `a move here would cut off a small pocket (at most ${POCKET_AREA} cells) with an odd number of open ends` },
-  { id: 'shadeFewLines', superseded: true, tier: 'Hard', band: 'Medium', weight: 25, costly: true, find: shadeFewLines, label: `a box here would force lines, at most ${FEW_LINES} of which lead to a cell with three lines or too few ways out: this cell is a dot` },
-  { id: 'segmentShortChain', superseded: true, tier: 'Medium', band: 'Medium', weight: 26, costly: true, find: segmentShortChain, label: `a segment here (or its absence) would force at most ${SEGMENT_SHORT} lines that leave a cell with three lines or too few ways out` },
-  { id: 'dotShortChain', superseded: true, tier: 'Hard', band: 'Medium', weight: 21, costly: true, find: dotShortChain, label: `a dot here would, within a few easy steps (at most ${DOT_SHORT}: a clue needing all its open cells, dots by boxes, dead ends, cells with two ways out), break something: this cell is a box` },
   { id: 'chokepoint', tier: 'Hard', band: 'Medium', weight: 23, costly: true, find: chokepoint, label: `a move here would leave one cell as the only way between two parts of the board that both hold loop cells (the smaller part at most ${CHOKE_AREA} cells): the loop could not get in and out` },
   { id: 'regionPairs', tier: 'Hard', band: 'Hard', weight: 45, find: regionPairs, label: 'two neighbouring numbered regions together: every way to place both numbers of boxes without touching includes (or leaves out) this cell' },
   { id: 'rangeFacing', tier: 'Hard', band: 'Hard', weight: 48, find: rangeFacing, label: 'two clues point at each other: how many boxes fit in each part of the line fixes how many it holds' },
@@ -204,7 +137,6 @@ export const RULES = [
   { id: 'boxStarvesClueByPlacements', byLines: true, tier: 'Hard', band: 'Hard', weight: 30, find: boxStarvesClueByPlacements, label: 'a box here would force lines that leave a clue without room to place its boxes (counting the cells that would be left with one way out): this cell is a dot' },
   { id: 'segmentStarvesClue', byLines: true, tier: 'Hard', band: 'Hard', weight: 32, costly: true, find: segmentStarvesClue, label: 'a segment here (or its absence) would force lines that leave a clue without room to place its boxes' },
   { id: 'shadeClosesLoop', superseded: true, tier: 'Hard', band: 'Hard', weight: 75, find: shadeClosesLoop, label: 'a box here would force lines that close the loop early: this cell is a dot' },
-  { id: 'dotForcesLines', superseded: true, tier: 'Hard', band: 'Hard', weight: 78, extra: extraDotSteps, costly: true, find: dotForcesLines, label: 'a dot here would, by easy steps (a clue needing all its open cells, dots by boxes, dead ends, cells with two ways out), break something: this cell is a box' },
   { id: 'segmentForcesLines', byLines: true, tier: 'Medium', band: 'Hard', weight: 14, find: segmentForcesLines, label: 'a segment here (or its absence) would force lines that leave a cell with three lines or too few ways out' },
   { id: 'segmentClosesLoop', byLines: true, tier: 'Medium', band: 'Hard', weight: 16, find: segmentClosesLoop, label: 'a segment here (or its absence) would force lines that close the loop early' },
   { id: 'parityForces', tier: 'Hard', band: 'Hard', weight: 95, find: parityForces, extra: extraParity, label: 'a move here would cut off a region with an odd number of open ends' },
@@ -553,29 +485,6 @@ export function solvedByGeneratorRules(P, upto = FIRST_LOOKAHEAD) {
     }
     return { solved: isComplete(P, st) && !contradiction(P, st), state: st };
   }
-}
-
-/**
- * Like solvedByRules, but also with the rules that assume a unique solution: what a person solving a (unique) puzzle may use short of
- * trial and error. NOT a proof of uniqueness. Used to decide where a person is stuck. Returns { solved, state, steps }.
- */
-export function solvedByHumanRules(P) {
-  const st = initialState(P);
-  const order = [...RULES.slice(0, FIRST_LOOKAHEAD), ...RULES.filter((r) => r.assumesUnique)];
-  let steps = 0;
-  for (let guard = 0; guard < 5000; guard++) {
-    if (contradiction(P, st)) return { solved: false, state: st, steps };
-    let fired = false;
-    for (const rule of order) {
-      const fs = rule.find(P, st, { upto: FIRST_LOOKAHEAD });
-      if (!fs.length) continue;
-      for (const f of fs) if (!applySets(st, f.sets)) return { solved: false, state: st, steps };
-      steps++; fired = true;
-      break;
-    }
-    if (!fired) break;
-  }
-  return { solved: isComplete(P, st), state: st, steps };
 }
 
 export { FIRST_LOOKAHEAD };

@@ -1,7 +1,7 @@
 // Turns a step of the human-style solver (see rating.js) into something the Hint button can show:
 // a sentence, the cells to look at (each with a role, so the board can color them differently) and the marks the step makes.
 import { OP_SIGN, SHADED, LOOP, CLUE, E_ON, E_OFF, E_UNKNOWN, edgeCells, colName, cloneState } from './logic.js';
-import { ruleLabel, followLines, boxProof, hypothesisProof, roomGroups, dotTrace, contradiction, oddOpenEnds, chokepointCheck } from './rating.js';
+import { ruleLabel, followLines, boxProof, hypothesisProof, roomGroups, contradiction, oddOpenEnds, chokepointCheck } from './rating.js';
 import { replayImagine } from './imagine.js';
 
 const ARROWS = ['↑', '→', '↓', '←', '↗', '↘', '↙', '↖'];
@@ -36,7 +36,7 @@ const RULE_NAMES = {
   sameSegmentExits: 'Ends of one path', closingCell: 'Ends of one path', cluePlacements: 'Placing a clue\'s boxes', placementDeadEnd: 'Placing a clue\'s boxes', regionPairs: 'Two regions together',
   twoEndsJoin: 'Open ends of an area', pairedEnds: 'Open ends of an area', parityPocket: 'Odd open ends', parityForces: 'Odd open ends', crossingParity: 'Crossing a border',
   colorBalance: 'Chessboard colours', chokepoint: 'Only one way in', chokepointArea: 'Only one way in',
-  segmentShortChain: 'A line would force lines', segmentForcesLines: 'A line would force lines', segmentClosesLoop: 'A line would close the loop', segmentStarvesClue: 'A line would starve a clue',
+  segmentForcesLines: 'A line would force lines', segmentClosesLoop: 'A line would close the loop', segmentStarvesClue: 'A line would starve a clue',
   boxStarvesClueByPlacements: 'A box would starve a clue', imagine: 'Imagine a move', imagineLong: 'Imagine a move (long)', imagineDeep: 'Imagine a move (very long)', tryCell: 'Trial and error', tryEdge: 'Trial and error', uniqueRoute: 'Only one solution',
   'arrow-done': 'Clue has all its boxes', 'arrow-full': 'Clue needs every open cell', 'next-to-box': 'Boxes never touch', 'no-room': 'Dead end', 'two-exits': 'Only two ways out', forced: 'Forced together',
 };
@@ -347,8 +347,7 @@ export function explainStep(P, step, st = null) {
     }
     case 'shadeForcesLines':
     case 'shadeClosesLoop':
-    case 'shadeShortChain':
-    case 'shadeFewLines': {
+    case 'shadeShortChain': {
       role('focus', info.cell); role('problem', info.stranded);
       chain = st ? forcedLines(P, st, info.cell) : [];      // drawn dashed, so the player can follow the box to where it goes wrong
       const closes = rule === 'shadeClosesLoop' || (rule === 'shadeShortChain' && st && cloneStateClosed(P, st, info.cell));
@@ -380,7 +379,6 @@ export function explainStep(P, step, st = null) {
       break;
     }
     case 'segmentForcesLines':
-    case 'segmentShortChain':
     case 'segmentClosesLoop': {
       const [a, b] = edgeCells(P, info.edge); role('focus', a, b); role('problem', info.stranded);
       if (st) {                                              // the lines the assumption forces that the contradiction needs, drawn dashed so the player can follow them
@@ -435,46 +433,6 @@ export function explainStep(P, step, st = null) {
       const what = info.assumed === 'off' ? `Without a line between ${N(a)} and ${N(b)}, the forced lines` : `A line between ${N(a)} and ${N(b)} would force lines that`;
       const more = plural(info.need, 'more box', 'more boxes');
       text = `${what} ${info.assumed === 'off' ? 'would leave' : 'leave'} the ${clueName(P, k)} short of room: it would still need ${more}, but ${onlyRoomFor(info.room)}. So there is ${info.assumed === 'off' ? 'a line' : 'no line'} there.`;
-      break;
-    }
-    case 'dotShortChain':
-    case 'dotForcesLines': {
-      // info.box: the dot's first consequence was the clue's one other open cell being its last box, so it is told the other way round:
-      // a box THERE completes the clue (the cell in question is a dot) and the same chain follows
-      const box = info.box;
-      role('focus', box !== undefined ? box : info.cell);
-      if (!st) { text = box !== undefined ? `A box at ${N(box)} would lead, by easy steps, to a contradiction: it's a dot.` : `A dot at ${N(info.cell)} would lead, by easy steps, to a contradiction: it's a box.`; break; }
-      const t = dotTrace(P, st, info.cell);
-      const said = [], boxes = [];
-      const list = (xs) => (xs.length > 2 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs.join(' and '));
-      for (const { rule: r, sets, infos } of t.trace.slice(box !== undefined ? 1 : 0)) {
-        if (r === 'clueFull' || r === 'clueTight') {
-          for (const f of infos) {
-            const sh = [...new Set(f.cells.filter((i) => sets.some(([k, j, v]) => k === 'c' && j === i && v === SHADED)))];
-            if (!sh.length || sh.some((i) => boxes.includes(i))) continue;
-            boxes.push(...sh);
-            said.push(`the ${clueName(P, f.clue)} would need ${sh.length === 1 ? `a box at ${N(sh[0])}` : `boxes at ${list(sh.map(N))}`}`);
-          }
-        } else if (r === 'deadEnd') {
-          const sh = sets.filter(([k, j, v]) => k === 'c' && v === SHADED && !boxes.includes(j)).map(([, j]) => j);
-          if (sh.length) { boxes.push(...sh); said.push(`${list(sh.map(N))} would be left with fewer than two ways out, so ${sh.length === 1 ? 'a box' : 'boxes'}`); }
-        }
-      }
-      if (box !== undefined) {
-        const k = t.trace[0].infos[0].clue;
-        role('clue', clueCell(P, k)); role('range', P.rays[k]);
-        said.unshift(`the ${clueName(P, k)} would have all its boxes, so ${N(info.cell)} is a dot`);
-      }
-      role('problem', ...boxes);
-      chain = []; for (let x = 0; x < P.numEdges; x++) if (t.s2.e[x] === E_ON && st.e[x] !== E_ON) chain.push(x);
-      const why = brokenAt(P, t.s2);
-      if (why.cells) role('problem', ...why.cells);
-      if (why.ends) role('path', ...why.ends);
-      const lines = chain.length ? 'the lines that follow (dashed)' : '';
-      const how = said.length ? `${said.join('; then ')}${lines ? `; with ${lines}` : ''}` : lines ? `it would force ${lines}` : 'a few easy steps follow';
-      text = box !== undefined
-        ? `Imagine a box at ${N(box)}: ${how}, and then ${why.text}. So ${N(box)} is a dot.`
-        : `Imagine a dot at ${N(info.cell)}: ${how}, and then ${why.text}. So ${N(info.cell)} is a box.`;
       break;
     }
     case 'chokepoint':
