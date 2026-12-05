@@ -1,5 +1,7 @@
 # Parameter sweep: what moves difficulty?
 
+Some scripts named in these reports were one-off and have been deleted (2026-12-05); `git log --diff-filter=D -- tools experiments` finds them.
+
 Reproduce: `node tools/param_sweep.mjs --n 30` (about 12 minutes on 9 cores). Raw per-puzzle data is in `sweep/*.json`, the table in `sweep/summary.md`.
 23 settings x 30 puzzles; 14x14 unless the setting is a size. Difficulty = the human-style solver's score (weighted sum of the steps it needs).
 Noise: score sd within a setting is about 35, so the standard error of a 30-puzzle mean is about 7. Differences smaller than ~15 are not real.

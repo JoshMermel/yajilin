@@ -5,7 +5,6 @@ The pattern from the sibling projects: pools in `tools/library/` (git-ignored), 
 ```bash
 node tools/generate.mjs --size 12x12 --count 3 --seed 1 --budget 600   # COLSxROWS, rows*cols even; appends to tools/library/
 node tools/build_book.mjs --id bonus-intro --name "Bonus: gentle intro" --glob intro3_   # pools -> data/<id>.csv; a rebuilt book keeps its place, group and blurb in manifest.json
-sh tools/make_bonus_standard.sh   # tops up the pools of the bonus books at their standard sizes (flags per book are in the script; ONLY="skinny" (the old name of the Skyscraper pools) SEED=5000 limits it to some books)
 sh tools/make_bonus_split.sh && node tools/build_bonus_split.mjs   # pools, then the themed books (long way round, one direction, all zeros, no zeros; 8x8 and 12x12, or --sizes 16x16 with ONLYSIZE=16x16 for the pools; 250 each by default via --limit, an even share from each recipe)
 node tools/generate.mjs --size 10x10 --numbers zeros       # style options: --voids K (K void cells), --numbers big|small|zeros|twos|nozeros (every arrow at least 1), --boxes LO,HI (share of boxes among the non-loop cells), --one-dir, --edge-bias q
 ```
@@ -117,7 +116,7 @@ layouts in ten (the default recipes rate Expert almost always).
   an arrow, then arrows taken away (turned into boxes the solver must find) while the puzzle still falls to propagation plus a one-step lookahead
   (the machine's "imagine a box or a dot"). The books are rated by playing each puzzle with the hex hints (`hexDifficulty`): the tier is that of the
   longest what-if the hints need (Beginner without any), `score` orders puzzles within it; the audit's `--rate` checks them. Tools: `tools/hex_pool.mjs` (a pool on worker threads),
-  `tools/build_hex_books.mjs` (the books: group "Hex"), `tools/hex_spike.mjs` (one size, with statistics).
+  `tools/build_hex_books.mjs` (the books: group "Hex").
   Uniqueness is proved by the lookahead itself (its deductions are sound), so the audit does not search exhaustively for hex; an exhaustive search on a sample of
   10x10 puzzles confirmed 3 of 6 and ran out of nodes on the others (no contradiction).
 
@@ -140,7 +139,7 @@ builders.
   - Two Symmetric layout books (8×8 and 12×12): only the clue cells are symmetric under
     a half turn, quarter turn, mirror or diagonal mirror, while arrows, numbers, boxes and the loop are free
     (`--layout layout-rot180|layout-rot90|layout-mirror|layout-transpose`, pools by `tools/make_symmetric_layout.sh`, books by
-    `tools/build_symmetric_layout.mjs`). The 16×16 versions of both symmetry books are made overnight by `tools/run_symmetry_16x16.sh`.
+    `tools/build_symmetric_layout.mjs`).
   - Three Skyscraper books (4×36, 6×36 and 8×36): `tools/make_skyscraper.sh`,
     `tools/build_skyscraper.mjs`. They were one Skinny book of 100 until 2026-11-22.
   - The few-boxes, packed-with-boxes, voids and voids-only books were dropped on 2026-11-20.
