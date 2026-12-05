@@ -1,5 +1,5 @@
-// Ratings of many puzzles at once, on worker threads, remembered in a cache so that choosing books again is quick. A cache entry holds for one version of the
-// rating code only: change a rule and everything is rated afresh. (Rating all the pools takes hours of CPU time.)
+// Ratings of many puzzles at once, on worker threads, remembered in a cache that balance_books.mjs and rescore.mjs share. A cache entry holds for one version of
+// the rating code only: change a rule and everything is rated afresh. (Rating all the pools takes hours of CPU time.)
 //
 //   const rated = await rateAll(puzzles, { jobs, cache: 'tools/library/ratings.jsonl' });   // -> the same order: { rules, tier, score, work } or null
 import fs from 'node:fs';

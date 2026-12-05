@@ -85,9 +85,10 @@ node tools/balance_books.mjs [--book id,...] [--from dir,...] [--dry-run]   # pr
 
 It chooses all the books together, so that no puzzle is in two of them: the tiers that are scarcest for what their book wants go first. A book keeps its own
 puzzles where the mix allows; a tier is filled further from `--from` (older copies of the books, for example `git show <rev>:data/16x16.csv`), then from the
-book's pools in `tools/library/`; places no source can fill go to Hard, then Medium, then Expert. It rates every candidate with the current rules and
-remembers the ratings in `tools/library/ratings.jsonl` until the rating code changes (the first run after a change takes hours of CPU time). The
-all-Beginner gentle intro and the hidden books are left alone.
+book's pools in `tools/library/`; places no source can fill go to Hard, then Medium, then Expert. It rates every candidate with the current rules. It and
+`rescore.mjs` remember ratings in the same file, `tools/library/ratings.jsonl`, until the rating code changes (any edit to it, even a comment), so a
+puzzle is rated once however many of the two runs meet it; rating all the pools afresh takes hours of CPU time. The audit's `--rate` does not use the
+file: it is the independent check. The all-Beginner gentle intro and the hidden books are left alone.
 
 The Diagonal books limit the arrows of a Beginner (`BEGINNER_ARROW_LIMIT`: the median of each book's Medium and Hard puzzles on 2026-11-29, fixed since),
 and the Sparse book limits the arrows of every puzzle by size and kind (`SPARSE_ARROW_LIMIT`).
