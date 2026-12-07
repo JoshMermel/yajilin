@@ -31,6 +31,7 @@ const APP_SHELL = [
   './js/hintwork.js',
   './js/hintworker.js',
   './js/imagine.js',
+  './js/keys.js',
   './js/lineends.js',
   './js/logic.js',
   './js/main.js',

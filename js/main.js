@@ -6,6 +6,7 @@ import { clueStates } from './clues.js';
 import { $, store } from './dom.js';
 import { toast, hideHintToast, dropToast } from './toast.js';
 import { setupModal, modalOpen, closeOpenModal } from './modals.js';
+import { keyAction } from './keys.js';
 import { setupHint } from './hintui.js';
 import { setupPickers, syncBookButton } from './pickers.js';
 import { setupPrint } from './printui.js';
@@ -373,7 +374,7 @@ function openPuzzle(idx) {
   const P = state.P = shownPuzzle(orig);
   state.marks = load(P);
   restoreHistory(P);
-  state.solved = false;
+  state.solved = isSolved();             // opening an already-solved save is not a fresh solve: refresh() must not mark it again
   board.setPuzzle(P);
   fitBoard();
   $('puz-num').value = idx + 1;
@@ -385,7 +386,6 @@ function openPuzzle(idx) {
   url.searchParams.set('book', book.id); url.searchParams.set('puzzle', idx + 1);
   history.replaceState(null, '', url);
   refresh();
-  state.solved = isSolved(); // opening an already-solved save should not count as a fresh solve
 }
 
 function showInfo() {
@@ -411,6 +411,7 @@ function reorient() {
   if (!state.orig) return;
   const P = shownPuzzle(state.orig);
   if (P === state.P) return;
+  board.cancel();                       // a stroke being drawn is in the old orientation's cells
   const turn = (m) => turnMarks(m, state.orig.rows, state.orig.cols, P.rotated);   // from the old orientation to the new
   const back = (m) => (state.P.rotated ? turnMarks(m, state.orig.rows, state.orig.cols, false) : m);
   const conv = (m) => { const o = back(m); return P.rotated ? turn(o) : o; };
@@ -557,18 +558,12 @@ $('csv-file').addEventListener('change', async (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    if (board.gesture) { board.cancel(); return; }
-    closeOpenModal();
-    return;
-  }
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-  if (modalOpen()) return;
-  const mod = e.metaKey || e.ctrlKey;
-  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
-  else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
-  else if (e.key === 'ArrowLeft') step(-1);
-  else if (e.key === 'ArrowRight') step(1);
+  const act = keyAction(e, { gesture: !!board.gesture, modal: modalOpen() });
+  if (!act) return;
+  if (act === 'cancel') board.cancel();
+  else if (act === 'close') closeOpenModal();
+  else if (act === 'undo' || act === 'redo') { e.preventDefault(); (act === 'undo' ? undo : redo)(); }
+  else step(act === 'prev' ? -1 : 1);
 });
 
 init();

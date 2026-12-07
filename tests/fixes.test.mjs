@@ -138,7 +138,9 @@ test('a stored solution that does not solve its puzzle is not used', () => {
     assert.ok(storedSolution(compile(raw)), file);
     const box = raw.solution.indexOf('x');
     for (const solution of ['', 'z'.repeat(raw.solution.length), 'x'.repeat(raw.solution.length), '#'.repeat(raw.solution.length), other.solution,
-      `${raw.solution.slice(0, box)}#${raw.solution.slice(box + 1)}`]) {
+      `${raw.solution.slice(0, box)}#${raw.solution.slice(box + 1)}`,
+      raw.solution.slice(1), `${raw.solution}0`,                                                  // the wrong length
+      raw.solution.replace('#', '0')]) {                                                          // a clue cell written as a loop cell
       assert.equal(storedSolution(compile({ ...raw, solution })), null, `${file}: ${solution}`);
     }
   }

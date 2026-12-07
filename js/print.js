@@ -216,9 +216,9 @@ function hexBoardSvg(P, sol) {
     g += arrowMarkup(x + lay.arrow[0], y + lay.arrow[1], cl.d, lay.len, HEX_VEC);
   }
   g += `<path d="${grid}" fill="none" stroke="${GRID}" stroke-width="0.025" stroke-dasharray="0.07 0.06"/>`;
+  const given = new Set(P.boxIdx);                     // pre-placed boxes are part of the puzzle: drawn on the puzzle page too
+  for (let i = 0; i < P.N; i++) if (P.clueAt[i] < 0 && (given.has(i) || (sol && sol.cell[i] === SHADED))) g += `<polygon class="box" points="${pts(i, 0.72)}" fill="${INK}" stroke="${INK}" stroke-width="0.06" stroke-linejoin="round"/>`;
   if (sol) {
-    const given = new Set(P.boxIdx);
-    for (let i = 0; i < P.N; i++) if (P.clueAt[i] < 0 && (given.has(i) || sol.cell[i] === SHADED)) g += `<polygon class="box" points="${pts(i, 0.72)}" fill="${INK}" stroke="${INK}" stroke-width="0.06" stroke-linejoin="round"/>`;
     for (let x = 0; x < P.numEdges; x++) {
       if (sol.e[x] !== E_ON) continue;
       const [x1, y1] = ctr(P.edgeA[x]), [x2, y2] = ctr(P.edgeB[x]);

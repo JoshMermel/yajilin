@@ -57,8 +57,12 @@ export function rangeDeduce(P, st, cells, kmin, kmax) {
   const K = hi + 1;
   const idx = (p, c, t) => (p * K + c) * 2 + t;
   const touch = (p) => p > 0 && adjacent(P, elig[p - 1], elig[p]); // can cell p be chosen after a chosen p-1? (no, if they touch)
-  const f = new Float64Array((n + 1) * K * 2), g = new Float64Array((n + 1) * K * 2);
-  f[idx(0, 0, 0)] = 1;
+  // A float counts exactly up to 2^53, and n cells have at most 2^n placements: a longer line (only a loaded file has one; our books
+  // stop at 36 cells) counts in BigInt, or a rounded count could make a cell look shaded in every placement when it is not.
+  const big = n > 53, ZERO = big ? 0n : 0, ONE = big ? 1n : 1;
+  const counts = (len) => (big ? new Array(len).fill(0n) : new Float64Array(len));
+  const f = counts((n + 1) * K * 2), g = counts((n + 1) * K * 2);
+  f[idx(0, 0, 0)] = ONE;
   for (let p = 0; p < n; p++) {
     for (let c = 0; c < K; c++) for (let t = 0; t < 2; t++) {
       const v = f[idx(p, c, t)];
@@ -67,7 +71,7 @@ export function rangeDeduce(P, st, cells, kmin, kmax) {
       if (c + 1 < K && !(t && touch(p))) f[idx(p + 1, c + 1, 1)] += v;
     }
   }
-  g[idx(n, 0, 0)] = 1; g[idx(n, 0, 1)] = 1;
+  g[idx(n, 0, 0)] = ONE; g[idx(n, 0, 1)] = ONE;
   for (let p = n - 1; p >= 0; p--) {
     for (let t = 0; t < 2; t++) for (let c = 0; c < K; c++) {
       let v = g[idx(p + 1, c, 0)];
@@ -75,12 +79,12 @@ export function rangeDeduce(P, st, cells, kmin, kmax) {
       g[idx(p, c, t)] = v;
     }
   }
-  let total = 0;
+  let total = ZERO;
   for (let c = lo; c <= hi; c++) total += f[idx(n, c, 0)] + f[idx(n, c, 1)];
   if (!total) return [];
   const sets = [];
   for (let p = 0; p < n; p++) {
-    let with_ = 0;
+    let with_ = ZERO;
     for (let t = 0; t < 2; t++) {
       if (t && touch(p)) continue;
       for (let c1 = 0; c1 < K; c1++) {
@@ -93,7 +97,7 @@ export function rangeDeduce(P, st, cells, kmin, kmax) {
       }
     }
     if (with_ === total) sets.push(setCell(elig[p], SHADED));
-    else if (with_ === 0) sets.push(setCell(elig[p], LOOP));
+    else if (with_ === ZERO) sets.push(setCell(elig[p], LOOP));
   }
   return sets;
 }

@@ -2,7 +2,7 @@
 capture_how_to_images.py
 
 Screenshots for docs/how_to_solve.md: for every example in docs/examples/examples.json, open the live app on the armory book, put the
-board in the example's position (the marks a player has after pressing Hint and marking what it says, hint by hint), press Hint, and save
+board in the example's position (the marks a player has after pressing Hint and marking what it says, hint by hint), press Hint twice (the first press only says where to look), and save
 the board together with the hint's panel to docs/images/<rule>.png.
 
 Needs Playwright and the repo served over HTTP (npm run serve, port 8766). Once, a venv in the repo (gitignored):
@@ -57,8 +57,11 @@ def capture(page, base, ex, out_path):
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(200)
     page.click("#hint-btn")
-    # the step is worked out in a worker, and the panel's "Relies on" line is added when a second task is done: wait until it stops changing
+    # the step is worked out in a worker; the first press only says where to look, the second shows the step
     page.wait_for_selector("#toast.hint:not(.busy) .hint-meta", timeout=60000)
+    page.click("#hint-btn")
+    page.wait_for_function("!document.querySelector('#toast').textContent.includes('Press Hint again to see the step')", timeout=10000)
+    # the panel's "Relies on" line is added when a second task is done: wait until it stops changing
     last, same = None, 0
     while same < 5:
         page.wait_for_timeout(200)

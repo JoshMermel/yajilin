@@ -271,7 +271,7 @@ button.ghost { background: transparent; }
   background: var(--bg-white); border: 1px solid var(--border-input); color: var(--text-primary);
 }
 .browse-jump-pill:hover { border-color: var(--primary-blue); color: var(--primary-blue); }
-.browse-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; max-height: 55vh; overflow-y: auto; padding: 2px; }
+.browse-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; max-height: 55vh; overflow-y: auto; padding: 5px; }   /* room for a focused tile's outline */
 .browse-tile {
   aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
   font-size: 0.8rem; font-weight: 700; border-radius: 6px; cursor: pointer; padding: 0; min-width: 0;
@@ -281,6 +281,7 @@ button.ghost { background: transparent; }
 .browse-tile.bt-solved { background: var(--color-solved); color: #fff; }
 .browse-tile.bt-in-progress { background: var(--color-progress); color: var(--color-progress-text); }
 .browse-tile.bt-current { border-color: var(--primary-blue); box-shadow: 0 0 0 2px var(--primary-blue); }
+.browse-tile:focus-visible { outline: 3px solid var(--text-primary); outline-offset: 1px; }
 .browse-section-header { grid-column: 1 / -1; padding: 8px 2px 2px; margin-bottom: 2px; border-bottom: 1px solid var(--border-light); }
 .browse-section-name { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-secondary); }
 

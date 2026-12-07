@@ -13,6 +13,11 @@ export function setOfflineOn(on) { try { localStorage.setItem(KEY, on ? '1' : '0
 export function boot() {
   const asked = new URLSearchParams(location.search).get('sw');
   if (asked === 'on' || asked === 'off') setOfflineOn(asked === 'on');
+  if (asked !== null) {                 // applied once: take it out of the address, or every later link and reload would apply it again
+    const url = new URL(location.href);
+    url.searchParams.delete('sw');
+    history.replaceState(history.state, '', url);
+  }
   if (!offlineSupported()) return;
   if (offlineIsOn()) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker registration failed:', err)));
   else removeOffline().catch(err => console.warn('Could not remove the offline copy:', err));

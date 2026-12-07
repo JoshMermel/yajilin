@@ -366,9 +366,25 @@ export function decodeSolution(P, str) {
 
 /** The puzzle's stored solution, decoded, or null if it has none or the stored one does not solve it (a loaded file may carry anything). */
 export function storedSolution(P) {
-  if (!P.solution) return null;
-  const st = decodeSolution(P, P.solution);
-  for (let i = 0; i < P.N; i++) if (P.clueAt[i] < 0 && st.cell[i] === UNKNOWN) return null;
+  const str = P.solution;
+  if (!str || str.length !== P.N) return null;
+  // every character readable, '#' exactly on the clue cells, and every segment named by both of its cells (none off the board)
+  const named = new Uint8Array(P.numEdges);
+  for (let i = 0; i < P.N; i++) {
+    const ch = str[i];
+    if ((ch === '#') !== (P.clueAt[i] >= 0)) return null;
+    if (ch === '#' || ch === 'x') continue;
+    const m = P.hex ? SOL_ALPHABET.indexOf(ch) : /^[0-9a-f]$/.test(ch) ? parseInt(ch, 16) : -1;
+    if (m < 0 || m >= 1 << P.K) return null;
+    for (let d = 0; d < P.K; d++) {
+      if (!(m & (1 << d))) continue;
+      const x = P.ed[i * P.K + d];
+      if (x < 0) return null;
+      named[x]++;
+    }
+  }
+  if (named.includes(1)) return null;
+  const st = decodeSolution(P, str);
   return checkSolved(P, Uint8Array.from(st.cell, (v) => (v === SHADED ? 1 : 0)), st.e) ? st : null;
 }
 

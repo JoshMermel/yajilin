@@ -10,6 +10,24 @@ import { toast, retireToast, holdToast } from './toast.js';
 const THINKING_AFTER = 250;       // ms: a quicker step shows no "looking" message
 
 /**
+ * The first press of Hint on a step: where to look, not the move. `roles` are the step's highlights (see js/explain.js ROLES); `marks` the
+ * cells the step decides, ringed only when nothing else is there to show. Leaves out what would give the move away: the ghost marks, and
+ * "where it goes wrong" of a what-if. Returns { roles, text }.
+ */
+export function nudgeOf(roles = {}, marks = []) {
+  const pick = (r) => [...new Set(roles[r] || [])];
+  const shown = { clue: pick('clue'), range: pick('range'), path: pick('path'), focus: pick('focus') };
+  if (!shown.clue.length && !shown.range.length && !shown.path.length && !shown.focus.length) shown.focus = [...new Set(marks)];
+  const n = shown.focus.length, parts = [];
+  if (shown.clue.length) parts.push(shown.clue.length === 1 ? 'the highlighted clue' : 'the highlighted clues');
+  if (shown.range.length) parts.push(shown.clue.length === 1 ? 'the cells it counts' : 'the cells they count');
+  if (shown.path.length) parts.push('the ends of the path');
+  if (n) parts.push(n === 1 ? 'the ringed cell' : 'the ringed cells');
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+  return { roles: shown, text: `Look at ${list}. Press Hint again to see the step.` };
+}
+
+/**
  * `state` is the app's state, `analyse` what the board is drawn with, `solutionOf` the puzzle's solution or null. Returns { cancel },
  * to be called whenever the board changes: a step still being looked for belongs to the position that was there.
  */
@@ -52,7 +70,10 @@ export function setupHint({ state, board, analyse, solutionOf }) {
     const sig = signature();
     const h = state.hint;
     if (h && h.sig === sig) {
-      if (h.visible && h.kind === 'step') h.idx = (h.idx + 1) % h.res.firings.length; // pressing again: the next step of the same rule
+      if (h.visible) {
+        if ((h.kind === 'step' || h.kind === 'hexstep') && !h.full) h.full = true;       // pressing again: from where to look, to the step itself
+        else if (h.kind === 'step') h.idx = (h.idx + 1) % h.res.firings.length;          // and then the next step of the same rule
+      }
       h.visible = true;
       showHint();
       return;
@@ -76,7 +97,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       clearTimeout(waiting.timer);
       waiting = null;
       if (err) { console.error(err); toast('Hint failed on this position.'); return; }
-      state.hint = { sig, visible: true, idx: 0, relies: [], ...found };
+      state.hint = { sig, visible: true, idx: 0, relies: [], full: false, ...found };     // full: false, the first press says only where to look
       showHint();
     });
   }
@@ -92,7 +113,8 @@ export function setupHint({ state, board, analyse, solutionOf }) {
    * (a hint used to scroll the panel into view, which moved the whole board, and the Hint button with it).
    */
   function revealAnswer(t) {
-    const els = $('board').querySelectorAll('.ghost-shade, .ghost-dot, .ghost-seg, .hint-focus-ring, .wrong, .wrong-seg');
+    let els = $('board').querySelectorAll('.ghost-shade, .ghost-dot, .ghost-seg, .hint-focus-ring, .wrong, .wrong-seg');
+    if (!els.length) els = $('board').querySelectorAll('.hint-clue, .hint-range, .hint-path');           // the first press of a step: where to look
     if (!els.length) return;
     let top = Infinity, bottom = -Infinity;
     for (const el of els) { const r = el.getBoundingClientRect(); top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
@@ -159,6 +181,24 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       const n = h.wrongCells.length + h.wrongEdges.length;
       line('hint-meta', 'mistake');
       line('', `${n} mark${n === 1 ? ' is' : 's are'} incorrect (shown in red). Fix them before asking for a step.`);
+    } else if (!h.full && (h.kind === 'hexstep' || h.kind === 'step')) {
+      let roles, marks, title;
+      if (h.kind === 'hexstep') {
+        const s = h.step;
+        roles = s.explain && s.explain.roles ? { ...s.explain.roles, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [] };
+        marks = [...s.shaded, ...s.loop, ...s.segOn.flatMap((x) => [P.edgeA[x], P.edgeB[x]])];
+        title = ruleName(s.kind === 'rule' ? s.rule : s.kind);
+      } else {
+        const f = h.res.firings[h.idx];
+        const e = explainStep(P, { rule: h.res.rule, tier: h.res.tier, weight: h.res.weight, sets: f.sets, info: f.info }, h.st);
+        roles = e.roles;
+        marks = [...e.targets.shaded, ...e.targets.loop, ...e.targets.segOn.flatMap((x) => [P.edgeA[x], P.edgeB[x]])];
+        title = `${ruleName(e.rule)} · ${e.tier}`;
+      }
+      const n = nudgeOf(roles, marks);
+      overlay = { roles: n.roles };
+      line('hint-meta', title);
+      line('', n.text);
     } else if (h.kind === 'hexstep') {
       const s = h.step, name = (i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
       const why = s.explain && s.explain.roles;                    // an imagine step that is explained also marks the arrows, the cells it counts and the trouble
@@ -190,7 +230,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
     makeRoom(t);
     board.render(state.marks, analyse(), overlay);
     if (scroll) revealAnswer(t);
-    if (h.kind === 'step' && h.background.length && h.relies[h.idx] === undefined) askWhatItReliesOn(h, h.idx);
+    if (h.kind === 'step' && h.full && h.background.length && h.relies[h.idx] === undefined) askWhatItReliesOn(h, h.idx);
   }
 
   $('hint-btn').addEventListener('click', hint);

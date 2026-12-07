@@ -3,6 +3,7 @@ import { puzzleHash } from './logic.js';
 import { $ } from './dom.js';
 import { toast } from './toast.js';
 import { setupModal } from './modals.js';
+import { tileMove } from './keys.js';
 
 // --- Book picker: a button showing the current book opens a modal to choose one from, with what each holds and how many of its puzzles are
 // solved (the same idea as polyomino-panel's and Star Battle's). Books and groups come from data/manifest.json.
@@ -46,13 +47,14 @@ export function setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendi
         head.innerHTML = '<span class="browse-section-name"></span>';
         head.firstChild.textContent = sec;
         grid.append(head);
-        heads.push({ label: sec, el: head });
+        heads.push({ label: sec, el: head, tile: i });
       }
       const done = isDone(P), started = !done && hasSave(P);
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'browse-tile' + (done ? ' bt-solved' : started ? ' bt-in-progress' : '') + (i === state.idx ? ' bt-current' : '');
       b.textContent = i + 1;
+      b.tabIndex = i === state.idx ? 0 : -1;                // the grid is one Tab stop; the arrow keys move inside it (see below)
       const what = `${P.name} · ${P.cols}×${P.rows}${P.tier ? ' · ' + P.tier : ''}`;
       b.title = what;
       b.setAttribute('aria-label', `Puzzle ${i + 1}, ${what}${done ? ' (solved)' : started ? ' (in progress)' : ''}`);
@@ -63,7 +65,7 @@ export function setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendi
     // Jump buttons (as in the loops project): one per section of a long book (Beginner, Medium, Hard, Expert), or per hundred puzzles of a
     // long book without sections. Each scrolls the grid to its place.
     const jumps = heads.length > 1 && book.puzzles.length > 60 ? heads
-      : book.puzzles.length > 100 && !heads.length ? Array.from({ length: Math.ceil(book.puzzles.length / 100) }, (_, k) => ({ label: `${100 * k + 1}–${Math.min(book.puzzles.length, 100 * k + 100)}`, el: tiles[100 * k] }))
+      : book.puzzles.length > 100 && !heads.length ? Array.from({ length: Math.ceil(book.puzzles.length / 100) }, (_, k) => ({ label: `${100 * k + 1}–${Math.min(book.puzzles.length, 100 * k + 100)}`, el: tiles[100 * k], tile: 100 * k }))
         : [];
     const bar = $('browse-jumps');
     bar.textContent = '';
@@ -73,11 +75,31 @@ export function setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendi
       pill.type = 'button';
       pill.className = 'browse-jump-pill';
       pill.textContent = j.label;
-      pill.addEventListener('click', () => j.el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      pill.addEventListener('click', () => { j.el.scrollIntoView({ behavior: 'smooth', block: 'start' }); focusTile(tiles, j.tile, false); });
       bar.append(pill);
     }
-    requestAnimationFrame(() => grid.querySelector('.bt-current')?.scrollIntoView({ block: 'nearest' }));   // the modal is shown right after this runs
+    // the modal is shown right after this runs: then the current tile is scrolled to and takes the focus, so the arrow keys start from it
+    requestAnimationFrame(() => focusTile(tiles, state.idx));
   }
+
+  /** Make tile `i` the grid's one Tab stop and focus it (scrolling it into view unless the caller scrolls). */
+  function focusTile(tiles, i, scroll = true) {
+    if (!tiles[i]) return;
+    for (const t of tiles) if (t.tabIndex === 0) t.tabIndex = -1;
+    tiles[i].tabIndex = 0;
+    tiles[i].focus({ preventScroll: true });
+    if (scroll) tiles[i].scrollIntoView({ block: 'nearest' });
+  }
+  // Arrow keys, Home and End move between the tiles; Enter or Space opens the focused one (they are buttons)
+  $('browse-grid').addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const tiles = [...$('browse-grid').querySelectorAll('.browse-tile')];
+    const from = tiles.indexOf(document.activeElement);
+    const to = tileMove(tiles.map((t) => { const r = t.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }), from, e.key);
+    if (to < 0) return;
+    e.preventDefault();                                      // (the grid would scroll as well)
+    focusTile(tiles, to);
+  });
 
   // The picker is two or three screens deep, like the Star Battle one: cards for the manifest's groups; a group with books in more than one
   // sub-category ("sub" on the book, described by the group's "subs") shows a card per sub-category; and the last screen lists the books. A

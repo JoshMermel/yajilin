@@ -24,6 +24,7 @@ function browser({ stored = null, query = '', installs = true, shell = true, cac
   });
   const globals = {
     location: new URL(`${BASE}index.html${query}`),
+    history: { state: null, replaceState(_, __, url) { globalThis.location = new URL(url); } },
     localStorage: { getItem: k => settings.get(k) ?? null, setItem: (k, v) => settings.set(k, v) },
     window: { addEventListener: (type, fn) => { if (type === 'load') loadHandlers.push(fn); } },
     navigator: { serviceWorker: {
@@ -69,6 +70,7 @@ test('offline: ?sw=on and ?sw=off flip the stored setting', async () => {
   await settle();
   assert.equal(on.settings.get('yj_offline'), '1');
   assert.deepEqual([on.registered, on.removed()], [['sw.js'], []]);
+  assert.equal(location.search, '', 'applied once, then taken out of the address (a link or reload must not apply it again)');
   const off = browser({ stored: '1', query: '?sw=off' });
   boot();
   await settle();

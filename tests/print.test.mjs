@@ -174,6 +174,10 @@ test('a hex board prints hexagons: a clue and an arrow per arrow cell, and the a
   assert.ok(w > P.cols + 0.5 && h < P.rows, 'wider than the columns (half-cell shift), shorter than the rows (hex rows nest)');
   const m = /viewBox="([-\d. ]+)"/.exec(ans)[1].split(' ').map(Number);
   assert.ok(Math.abs(m[2] - (w - 0.12 + 0.12)) < 0.2 && Math.abs(m[3] - h) < 0.2, 'the svg box matches boardUnits');
+  // a pre-placed box is part of the puzzle, so the blank page shows it too (no hex book has one yet; a loaded file may)
+  const raw = parseCsv(fs.readFileSync(new URL('../data/hex-6x6.csv', import.meta.url), 'utf8'))[10], at = raw.solution.indexOf('x');
+  const withBox = compile({ ...raw, boxes: [{ r: Math.floor(at / raw.cols), c: at % raw.cols }] });
+  assert.equal((boardSvg(withBox).match(/class="box"/g) || []).length, 1);
 });
 
 test('printed boards use no class that the app stylesheet styles (a CSS rule would override the drawing, e.g. a heavy .frame outline)', () => {

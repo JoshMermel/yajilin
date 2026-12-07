@@ -406,6 +406,23 @@ test('rangeDeduce (counting) agrees with brute-force enumeration, and handles a 
   assert.equal(forced.length, 37);
 });
 
+test('rangeDeduce stays exact on a line too long for floats to count (over 2^53 placements)', () => {
+  // 99 open cells and 50 boxes: only one placement, every other cell; the counting must still find it on a line this long
+  const one = compile({ name: 'long', rows: 1, cols: 100, clues: [{ r: 0, c: 0, d: 1, n: 50 }] });
+  const sets = rangeDeduce(one, initialState(one), one.rays[0], 50, 50);
+  assert.equal(sets.length, 99);
+  for (const [, i, v] of sets) assert.equal(v, i % 2 ? SHADED : LOOP, `cell ${i}`);
+  // soundness against a known answer: a random placement of boxes, its count as the clue; whatever is deduced must agree with it
+  const rand = rng(77), P = compile({ name: 'w', rows: 1, cols: 100, clues: [] }), cells = Array.from({ length: 100 }, (_, c) => c);
+  for (let t = 0; t < 40; t++) {
+    const boxes = new Set();
+    for (let c = 0; c < 100; c++) if (rand() < 0.3 && !boxes.has(c - 1)) boxes.add(c);
+    const st = initialState(P);
+    for (let c = 0; c < 100; c++) { if (rand() < 0.1) st.cell[c] = boxes.has(c) ? SHADED : LOOP; }
+    for (const [, i, v] of rangeDeduce(P, st, cells, boxes.size, boxes.size)) assert.equal(v, boxes.has(i) ? SHADED : LOOP, `try ${t}, cell ${i}`);
+  }
+});
+
 test('pattern: two of a loop cell\'s three exits lead to one path, so it uses the third (sameSegmentExits)', () => {
   // 3x3. A U-shaped path (1,0)-(0,0)-(0,1)-(0,2)-(1,2). The middle cell C=(1,1) is loop with exits left, right, down:
   // left and right are the two ends of that path, so joining both would close the loop with (2,1) still outside.
