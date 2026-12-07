@@ -70,7 +70,7 @@ const clueBad = (P, st, k) => {
   if (P.clues[k].n < 0) return false;
   let s = 0, u = 0;
   for (const i of P.rays[k]) { if (st.cell[i] === SHADED) s++; else if (st.cell[i] === UNKNOWN) u++; }
-  return s > P.hi[k] || s + u < P.lo[k] || (u === 0 && s === P.ne[k]);
+  return s > P.hi[k] || s + u < P.lo[k];
 };
 let scratchParent = new Int16Array(0);
 /** the loop closed early: some segments form a cycle while a loop cell lies off it */
@@ -198,7 +198,6 @@ export const LOCAL = {
       let s = 0; const unk = [];
       for (const i of P.rays[k]) { if (st.cell[i] === SHADED) s++; else if (st.cell[i] === UNKNOWN) unk.push(i); }
       if (s === P.hi[k] && unk.length) out.push({ sets: unk.map((i) => cSet(i, LOOP)), clue: k });
-      else if (unk.length === 1 && (s === P.ne[k] || s + 1 === P.ne[k])) out.push({ sets: [cSet(unk[0], s === P.ne[k] ? SHADED : LOOP)], clue: k });
     }
     return out;
   },

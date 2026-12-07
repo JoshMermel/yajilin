@@ -65,7 +65,6 @@ function sources(id) {
   if (id === 'regional-mixed') return { files: /^regl_(dominoes|rooms|symmetric)_(8x8|10x10)\.csv$/, group: (p) => `${sizeKey(p)} ${regionKind(p)}` };
   if ((m = id.match(/^regional-([a-z]+)$/))) return { files: new RegExp(`^regl_${m[1]}_\\d+x\\d+\\.csv$`) };
   if ((m = id.match(/^hex-(\d+x\d+)$/))) return { files: new RegExp(`^hex/hex-${m[1]}-`) };
-  if ((m = id.match(/^ineq-(\d+x\d+)$/))) return { files: new RegExp(`^ineq/ineq_${m[1]}_`) };
   return null;
 }
 

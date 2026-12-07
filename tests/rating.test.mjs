@@ -789,7 +789,7 @@ test('the score charges the long cases more: trial and error by its chain, the H
 });
 
 test('chokepoint (Hard): one cell as the only way into an area with loop cells means the loop cannot get in and out', () => {
-  // Josh's example (the Frame book's FRAME-IRR-MIX-10x10-1): the area G2-I3 under the top arrows joins the rest of the board through G3 and I3.
+  // Josh's example (FRAME-IRR-MIX-10x10-1, from the Frame experiment dropped on 2026-12-07): the area G2-I3 under the top arrows joins the rest of the board through G3 and I3.
   // If I3 did not go down, G3 would be the only way in, so I3-I4 is a segment.
   const P = compile({ name: 'gates', rows: 10, cols: 10, clues: cluesFromString('0:0:V:-1;0:1:V:-1;0:2:D:1;0:3:D:2;0:4:V:-1;0:5:V:-1;0:6:D:3;0:7:V:-1;0:8:D:1;0:9:V:-1;1:0:R:3;1:5:V:-1;1:9:L:3;2:0:V:-1;2:9:V:-1;3:0:R:1;3:7:V:-1;3:9:L:1;4:0:R:2;4:2:V:-1;4:4:V:-1;4:6:V:-1;4:9:L:2;5:0:V:-1;5:6:V:-1;5:9:V:-1;6:0:V:-1;6:4:V:-1;6:5:V:-1;6:9:V:-1;7:0:R:3;7:9:L:3;8:0:V:-1;8:1:V:-1;8:9:V:-1;9:0:V:-1;9:1:V:-1;9:2:U:1;9:3:U:2;9:4:V:-1;9:5:V:-1;9:6:U:3;9:7:V:-1;9:8:U:1;9:9:V:-1') });
   const st = initialState(P);

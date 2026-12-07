@@ -18,7 +18,7 @@ for size in ${SIZES:-6x6 8x8 10x10 12x12 14x14}; do
   for kind in ${KINDS:-all mix25 mix50 mix75}; do
     case $kind in all) D=1; N=${ALL:-60};; mix*) D=0.${kind#mix}; N=${MIX:-20};; esac
     for tier in ${TIERS:-beginner medium hard}; do
-      case $tier in beginner) F="--max-tier beginner --accept 0";; medium) F="--max-tier medium --accept 0";; hard) F="--accept 30";; esac
+      case $tier in beginner) F="--max-tier beginner";; medium) F="--max-tier medium";; hard) F="";; esac
       if [ -n "$ONLY" ] && [ "$ONLY" != "$kind" ]; then continue; fi
       left=$N
       while [ $left -gt 0 ]; do

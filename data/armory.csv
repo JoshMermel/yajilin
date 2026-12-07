@@ -1,7 +1,6 @@
 name,rows,cols,clues,solution,rules,tier,score,boxes,regions
 BONUS-NOZEROS-8X8-001,8,8,0:2:D:2;0:5:D:1;2:1:R:1;2:4:D:2;2:6:D:2;4:4:D:2;4:6:U:1;5:1:R:1;5:6:D:1;6:1:R:2;6:4:U:1,6c#6c#6c53c53a955#39#x#53cx6acx56969#5#55#3cx5#55#x5#5x53aa9x3a9,noEarlyClose,Beginner,221,,
 BONUS-INTRO-001,5,5,0:4:L:0;1:4:L:0;2:2:D:0;3:0:R:0;3:2:R:0;4:0:R:1,6c6c#5395#3c#3c#5#69#3a9x,forcedExits,Beginner,72,,
-INEQ-8X8-037,8,8,1:4:L:0;2:1:L:!=1;2:5:D:1;3:4:D:1;3:7:U:0;4:1:U:<=1;4:2:R:>=1;4:7:D:<=1;5:3:R:!=0;6:5:U:<=1;7:2:U:1,6cx6ac6c53c5#3955#55x#695x39#x5#5##x6a9#56c#3acx553cx#3c39#3aaa9,segmentClosesLoop,Medium,57,,
 BONUS-NOZEROS-8X8-006,8,8,1:3:R:2;1:5:L:1;2:2:D:2;3:5:L:2;4:2:R:2;4:6:U:1;4:7:D:1;5:3:R:1;7:4:U:1,6c6aaaac539#x#x53c#6aac5x5x3c#3969#x5x##3cx#3acx696aac3c3a9x#3a9,noEarlyClose,Beginner,263,,
 BONUS-NOZEROS-8X8-003,8,8,1:5:L:2;1:6:D:2;2:1:U:1;2:2:R:2;3:3:U:1;5:3:U:2;5:7:L:3;6:2:L:1;7:0:U:1,6ac6aaac5x39x##55##x6cx53ac#53c56a9x3c393cx#x5x#x5#6c3ac#3a93aa9,noEarlyClose,Beginner,246,,
 BONUS-NOZEROS-8X8-009,8,8,1:2:D:1;2:4:D:1;2:7:D:1;3:3:R:2;4:0:R:1;4:4:L:1;5:1:U:2;6:4:R:1;6:6:L:2,6aaaaaac5x#6ac6956a9#55#39x#x55x#x6c#53cx#53a9x56a9x#x#53aaaaaa9,noEarlyClose,Beginner,306,,

@@ -36,6 +36,7 @@ export function setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendi
     const bySize = !byTier && inOrder(book.puzzles.map((P) => P.rows * P.cols));
     const section = (P) => (byTier ? P.tier : bySize ? `${P.cols}×${P.rows}` : null);
     let current = null;
+    const heads = [], tiles = [];                          // (where the jump buttons scroll to)
     book.puzzles.forEach((P, i) => {
       const sec = section(P);
       if (sec && sec !== current) {
@@ -45,6 +46,7 @@ export function setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendi
         head.innerHTML = '<span class="browse-section-name"></span>';
         head.firstChild.textContent = sec;
         grid.append(head);
+        heads.push({ label: sec, el: head });
       }
       const done = isDone(P), started = !done && hasSave(P);
       const b = document.createElement('button');
@@ -56,7 +58,24 @@ export function setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendi
       b.setAttribute('aria-label', `Puzzle ${i + 1}, ${what}${done ? ' (solved)' : started ? ' (in progress)' : ''}`);
       b.addEventListener('click', () => { browseModal.close(); openPuzzle(i); });
       grid.append(b);
+      tiles.push(b);
     });
+    // Jump buttons (as in the loops project): one per section of a long book (Beginner, Medium, Hard, Expert), or per hundred puzzles of a
+    // long book without sections. Each scrolls the grid to its place.
+    const jumps = heads.length > 1 && book.puzzles.length > 60 ? heads
+      : book.puzzles.length > 100 && !heads.length ? Array.from({ length: Math.ceil(book.puzzles.length / 100) }, (_, k) => ({ label: `${100 * k + 1}–${Math.min(book.puzzles.length, 100 * k + 100)}`, el: tiles[100 * k] }))
+        : [];
+    const bar = $('browse-jumps');
+    bar.textContent = '';
+    bar.hidden = jumps.length < 2;
+    for (const j of jumps) {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'browse-jump-pill';
+      pill.textContent = j.label;
+      pill.addEventListener('click', () => j.el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      bar.append(pill);
+    }
     requestAnimationFrame(() => grid.querySelector('.bt-current')?.scrollIntoView({ block: 'nearest' }));   // the modal is shown right after this runs
   }
 

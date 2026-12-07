@@ -20,3 +20,6 @@ tools/import_puzzlemadness.mjs
 
 # Local notes: kept on this computer only.
 TODO.md
+
+# Python venv for tools/capture_how_to_images.py (python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt).
+.venv/

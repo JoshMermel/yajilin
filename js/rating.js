@@ -24,7 +24,7 @@
 import { UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF, initialState, cloneState, checkSolved } from './logic.js';
 import { onCount, applySets, validEdge, firing, setCell, setEdge } from './rules/position.js';
 import { contradiction } from './rules/contradiction.js';
-import { bookkeepingShadedEdges, bookkeepingEdgeEnds, bookkeepingFullCells, clueDone, clueNot, clueFull, shadedNeighbor, deadEnd, forcedExits, tightCell, deadEndNeighbor, boxStarvesClue, boxStarvesClueByLines } from './rules/counting.js';
+import { bookkeepingShadedEdges, bookkeepingEdgeEnds, bookkeepingFullCells, clueDone, clueFull, shadedNeighbor, deadEnd, forcedExits, tightCell, deadEndNeighbor, boxStarvesClue, boxStarvesClueByLines } from './rules/counting.js';
 import { clueTight, cluePlacements, placementDeadEnd, rangeSameOne, rangeSame, rangeFacingKnown, rangeFacing, regionPairs } from './rules/ranges.js';
 import { shadeForcesLines, shadeClosesLoop, boxStarvesClueByPlacements, boxProof, SHORT_CHAIN, shadeShortChain, segmentForcesLines, segmentClosesLoop, FEW_LINES, segmentNeeded, segmentStarvesClue, followLines, lineRoom } from './rules/lines.js';
 import { sameSegmentExits, closingCell, closingNeighbor, uniqueRoute, noEarlyClose, twoEndsJoin, pairedEndsMany } from './rules/ends.js';
@@ -106,7 +106,6 @@ export const RULES = [
   { id: 'shadedNeighbor', tier: 'Beginner', band: 'Beginner', weight: 1, find: shadedNeighbor, label: 'cells next to a box are dots' },
   { id: 'clueDone', tier: 'Beginner', band: 'Beginner', weight: 2, find: clueDone, label: 'a clue has all its boxes: the rest of its line is dots' },
   { id: 'clueFull', tier: 'Beginner', band: 'Beginner', weight: 2, find: clueFull, label: 'a clue needs every open cell left in its line: they are boxes' },
-  { id: 'clueNot', tier: 'Beginner', band: 'Beginner', weight: 3, find: clueNot, label: 'a "not n" clue has one open cell left: it may not make the count n' },
   { id: 'clueTight', tier: 'Beginner', band: 'Beginner', weight: 3, find: clueTight, label: 'a clue needs as many more boxes as fit in the open cells left in its line (every other cell): those are boxes, the ones between are dots' },
   { id: 'rangeSameOne', tier: 'Beginner', band: 'Beginner', weight: 3, find: rangeSameOne, label: 'two clues point the same way with one cell between them: the difference of their numbers (0 or 1) says if it is a box' },
   { id: 'deadEnd', tier: 'Beginner', band: 'Beginner', weight: 4, find: deadEnd, label: 'a cell with fewer than two exits is a box' },

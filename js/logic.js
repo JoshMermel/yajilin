@@ -156,21 +156,10 @@ export function compile(p) {
     const seen = new Set();
     for (const cl of p.clues) { const g = regionOf[cl.r * cols + cl.c]; if (seen.has(g)) throw new Error(`two clues in region ${g}`); seen.add(g); }
   }
-  // What each clue allows: its count of shaded cells must lie in lo..hi and differ from ne (-1: nothing excluded). An ordinary clue has lo = hi = n;
-  // "at least n" (op '>=') has hi = the line's length, "at most n" ('<=') has lo = 0, and "not n" ('!=') excludes n.
-  const lo = new Int16Array(p.clues.length), hi = new Int16Array(p.clues.length), ne = new Int16Array(p.clues.length).fill(-1), exact = new Uint8Array(p.clues.length);
-  p.clues.forEach((cl, k) => {
-    const op = cl.op || '=', len = rays[k].length;
-    if (op !== '=' && (cl.region || cl.n < 0)) throw new Error(`a ${cl.n < 0 ? 'void' : 'region'} clue cannot have an operator`);
-    if (op !== '=' && op !== '>=' && op !== '<=' && op !== '!=') throw new Error(`unknown clue operator ${op}`);
-    exact[k] = op === '=' ? 1 : 0;
-    if (cl.n < 0) return;
-    lo[k] = op === '=' || op === '>=' ? cl.n : 0;
-    hi[k] = op === '=' || op === '<=' ? cl.n : len;
-    if (op === '!=') ne[k] = cl.n;
-  });
-  const inequality = exact.some((x) => !x);
-  return Object.assign(p, { N, hex, K, clueAt, labelAt, nb, ed, edgeA, edgeB, rays, cluesOf, numEdges, boxIdx, voidIdx, regional, regionOf, regionCells, lo, hi, ne, exact, inequality });
+  // The count of shaded cells each clue allows, as a range lo..hi (the rules read clues this way). Every clue is exact, lo = hi = n (0 for a void).
+  const lo = new Int16Array(p.clues.length), hi = new Int16Array(p.clues.length);
+  p.clues.forEach((cl, k) => { if (cl.n >= 0) lo[k] = hi[k] = cl.n; });
+  return Object.assign(p, { N, hex, K, clueAt, labelAt, nb, ed, edgeA, edgeB, rays, cluesOf, numEdges, boxIdx, voidIdx, regional, regionOf, regionCells, lo, hi });
 }
 
 export function initialState(P) {
@@ -250,15 +239,12 @@ export function propagate(P, st) {
     // Clues.
     for (let k = 0; k < rays.length && ok; k++) {
       if (P.clues[k].n < 0) continue; // a blocked cell: no count to satisfy
-      const lo = P.lo[k], hi = P.hi[k], ne = P.ne[k];
+      const lo = P.lo[k], hi = P.hi[k];
       let s = 0, u = 0;
       for (const i of rays[k]) { if (cell[i] === SHADED) s++; else if (cell[i] === UNKNOWN) u++; }
-      if (s > hi || s + u < lo || (ne >= 0 && u === 0 && s === ne)) { ok = false; break; }
+      if (s > hi || s + u < lo) { ok = false; break; }
       if (u > 0 && (s === hi || s + u === lo)) {
         const v = s === hi ? LOOP : SHADED;
-        for (const i of rays[k]) if (cell[i] === UNKNOWN) setCell(i, v);
-      } else if (ne >= 0 && u === 1 && (s === ne || s + 1 === ne)) {     // one open cell left: it may not make the count n
-        const v = s === ne ? SHADED : LOOP;
         for (const i of rays[k]) if (cell[i] === UNKNOWN) setCell(i, v);
       }
     }
@@ -402,7 +388,7 @@ export function checkSolved(P, shaded, edges) {
     if (P.clues[k].n < 0) continue;
     let s = 0;
     for (const i of P.rays[k]) if (shaded[i]) s++;
-    if (s < P.lo[k] || s > P.hi[k] || s === P.ne[k]) return false;
+    if (s < P.lo[k] || s > P.hi[k]) return false;
   }
   const deg = new Int8Array(N);
   let loopCells = 0, start = -1;
@@ -439,15 +425,12 @@ export const CSV_HEADER = 'name,rows,cols,clues,solution,rules,tier,score,boxes'
 export const CSV_HEADER_REGIONAL = CSV_HEADER + ',regions';
 export const CSV_HEADER_HEX = CSV_HEADER_REGIONAL + ',grid';     // a hex puzzle's eleventh column says 'hex' (its arrows use HEX_DIR_LETTERS)
 
-/** How a clue's operator is written on the board. */
-export const OP_SIGN = { '=': '', '>=': '≥', '<=': '≤', '!=': '≠' };
-
-/** An arrow clue's number may carry an operator: r:c:E:>=2 (at least 2), r:c:E:<=2 (at most 2), r:c:E:!=2 (not 2); plain 2 means exactly 2.
+/** An arrow clue is written r:c:E:2 (row, column, direction, number).
  *  A void cell is written r:c:V:-1 (a clue with n < 0 and no direction; the old r:c:U:-1 form reads the same).
  *  A region clue is written r:c:G:n (the number n sits in cell r,c and counts that cell's region). */
 export function cluesToString(clues, hex = false) {
   const letters = hex ? HEX_DIR_LETTERS : DIR_LETTERS;
-  return clues.map((c) => (c.region ? `${c.r}:${c.c}:G:${c.n}` : c.n < 0 ? `${c.r}:${c.c}:V:-1` : `${c.r}:${c.c}:${letters[c.d]}:${c.op || ''}${c.n}`)).join(';');
+  return clues.map((c) => (c.region ? `${c.r}:${c.c}:G:${c.n}` : c.n < 0 ? `${c.r}:${c.c}:V:-1` : `${c.r}:${c.c}:${letters[c.d]}:${c.n}`)).join(';');
 }
 
 /** A row or column number as written: digits only (an empty field must not read as 0). */
@@ -460,7 +443,7 @@ export function cluesFromString(s, hex = false) {
     const parts = t.split(':');
     if (parts.length !== 4) throw new Error(`bad clue "${t}" (a clue is row:column:direction:number)`);
     const [rs, cs, d, nField] = parts, r = cellIndex(rs, t), c = cellIndex(cs, t);
-    const m = /^(>=|<=|!=)?(-?\d+)$/.exec(nField), n = m ? +m[2] : NaN;
+    const m = /^(-?\d+)$/.exec(nField), n = m ? +m[1] : NaN;
     if (!m) throw new Error(`bad clue number "${nField}" in "${t}"`);
     if (d === 'G') {
       if (n < 0) throw new Error(`bad clue number "${nField}" in "${t}"`);
@@ -468,7 +451,7 @@ export function cluesFromString(s, hex = false) {
     }
     if (n < 0) return { r, c, d: 0, n: -1 };
     if (d.length !== 1 || !letters.includes(d)) throw new Error(`bad direction "${d}" in "${t}"`);
-    return { r, c, d: letters.indexOf(d), n, ...(m[1] ? { op: m[1] } : {}) };
+    return { r, c, d: letters.indexOf(d), n };
   });
 }
 
@@ -580,7 +563,7 @@ export function symmetryKey(p) {
   if (p.grid === 'hex') {
     let best = null;
     for (const t of hexSymmetries(rows, cols)) {
-      const clues = p.clues.map((c) => { const [r, cc] = t.cell(c.r, c.c); return `${r}:${cc}:${c.n < 0 ? 'V' : HEX_DIR_LETTERS[t.dir(c.d)]}:${c.op || ''}${c.n}`; }).sort().join(';');
+      const clues = p.clues.map((c) => { const [r, cc] = t.cell(c.r, c.c); return `${r}:${cc}:${c.n < 0 ? 'V' : HEX_DIR_LETTERS[t.dir(c.d)]}:${c.n}`; }).sort().join(';');
       const boxes = (p.boxes || []).map((b) => t.cell(b.r, b.c).join(':')).sort().join(';');
       const key = `hex${rows}x${cols}|${clues}|${boxes}`;
       if (best === null || key < best) best = key;
@@ -595,7 +578,7 @@ export function symmetryKey(p) {
     const turn = (d) => { let dr = DR[d], dc = DC[d]; if (swap) [dr, dc] = [dc, dr]; return dirOf(flipR ? -dr : dr, flipC ? -dc : dc); };
     const arrows = p.clues.filter((c) => !c.region).map((c) => {
       const [r, cc] = move(c.r, c.c);
-      return [r * C + cc, `${r}:${cc}:${c.n < 0 ? 'V' : DIR_LETTERS[turn(c.d)]}:${c.op || ''}${c.n}`];
+      return [r * C + cc, `${r}:${cc}:${c.n < 0 ? 'V' : DIR_LETTERS[turn(c.d)]}:${c.n}`];
     }).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join(';');
     const boxes = (p.boxes || []).map((b) => { const [r, c] = move(b.r, b.c); return [r * C + c, `${r}:${c}`]; }).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join(';');
     let regions = '';

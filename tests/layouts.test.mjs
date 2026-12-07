@@ -35,25 +35,3 @@ test('symmetric layout: arrows are the same after a half turn (twins point oppos
 test('symmetric layout: a half turn needs an even number of rows plus columns', () => {
   assert.throws(() => generateLayout(7, 8, makeRng(1), { mode: 'symmetric' }), /even/);
 });
-
-test('frame layout: every border cell is an arrow pointing inward or a void, the inside has no arrows, and there is exactly one solution', () => {
-  let made = 0;
-  for (let seed = 1; seed <= 4; seed++) {
-    const res = generateLayout(8, 8, makeRng(seed), { mode: 'frame', budgetMs: 20000 });
-    if (!res) continue;
-    made++;
-    const P = res.puzzle, at = arrowSet(P);
-    for (let i = 0; i < P.N; i++) {
-      const r = (i / P.cols) | 0, c = i % P.cols, onBorder = r === 0 || c === 0 || r === P.rows - 1 || c === P.cols - 1;
-      const cl = at.get(i);
-      if (!onBorder) { assert.ok(!cl || cl.n < 0, `cell ${i} inside has an arrow`); continue; }
-      assert.ok(cl, `border cell ${i} is empty`);
-      if (cl.n < 0) continue;
-      const inwards = [r === 0 ? 2 : -1, r === P.rows - 1 ? 0 : -1, c === 0 ? 1 : -1, c === P.cols - 1 ? 3 : -1];
-      assert.ok(inwards.includes(cl.d), `border arrow at ${i} does not point inward`);
-    }
-    assert.equal(solve(P, { limit: 2 }).count, 1);
-  }
-  assert.ok(made >= 3, `made ${made} of 4`);
-});
-

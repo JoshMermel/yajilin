@@ -101,12 +101,6 @@ layouts in ten (the default recipes rate Expert almost always).
 
 ## Variants
 
-**Inequality clues.** Generator: `generatePuzzle(..., { ops: { ge, le, ne }, minOps })` gives every clue cell a random kind (shares of at least,
-  at most and not; the rest are ordinary), keeping the real count for ≥ and ≤ and a count next to the real one for ≠, then the usual climb and pruning run on that
-  (`makeOpFor`, `buildPuzzle`'s `opFor`); `node tools/generate.mjs --size 8x8 --ops mixed --min-ops 3`, pools by `tools/make_inequality_pools.sh`, books by
-  `tools/build_inequality_books.mjs` (group "Inequality": 8×8, 10×10, 12×12). An operator that would say no more than "=" for that line (at least 0, at most the whole line)
-  stays plain.
-
 **Regional puzzles.** Generator: `generateRegional` (a unique loop with independent boxes,
   random regions, a climb that moves border cells, then number pruning); tool: `node tools/generate.mjs --regional --size 8x8 --avg-size 4`.
   The Regional books are layout-first instead: `tools/regional_layouts.mjs` (rooms, symmetric, dominoes, tetrominoes, pentominoes),
@@ -123,7 +117,7 @@ layouts in ten (the default recipes rate Expert almost always).
 
 ## The books
 
-Forty-four books are listed in the app (the gentle intro and 43 chosen as above). The picker drills from a card per group, through sub-categories, to the books, and shows how many
+Forty-two books are listed in the app (the gentle intro and 41 chosen as above). The picker drills from a card per group, through sub-categories, to the books, and shows how many
 puzzles of each are solved (the manifest holds each book's puzzle count and solved counts are remembered per book, so the picker never
 loads a book it does not need). Sized books say their size and tier spread in their blurbs, written by `tools/bonus_manifest.mjs` from the
 builders.
@@ -151,11 +145,5 @@ builders.
   a unique puzzle (`experiments/regional/LAYOUTS.md`). Pentominoes (one of each pentomino on 12×5 and 10×6 boards mixed), and a mixed book of dominoes,
   rooms (rectangles) and symmetric regions (in half-turn pairs) at 8×8 and 10×10. Pools by `tools/make_regional_layout_pools.sh`.
 - **Hex:** five books (5×5, 6×6, 7×7, 8×8 and 10×10).
-- **Inequality:** two books (8×8 and 10×10).
-
-One more book is not listed because Hint can take half a minute on its boards (it opens from `index.html?book=frame-experiment`): the Frame
-experiment, with arrows only round the border and a few dozen puzzles named by recipe (`tools/build_frame_experiment.mjs`). It was inspired
-by stefliew's 20×20 on Logic Masters, puzzle 0006NR, but deliberately does not copy its layout: arrows on an irregular set of rows and
-columns, or on every second or fourth line with clearly varied numbers, never every third line and never one number on an even lattice
-(`--layout frame` with `--lines rows/cols`, `--lattice 2|4` or `--uniform n`, and `tools/cpsat_frame2.py --row-lines --col-lines --rows
---cols` for the OR-tools version, stored with `tools/frame_json_to_pool.mjs`).
+- The two Inequality books (≥, ≤ and ≠ numbers) and the hidden Frame experiment (arrows only round the border) were dropped on 2026-12-07, with
+  their tools and, for Inequality, the clue format; git history has them.

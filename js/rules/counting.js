@@ -48,16 +48,6 @@ export function clueDone(P, st) {
   return out;
 }
 
-/** A "not n" clue with one open cell left: that cell may not make the count n. */
-export function clueNot(P, st) {
-  const out = [];
-  P.clues.forEach((cl, k) => {
-    if (P.ne[k] < 0) return;
-    const { s, unk } = clueCounts(P, st, k);
-    if (unk.length === 1 && (s === P.ne[k] || s + 1 === P.ne[k])) out.push(firing([setCell(unk[0], s === P.ne[k] ? SHADED : LOOP)], { clue: k, cells: unk, count: s }));
-  });
-  return out;
-}
 
 export function clueFull(P, st) {
   const out = [];

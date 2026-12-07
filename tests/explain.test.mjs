@@ -117,7 +117,7 @@ test('boxStarvesClueByPlacements says what the clue still needs against the room
   closure(P, st, RULES.slice(0, FIRST_LOOKAHEAD).filter((r) => r.id !== rule.id && !NEW_RULES.includes(r.id)).map((r) => r.id));
   const f = rule.find(P, st, {})[0];
   const ex = explainStep(P, { rule: rule.id, info: f.info, sets: f.sets }, st);
-  assert.match(ex.text, /^A box at I2 would force the dashed lines, and then the 2→ clue at A3 could not fit its boxes: it would still need 2 more boxes, but only D3 is left open on its line\.$/);
+  assert.match(ex.text, /^A box at I2 would force the dashed lines\. Then the 2→ clue at A3 would still need 2 more boxes, but only D3 is left open on its line\. So I2 is a dot\.$/);
   assert.ok(ex.chain.length > 0, 'the forced lines are drawn dashed');
   assert.deepEqual(ex.roles.focus, [f.info.cell]);
 });
@@ -130,7 +130,7 @@ test('hint texts and highlights: no "exit" role, an imagined step names the clue
   const { nextMarkableStep } = await import('../js/hintstep.js');
   const name = (P, i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
   let imagined = 0, checkedClues = 0, dashed = 0;
-  for (const [file, names] of [[null, ['SPARSE-8X8-BOTH-29', 'SPARSE-8X8-BOTH-30']], ['12x12.csv', [84, 333]], ['frame-experiment.csv', [1, 2]], [null, ['Y6x6_s8009_3']]]) {   // (the last: the imagined step that used to blame the wrong clue)
+  for (const [file, names] of [[null, ['SPARSE-8X8-BOTH-29', 'SPARSE-8X8-BOTH-30']], ['12x12.csv', [84, 333]], ['20x20.csv', [150, 390]], [null, ['Y6x6_s8009_3']]]) {   // (the last: the imagined step that used to blame the wrong clue)
     const all = parseCsv(file ? fs.readFileSync(new URL(`../data/${file}`, import.meta.url), 'utf8') : names[0].startsWith('SPARSE') ? SPARSE_PAIR : WRONG_CLUE_PUZZLE);
     for (const q of names.map((n) => (typeof n === 'string' ? all.find((p) => p.name === n) : all[n % all.length]))) {
       const P = compile(q);

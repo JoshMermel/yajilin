@@ -37,7 +37,7 @@ test('hex hints: following them from an empty board only ever makes correct mark
     }
   }
   assert.ok(totals.imagine > 0 && totals.rule > 0, JSON.stringify(totals));
-  assert.ok(totals.rule > 4 * totals.forced, `most steps name a rule: ${JSON.stringify(totals)}`);
+  assert.equal(totals.forced, 0, `every step names a rule or is a what-if: ${JSON.stringify(totals)}`);
 });
 
 test('hex hints: a solved position has no step, and a contradictory one has none either', () => {
@@ -85,4 +85,13 @@ test('hex hints: a step never marks what the player has already drawn (a cell a 
       for (const x of s.segOn) st.e[x] = E_ON;
     }
   }
+});
+
+test('hex hints name the neighbours a loop cell cannot use: one with two lines already, or one that would close the loop early', async () => {
+  const { describeHexStep } = await import('../js/hexhint.js');
+  const name = (i) => `c${i}`;
+  const full = describeHexStep({ kind: 'rule', rule: 'two-exits', why: { cell: 1, cells: [2, 3], full: [4], closes: [] } }, name);
+  assert.equal(full, 'c1 is on the loop and has only two ways out, c2 and c3 (c4 already has two lines): it uses both.');
+  const closes = describeHexStep({ kind: 'rule', rule: 'no-room', why: { cell: 1, full: [], closes: [5, 6] } }, name);
+  assert.equal(closes, 'c1 has fewer than two ways out (a line to c5 or c6 would close the loop early), so the loop cannot pass through it: it is a box.');
 });

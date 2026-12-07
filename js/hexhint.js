@@ -22,6 +22,39 @@ function newFacts(P, before, after) {
   return { shaded, loop, segOn };
 }
 
+/** How many drawn segments a cell has. */
+const lineCount = (P, st, j) => { let n = 0; for (let d = 0; d < P.K; d++) { const x = P.ed[j * P.K + d]; if (x >= 0 && st.e[x] === E_ON) n++; } return n; };
+
+/** Paths of drawn segments: `closesEarly(a, b)` says a segment from a to b would join the two ends of one path while loop cells lie elsewhere. */
+function pathsOf(P, st) {
+  const parent = Int32Array.from({ length: P.N }, (_, i) => i);
+  const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+  const touched = new Uint8Array(P.N);
+  for (let x = 0; x < P.numEdges; x++) {
+    if (st.e[x] !== E_ON) continue;
+    touched[P.edgeA[x]] = touched[P.edgeB[x]] = 1;
+    const a = find(P.edgeA[x]), b = find(P.edgeB[x]); if (a !== b) parent[a] = b;
+  }
+  let total = 0; const size = new Map();
+  for (let i = 0; i < P.N; i++) if (st.cell[i] === LOOP || touched[i]) { total++; const r = find(i); size.set(r, (size.get(r) || 0) + 1); }
+  return { closesEarly: (a, b) => touched[a] && touched[b] && find(a) === find(b) && size.get(find(a)) < total };
+}
+
+/**
+ * Why the loop cannot step from cell i in direction d: null if it can (or already does), else 'edge' (board edge or clue cell), 'box',
+ * 'off' (the segment is ruled out), 'full' (the neighbour already has two lines) or 'closes' (the segment would close the loop early).
+ */
+function blocked(P, st, paths, i, d) {
+  const j = P.nb[i * P.K + d], x = P.ed[i * P.K + d];
+  if (j < 0 || x < 0 || P.clueAt[j] >= 0) return 'edge';
+  if (st.e[x] === E_ON) return null;
+  if (st.cell[j] === SHADED) return 'box';
+  if (st.e[x] === E_OFF) return 'off';
+  if (lineCount(P, st, j) >= 2) return 'full';
+  if (paths.closesEarly(i, j)) return 'closes';
+  return null;
+}
+
 /**
  * A step a person can follow in one look, with its reason: the first of these rules that has something to mark (on `base`, where a cell a segment
  * touches already counts as on the loop):
@@ -30,6 +63,9 @@ function newFacts(P, before, after) {
  *   next-to-box  a box's neighbours are dots (boxes never touch)
  *   no-room      an undecided cell with fewer than two neighbours the loop could use is a box
  *   two-exits    a loop cell that has only two neighbours left must connect to both
+ * A neighbour the loop cannot use is a box, the edge or a clue, one that already has two lines, or one a segment to would close the loop early
+ * (`blocked`); the last two are named in the hint. These cover everything propagation does, so every hint names its rule (since 2026-12-07:
+ * before, about one hex hint in eight was an unexplained "forced" batch).
  */
 function directStep(P, base) {
   const cellOfArrow = (k) => P.clues[k].r * P.cols + P.clues[k].c;
@@ -48,15 +84,27 @@ function directStep(P, base) {
     for (let d = 0; d < P.K; d++) { const j = P.nb[i * P.K + d]; if (j >= 0 && base.cell[j] === UNKNOWN) next.push(j); }
     if (next.length) return step('next-to-box', { cell: i, cells: next }, { loop: next, focus: [i] });
   }
-  const room = (i) => { let n = 0; for (let d = 0; d < P.K; d++) { const j = P.nb[i * P.K + d]; if (j >= 0 && base.cell[j] !== SHADED) n++; } return n; };
-  for (let i = 0; i < P.N; i++) if (base.cell[i] === UNKNOWN && P.clueAt[i] < 0 && room(i) < 2) return step('no-room', { cell: i }, { shaded: [i], focus: [i] });
+  const paths = pathsOf(P, base);
+  // the ways out of i, and the neighbours it cannot use for a reason worth naming (one with two lines already, or one that would close the loop)
+  const waysOut = (i) => {
+    const exits = [], full = [], closes = [];
+    for (let d = 0; d < P.K; d++) {
+      const why = blocked(P, base, paths, i, d);
+      if (!why) exits.push(d); else if (why === 'full') full.push(P.nb[i * P.K + d]); else if (why === 'closes') closes.push(P.nb[i * P.K + d]);
+    }
+    return { exits, full, closes };
+  };
+  for (let i = 0; i < P.N; i++) {
+    if (base.cell[i] !== UNKNOWN || P.clueAt[i] >= 0) continue;
+    const w = waysOut(i);
+    if (w.exits.length < 2) return step('no-room', { cell: i, full: w.full, closes: w.closes }, { shaded: [i], focus: [i] });
+  }
   for (let i = 0; i < P.N; i++) {
     if (base.cell[i] !== LOOP) continue;
-    const exits = [];
-    for (let d = 0; d < P.K; d++) { const j = P.nb[i * P.K + d]; if (j >= 0 && base.cell[j] !== SHADED) exits.push(d); }
-    if (exits.length !== 2) continue;
-    const need = exits.filter((d) => base.e[P.ed[i * P.K + d]] === E_UNKNOWN).map((d) => P.ed[i * P.K + d]);
-    if (need.length) return step('two-exits', { cell: i, cells: exits.map((d) => P.nb[i * P.K + d]) }, { segOn: need, focus: [i] });
+    const w = waysOut(i);
+    if (w.exits.length !== 2) continue;
+    const need = w.exits.filter((d) => base.e[P.ed[i * P.K + d]] === E_UNKNOWN).map((d) => P.ed[i * P.K + d]);
+    if (need.length) return step('two-exits', { cell: i, cells: w.exits.map((d) => P.nb[i * P.K + d]), full: w.full, closes: w.closes }, { segOn: need, focus: [i] });
   }
   return null;
 }
@@ -144,16 +192,24 @@ export function hexNextStep(P, st) {
 /** The text of a step, in the app's voice. `name(i)` is a cell's name ("C4"). */
 export function describeHexStep(step, name) {
   const list = (cells) => cells.map(name).join(', ');
+  const and = (cells) => list(cells).replace(/, ([^,]*)$/, ' and $1');
+  // the neighbours closed for a reason a player might miss (a box, the edge and clue cells are plain to see)
+  const because = (w) => {
+    const parts = [];
+    if (w.full?.length) parts.push(`${and(w.full)} ${w.full.length === 1 ? 'already has' : 'already have'} two lines`);
+    if (w.closes?.length) parts.push(`a line to ${w.closes.length === 1 ? and(w.closes) : `${and(w.closes).replace(' and ', ' or ')}`} would close the loop early`);
+    return parts.length ? ` (${parts.join('; ')})` : '';
+  };
   if (step.kind === 'rule') {
     const w = step.why, noun = (n) => (n === 1 ? 'box' : 'boxes');
     switch (step.rule) {
       case 'arrow-done': return w.n === 0
-        ? `The clue at ${name(w.arrow)} says 0 boxes on its line, so none of its cells can be a box: ${list(w.cells)} ${w.cells.length === 1 ? 'is a dot' : 'are dots'}.`
-        : `The clue at ${name(w.arrow)} has all ${w.n} of its ${noun(w.n)} already, so the rest of its line cannot hold one: ${list(w.cells)} ${w.cells.length === 1 ? 'is a dot' : 'are dots'}.`;
-      case 'arrow-full': return `The clue at ${name(w.arrow)} needs ${w.n} ${noun(w.n)} and has no more open cells on its line than that, so ${list(w.cells)} ${w.cells.length === 1 ? 'is a box' : 'are all boxes'}.`;
-      case 'next-to-box': return `${name(w.cell)} is a box, and boxes never touch, so ${list(w.cells)} ${w.cells.length === 1 ? 'is a dot' : 'are dots'}.`;
-      case 'no-room': return `${name(w.cell)} has fewer than two ways out, so the loop cannot pass through it: it is a box.`;
-      default: return `${name(w.cell)} is on the loop and has only two ways out (${list(w.cells)}): it uses both.`;
+        ? `The clue at ${name(w.arrow)} says 0 boxes on its line, so none of its cells can be a box: ${and(w.cells)} ${w.cells.length === 1 ? 'is a dot' : 'are dots'}.`
+        : `The clue at ${name(w.arrow)} has all ${w.n} of its ${noun(w.n)} already, so the rest of its line cannot hold one: ${and(w.cells)} ${w.cells.length === 1 ? 'is a dot' : 'are dots'}.`;
+      case 'arrow-full': return `The clue at ${name(w.arrow)} needs ${w.n} ${noun(w.n)} and has no more open cells on its line than that, so ${and(w.cells)} ${w.cells.length === 1 ? 'is a box' : 'are all boxes'}.`;
+      case 'next-to-box': return `${name(w.cell)} is a box, and boxes never touch, so ${and(w.cells)} ${w.cells.length === 1 ? 'is a dot' : 'are dots'}.`;
+      case 'no-room': return `${name(w.cell)} has fewer than two ways out${because(w)}, so the loop cannot pass through it: it is a box.`;
+      default: return `${name(w.cell)} is on the loop and has only two ways out, ${and(w.cells)}${because(w)}: it uses both.`;
     }
   }
   if (step.kind === 'forced') {

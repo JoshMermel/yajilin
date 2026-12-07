@@ -242,7 +242,7 @@ export function placementDeadEnd(P, st) {
     for (let d = 0; d < 4; d++) { const j = P.nb[i * 4 + d]; if (j >= 0) refresh(j); }
   };
   P.clues.forEach((cl, k) => {
-    if (cl.n < 0 || cl.op) return;                          // (it enumerates the ways to place exactly n boxes)
+    if (cl.n < 0) return;
     const ray = P.rays[k];
     let have = 0;
     const elig = [];
@@ -305,7 +305,7 @@ function arrowPairs(P) {
   const same = [], face = [];
   P.clues.forEach((A, a) => {
     P.clues.forEach((B, b) => {
-      if (a === b || A.n < 0 || B.n < 0 || A.region || B.region || A.op || B.op) return;
+      if (a === b || A.n < 0 || B.n < 0 || A.region || B.region) return;
       const sameWay = A.d === B.d, facing = B.d === oppositeDir(A.d);
       if (!sameWay && !facing) return;
       const ia = cellOfClue(P, A), ib = cellOfClue(P, B);

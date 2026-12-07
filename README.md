@@ -9,7 +9,7 @@ A browser game and puzzle toolkit for **Yajilin**, built to the same pattern as
 
 Draw one closed loop through every cell that is not a clue cell and not shaded. A clue cell's number says how many cells are shaded in the
 direction of its arrow (to the board's edge). Shaded cells never share a side. Every cell is a clue, shaded, or on the loop. The app's help
-covers the variants (diagonal arrows, voids, inequality, regional and hex puzzles), and [how to solve](docs/how_to_solve.md) shows the
+covers the variants (diagonal arrows, voids, regional and hex puzzles), and [how to solve](docs/how_to_solve.md) shows the
 techniques with pictures.
 
 ## Playing

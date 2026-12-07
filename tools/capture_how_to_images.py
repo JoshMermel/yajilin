@@ -5,9 +5,13 @@ Screenshots for docs/how_to_solve.md: for every example in docs/examples/example
 board in the example's position (the marks a player has after pressing Hint and marking what it says, hint by hint), press Hint, and save
 the board together with the hint's panel to docs/images/<rule>.png.
 
-Needs Playwright (pip install playwright; playwright install chromium) and the repo served over HTTP (npm run serve, port 8766).
+Needs Playwright and the repo served over HTTP (npm run serve, port 8766). Once, a venv in the repo (gitignored):
 
-    python3 tools/capture_how_to_images.py [base_url] [rule ...]
+    python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt && .venv/bin/playwright install chromium
+
+then
+
+    .venv/bin/python tools/capture_how_to_images.py [base_url] [rule ...]
 
 With rule names, only those images are redone.
 """

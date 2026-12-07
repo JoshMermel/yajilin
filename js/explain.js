@@ -1,6 +1,6 @@
 // Turns a step of the human-style solver (see rating.js) into something the Hint button can show:
 // a sentence, the cells to look at (each with a role, so the board can color them differently) and the marks the step makes.
-import { OP_SIGN, SHADED, LOOP, CLUE, E_ON, E_OFF, E_UNKNOWN, edgeCells, colName, cloneState } from './logic.js';
+import { SHADED, LOOP, CLUE, E_ON, E_OFF, E_UNKNOWN, edgeCells, colName, cloneState } from './logic.js';
 import { ruleLabel, followLines, boxProof, hypothesisProof, roomGroups, contradiction, oddOpenEnds, chokepointCheck } from './rating.js';
 import { replayImagine } from './imagine.js';
 
@@ -9,7 +9,7 @@ const ARROWS = ['↑', '→', '↓', '←', '↗', '↘', '↙', '↖'];
 const cellName = (P, i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
 const clueName = (P, k) => (P.clues[k].region
   ? `region numbered ${P.clues[k].n} (at ${cellName(P, P.clues[k].r * P.cols + P.clues[k].c)})`            // regional puzzles: the number counts its region
-  : `${OP_SIGN[P.clues[k].op || '=']}${P.clues[k].n}${ARROWS[P.clues[k].d]} clue at ${cellName(P, P.clues[k].r * P.cols + P.clues[k].c)}`);
+  : `${P.clues[k].n}${ARROWS[P.clues[k].d]} clue at ${cellName(P, P.clues[k].r * P.cols + P.clues[k].c)}`);
 const clueCell = (P, k) => P.clues[k].r * P.cols + P.clues[k].c;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
@@ -30,7 +30,7 @@ export const KEYED_ROLES = ['problem', 'path'];
 
 /** What the hint panel calls a rule (the ids are for us). */
 const RULE_NAMES = {
-  shadedNeighbor: 'Boxes never touch', clueDone: 'Clue has all its boxes', clueFull: 'Clue needs every open cell', clueNot: 'A "not n" clue', clueTight: 'Clue fits exactly',
+  shadedNeighbor: 'Boxes never touch', clueDone: 'Clue has all its boxes', clueFull: 'Clue needs every open cell', clueTight: 'Clue fits exactly',
   rangeSameOne: 'Two clues, one way', rangeSame: 'Two clues, one way', rangeFacingKnown: 'Two clues facing', rangeFacing: 'Two clues facing',
   deadEnd: 'Dead end', forcedExits: 'Only two ways out', tightCell: 'A box would strand a neighbour', noEarlyClose: 'No early close',
   sameSegmentExits: 'Ends of one path', closingCell: 'Ends of one path', cluePlacements: 'Placing a clue\'s boxes', placementDeadEnd: 'Placing a clue\'s boxes', regionPairs: 'Two regions together',
@@ -80,7 +80,6 @@ function brokenAt(P, s) {
     for (const i of P.rays[k]) { if (s.cell[i] === SHADED) sh++; else if (s.cell[i] === 0) open++; }
     if (sh > P.hi[k]) return { text: `the ${clueName(P, k)} would have too many boxes`, cells: [clueCell(P, k)] };
     if (sh + open < P.lo[k]) return { text: `the ${clueName(P, k)} could no longer reach ${P.lo[k]}`, cells: [clueCell(P, k)] };
-    if (open === 0 && sh === P.ne[k]) return { text: `the ${clueName(P, k)} would have exactly ${plural(sh, 'box', 'boxes')}, which it rules out`, cells: [clueCell(P, k)] };
   }
   for (let i = 0; i < P.N; i++) {
     if (s.cell[i] === CLUE || s.cell[i] === SHADED) continue;
@@ -174,14 +173,7 @@ export function explainStep(P, step, st = null) {
     case 'clueDone': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]);
       const line = P.clues[k].region ? 'region' : 'line';
-      const most = P.clues[k].op === '<=';
-      text = P.clues[k].n === 0 ? `The ${clueName(P, k)} ${most ? 'allows' : 'needs'} no boxes: its whole ${line} gets dots.` : `The ${clueName(P, k)} has all ${most ? 'the ' : ''}${plural(P.clues[k].n, 'box', 'boxes')}${most ? ' it allows' : ''}: the rest of its ${line} gets dots.`;
-      break;
-    }
-    case 'clueNot': {
-      const k = info.clue, cell = info.cells[0], box = info.count === P.ne[k];     // (already n boxes: a dot would leave exactly n, so a box; one short: a box would make n, so a dot)
-      role('clue', clueCell(P, k)); role('range', P.rays[k]); role('focus', cell);
-      text = `The ${clueName(P, k)} may not hold exactly ${plural(P.ne[k], 'box', 'boxes')}. It has ${plural(info.count, 'box', 'boxes')} and one open cell, ${N(cell)}: ${box ? 'a dot there would leave' : 'a box there would make'} exactly ${P.ne[k]}, so it is ${box ? 'a box' : 'a dot'}.`;
+      text = P.clues[k].n === 0 ? `The ${clueName(P, k)} needs no boxes: its whole ${line} gets dots.` : `The ${clueName(P, k)} has all ${plural(P.clues[k].n, 'box', 'boxes')}: the rest of its ${line} gets dots.`;
       break;
     }
     case 'clueFull': {
@@ -233,19 +225,19 @@ export function explainStep(P, step, st = null) {
     }
     case 'boxStarvesClueByPlacements': {
       const k = info.clue; role('focus', info.cell); role('clue', clueCell(P, k)); role('range', P.rays[k]);
-      const more = plural(info.need, 'more box', 'more boxes');
-      if (!st) { text = `A box at ${N(info.cell)} would force lines, and then the ${clueName(P, k)} could not fit its boxes: it would still need ${info.need}, but ${onlyRoomFor(info.room)}.`; break; }
+      const more = plural(info.need, 'more box', 'more boxes'), verdict = `So ${N(info.cell)} is a dot.`;
+      if (!st) { text = `A box at ${N(info.cell)} would force lines. Then the ${clueName(P, k)} would still need ${more}, but ${onlyRoomFor(info.room)}. ${verdict}`; break; }
       const s2 = cloneState(st); s2.cell[info.cell] = SHADED; followLines(P, s2);
       chain = []; for (let x = 0; x < P.numEdges; x++) if (s2.e[x] === E_ON && st.e[x] !== E_ON) chain.push(x);
       role('problem', ...P.rays[k].filter((j) => st.cell[j] === 0 && s2.cell[j] === LOOP));          // the cells of the line the box takes away
       const groups = roomGroups(P, s2, k);
       const forced = chain.length ? 'the dashed lines' : 'lines';
+      const lead = `A box at ${N(info.cell)} would force ${forced}. Then the ${clueName(P, k)} would still need ${more}, but`;
       if (groups.length === info.room) {
-        const lead = `A box at ${N(info.cell)} would force ${forced}, and then the ${clueName(P, k)} could not fit its boxes: it would still need ${more}, but`;
-        if (!groups.length) text = `${lead} no open cell is left on its line.`;
-        else if (groups.every((g) => g.length === 1)) text = `${lead} only ${andList(groups.map((g) => N(g[0])))} ${groups.length === 1 ? 'is' : 'are'} left open on its line.`;
-        else text = `${lead} its open cells ${groups.length === 1 ? 'all fall into one group' : `fall into only ${groups.length} groups`}: ${andList(groups.map((g) => `{${g.map(N).join(', ')}}`))}. A group holds at most one box (its cells touch, or the cell between two of them would be left with one way out).`;
-      } else text = `A box at ${N(info.cell)} would force ${forced}, and then the ${clueName(P, k)} could not fit its boxes: it would still need ${more}, but ${onlyRoomFor(info.room)}.`;
+        if (!groups.length) text = `${lead} no open cell is left on its line. ${verdict}`;
+        else if (groups.every((g) => g.length === 1)) text = `${lead} only ${andList(groups.map((g) => N(g[0])))} ${groups.length === 1 ? 'is' : 'are'} left open on its line. ${verdict}`;
+        else text = `${lead} its open cells make ${groups.length === 1 ? 'just one group' : `only ${groups.length} groups`}, ${andList(groups.map((g) => `{${g.map(N).join(', ')}}`))}, and two boxes in one group would touch or strand the cell between them. ${verdict}`;
+      } else text = `${lead} ${onlyRoomFor(info.room)}. ${verdict}`;
       break;
     }
     case 'closingNeighbor':
@@ -294,7 +286,7 @@ export function explainStep(P, step, st = null) {
       const verdict = n <= NAMED_CELLS ? `So ${settled()}.`
         : allBoxes || allDots ? `So the ${n} marked cells are all ${allBoxes ? 'boxes' : 'dots'}.`
           : `That settles the ${n} marked cells: some are boxes, the others dots.`;
-      text = `Colour the board like a chessboard: the loop alternates colours, so the boxes leave light and dark cells ${info.diff === 0 ? 'level' : `${Math.abs(info.diff)} apart`}, ${P.regional ? 'and together with the region numbers that fixes' : 'which fixes'} how many boxes each colour holds (light ${boxes([info.range[0] + info.diff, info.range[1] + info.diff])}, dark ${boxes(info.range)}). ${verdict}`;
+      text = `Colour the board like a chessboard. The loop alternates colours, so it uses as many light cells as dark ones. ${P.regional ? 'With the region numbers, that' : 'That'} fixes how many boxes each colour holds: light ${boxes([info.range[0] + info.diff, info.range[1] + info.diff])}, dark ${boxes(info.range)}. ${verdict}`;
       break;
     }
     case 'regionPairs': {
@@ -342,7 +334,7 @@ export function explainStep(P, step, st = null) {
     case 'rangeFacing': {
       role('clue', clueCell(P, info.clue), clueCell(P, info.other)); role('range', info.cells);
       const [lo, hi] = info.between;
-      text = `The ${clueName(P, info.clue)} and the ${clueName(P, info.other)} point at each other. What fits around them means the cells between hold ${lo === hi ? plural(lo, 'box', 'boxes') : `${lo} to ${hi} boxes`}, so ${settled()}.`;
+      text = `The ${clueName(P, info.clue)} and the ${clueName(P, info.other)} point at each other. Counting how many boxes fit on each side, the cells between them must hold ${lo === hi ? plural(lo, 'box', 'boxes') : `${lo} to ${hi} boxes`}, so ${settled()}.`;
       break;
     }
     case 'shadeForcesLines':
@@ -375,7 +367,7 @@ export function explainStep(P, step, st = null) {
     case 'uniqueRoute': {
       role('range', info.cells); role('focus', ...info.ends);
       const [a, b] = edgeCells(P, info.edge);
-      text = `Some ways to join the open ends here could be drawn two ways over the same cells (two solutions). Without those, ${info.value === E_ON ? 'there is a line' : 'there is no line'} between ${N(a)} and ${N(b)}.`;
+      text = `Some ways of joining the open ends here could be drawn two different ways over the same cells, which would mean two solutions. Every way that is left has ${info.value === E_ON ? 'a line' : 'no line'} between ${N(a)} and ${N(b)}.`;
       break;
     }
     case 'segmentForcesLines':
@@ -392,7 +384,7 @@ export function explainStep(P, step, st = null) {
       const dashed = chain.length ? ' (dashed)' : '';
       const closes = rule === 'segmentClosesLoop';
       text = info.assumed === 'off'
-        ? `If there were no line between ${N(a)} and ${N(b)}, the forced lines${dashed} would ${segmentResult(P, st, info, closes)}. So the loop runs between them.`
+        ? `Without a line between ${N(a)} and ${N(b)}, the forced lines${dashed} would ${segmentResult(P, st, info, closes)}. So the loop runs between them.`
         : `A line between ${N(a)} and ${N(b)} would force lines${dashed} that ${segmentResult(P, st, info, closes)}. So there is no line between them.`;
       break;
     }
@@ -407,7 +399,7 @@ export function explainStep(P, step, st = null) {
       } else {
         const [a, b] = edgeCells(P, info.edge); role('focus', a, b);
         text = info.assumed === 'off'
-          ? `No line between ${N(a)} and ${N(b)} would cut off an area with ${odd}. So the loop runs between them.`
+          ? `Without a line between ${N(a)} and ${N(b)}, an area would be cut off with ${odd}. So the loop runs between them.`
           : `A line between ${N(a)} and ${N(b)} would cut off an area with ${odd}. So there is no line between them.`;
       }
       break;
@@ -419,7 +411,7 @@ export function explainStep(P, step, st = null) {
       role('range', cells);
       const [a, b] = edgeCells(P, info.edge); role('path', a, b);
       const what = `${colName(c0)}${r0 + 1} to ${colName(c1)}${r1 + 1}`;
-      text = `The loop crosses the border of ${what} an even number of times. ${plural(info.crossings, 'crossing')} already drawn, and the line between ${N(a)} and ${N(b)} is the last undecided one: ${info.value === E_ON ? 'there is a line' : 'there is none'}.`;
+      text = `The loop crosses the edge of the rectangle ${what} an even number of times. ${plural(info.crossings, 'crossing')} ${info.crossings === 1 ? 'is' : 'are'} drawn and only the one between ${N(a)} and ${N(b)} is undecided, so ${info.value === E_ON ? 'there is a line there' : 'there is no line there'}.`;
       break;
     }
     case 'segmentStarvesClue': {
@@ -473,7 +465,7 @@ export function explainStep(P, step, st = null) {
         } else if (rule === 'clueDone') {
           for (const [k, cs] of byClue(LOOP)) {
             cs.forEach((i) => dotted.add(i)); role('clue', clueCell(P, k)); role('range', P.rays[k]);
-            said.push(P.clues[k].op !== '!=' ? `the ${clueName(P, k)} would have all ${P.clues[k].op === '<=' ? 'the boxes it allows' : 'its boxes'}, so the rest of its ${P.clues[k].region ? 'region' : 'line'} would be dots` : `the ${clueName(P, k)} could not take a box at ${list([...new Set(cs)].map(N))}`);
+            said.push(`the ${clueName(P, k)} would have all its boxes, so the rest of its ${P.clues[k].region ? 'region' : 'line'} would be dots`);
           }
         } else if (rule === 'clueFull' || rule === 'clueTight') {
           for (const [k, cs] of byClue(SHADED)) {

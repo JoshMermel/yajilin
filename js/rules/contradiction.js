@@ -27,7 +27,7 @@ export function contradiction(P, st) {
     if (P.clues[k].n < 0) continue;                      // a void cell has no count
     let s = 0, u = 0;
     for (const i of P.rays[k]) { if (st.cell[i] === SHADED) s++; else if (st.cell[i] === UNKNOWN) u++; }
-    if (s > P.hi[k] || s + u < P.lo[k] || (u === 0 && s === P.ne[k])) return true;
+    if (s > P.hi[k] || s + u < P.lo[k]) return true;
   }
   if (balanceBroken(P, st)) return true;
   if (chokepointCheck(P, st)) return true;              // a single cell between two parts that both hold loop cells

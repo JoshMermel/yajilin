@@ -1,9 +1,9 @@
-// Automatic dots on inequality puzzles, one pointer per gesture, and CSV files that are not puzzles.
+// Automatic dots, one pointer per gesture, and CSV files that are not puzzles.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseCsv, compile, decodeSolution, storedSolution, SHADED, CSV_HEADER } from '../js/logic.js';
-import { reconcile, applyAutoDots, BOX, DOT } from '../js/marks.js';
+import { parseCsv, compile, storedSolution, CSV_HEADER } from '../js/logic.js';
+import { reconcile, BOX, DOT } from '../js/marks.js';
 
 globalThis.document = globalThis.document || { createElementNS: () => ({}) };
 const { Board } = await import('../js/board.js');
@@ -12,39 +12,6 @@ const root = new URL('..', import.meta.url).pathname;
 const read = (file) => fs.readFileSync(root + file, 'utf8');
 
 // ---- automatic dots
-/** A small seeded generator, so a failure repeats. */
-const random = (seed) => () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
-
-for (const id of ['ineq-8x8', 'ineq-10x10']) {
-  test(`${id}: automatic dots from an empty board, or from any of the correct boxes, never land on a box of the solution`, () => {
-    const rng = random(12345);
-    for (const raw of parseCsv(read(`data/${id}.csv`))) {
-      const P = compile(raw), sol = decodeSolution(P, P.solution);
-      const boxes = [...Array(P.N).keys()].filter((i) => P.clueAt[i] < 0 && sol.cell[i] === SHADED);
-      const subsets = [[], boxes, ...boxes.map((b) => [b]), ...boxes.map((b) => boxes.filter((x) => x !== b)),
-        ...P.rays.map((ray) => ray.filter((i) => sol.cell[i] === SHADED)),         // exactly one line's boxes: where a count is reached early
-        ...Array.from({ length: 20 }, () => boxes.filter(() => rng() < 0.5))];
-      for (const subset of subsets) {
-        const m = { cells: new Uint8Array(P.N), edges: new Uint8Array(P.numEdges), auto: new Uint8Array(P.N) };
-        for (const i of [...P.boxIdx, ...subset]) m.cells[i] = BOX;
-        applyAutoDots(P, m, true);
-        const bad = boxes.filter((i) => m.cells[i] === DOT);
-        assert.deepEqual(bad, [], `${P.name} with boxes ${subset}`);
-      }
-    }
-  });
-}
-
-test('an "at most" clue is full at its number; "at least" and "not" clues only when the line cannot take another box', () => {
-  for (const [op, dots] of [['<=', true], ['>=', false], ['!=', false], [undefined, true]]) {
-    const P = compile({ name: 't', rows: 1, cols: 6, clues: [{ r: 0, c: 0, d: 1, n: 1, ...(op ? { op } : {}) }] });
-    const m = { cells: new Uint8Array(P.N), edges: new Uint8Array(P.numEdges), auto: new Uint8Array(P.N) };
-    m.cells[2] = BOX;
-    applyAutoDots(P, m, true);
-    assert.equal(m.cells[5] === DOT, dots, `operator ${op || '='}`);      // cell 5 is on the line but not next to the box
-  }
-});
-
 test('tidying a saved position removes automatic dots without a reason and brings back none the player cleared', () => {
   const P = compile({ name: 't', rows: 5, cols: 5, clues: [{ r: 0, c: 0, d: 1, n: 1 }] });
   const m = { cells: new Uint8Array(P.N), edges: new Uint8Array(P.numEdges), auto: new Uint8Array(P.N) };
@@ -167,7 +134,7 @@ test('every CSV the app lists still parses and compiles', () => {
 
 test('a stored solution that does not solve its puzzle is not used', () => {
   for (const file of ['data/8x8.csv', 'data/hex-5x5.csv']) {
-    const raw = parseCsv(read(file))[0], other = parseCsv(read(file))[1];
+    const all = parseCsv(read(file)), raw = all.find((p) => p.solution.includes('x')), other = all.find((p) => p !== raw);   // ('x': a cell to turn into a box below)
     assert.ok(storedSolution(compile(raw)), file);
     const box = raw.solution.indexOf('x');
     for (const solution of ['', 'z'.repeat(raw.solution.length), 'x'.repeat(raw.solution.length), '#'.repeat(raw.solution.length), other.solution,
@@ -175,10 +142,6 @@ test('a stored solution that does not solve its puzzle is not used', () => {
       assert.equal(storedSolution(compile({ ...raw, solution })), null, `${file}: ${solution}`);
     }
   }
-});
-
-test('the frame experiment is not listed in the picker', () => {
-  assert.equal(JSON.parse(read('data/manifest.json')).books.find((b) => b.id === 'frame-experiment').hidden, true);
 });
 
 test('no listed book has an arrow that counts nothing: every arrow has a cell in its line that is not an arrow itself', async () => {

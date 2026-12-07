@@ -14,8 +14,7 @@ reference for how the hint system and the difficulty rating think (they are the 
   columns or, in some books, diagonals.
 - Boxes never touch each other along an edge.
 - A dot marks a cell you know is on the loop (not a box).
-- Some books change what the numbers say. A ≥, ≤ or ≠ in front of a number means at least, at most, or any count but that one. Regional
-  puzzles have no arrows: a number counts the boxes in its outlined region, and its cell is an ordinary cell.
+- Regional puzzles have no arrows: a number counts the boxes in its outlined region, and its cell is an ordinary cell.
 
 ## How the examples work
 
@@ -87,28 +86,13 @@ Hint says: "The 2↓ clue at E5 needs 2 more boxes and has 2 open cells left: al
 
 ---
 
-### clueNot
-
-*Beginner, cost 3*
-
-(inequality puzzles) a "not n" clue has one open cell left: that cell may not make the count n. With n boxes already placed it is a box; with n - 1 it is a dot
-
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=3">
-<img src="images/clueNot.png" width="480" alt="clueNot"></a>
-
-*INEQ-8X8-037, 8×8: the board after 2 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
-
-Hint says: "The ≠1← clue at B3 may not hold exactly 1 box. It has 0 boxes and one open cell, A3: a box there would make exactly 1, so it is a dot."
-
----
-
 ### clueTight
 
 *Beginner, cost 3*
 
 A clue still needs r >= 2 boxes and its open cells (not touching a box) form odd-length runs that hold exactly r boxes between them (a run of 2m - 1 cells holds m, on every other cell): boxes go on every other cell of each run, dots between them. The special case of `cluePlacements` seen at a glance; Nikoli's setters use it a lot
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=4">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=3">
 <img src="images/clueTight.png" width="480" alt="clueTight"></a>
 
 *BONUS-NOZEROS-8X8-006, 8×8: the empty board. Click the picture to open this puzzle and press Hint yourself.*
@@ -123,7 +107,7 @@ Hint says: "The 2→ clue at C5 needs 2 boxes and has exactly 3 open cells left 
 
 Two clues in a line point the same way with exactly one cell between them: that cell holds (first number - second number) boxes, so it is a box if the difference is 1 and a dot if it is 0
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=5">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=4">
 <img src="images/rangeSameOne.png" width="480" alt="rangeSameOne"></a>
 
 *BONUS-NOZEROS-8X8-003, 8×8: the empty board. Click the picture to open this puzzle and press Hint yourself.*
@@ -138,7 +122,7 @@ Hint says: "The 2↑ clue at D6 and the 1↑ clue at D4 point the same way, so t
 
 A cell with fewer than two exits cannot be on the loop: shaded
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=6">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=5">
 <img src="images/deadEnd.png" width="480" alt="deadEnd"></a>
 
 *BONUS-NOZEROS-8X8-009, 8×8: the empty board. Click the picture to open this puzzle and press Hint yourself.*
@@ -153,7 +137,7 @@ Hint says: "E4 has fewer than two ways out, so it can't be on the loop: it's a b
 
 A loop cell with exactly two exits left uses both
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=7">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=6">
 <img src="images/forcedExits.png" width="480" alt="forcedExits"></a>
 
 *BONUS-LONGWAY-8X8-035, 8×8: the board after 1 earlier hint. Click the picture to open this puzzle and press Hint yourself.*
@@ -168,7 +152,7 @@ Hint says: "A1 has only two ways out: it uses both."
 
 A neighbour has only two cells it can ever connect to (board edge and clue cells around it: a corner, clues touching diagonally, a gap between two clues): a box here would leave it one way out and it cannot be a box itself, so this cell gets a dot. Seen at a glance. Beginner since 2026-11-21: it is board geometry, and it was the only Medium step in a quarter of the 8x8 book
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=8">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=7">
 <img src="images/tightCell.png" width="480" alt="tightCell"></a>
 
 *BONUS-NOZEROS-8X8-002, 8×8: the empty board. Click the picture to open this puzzle and press Hint yourself.*
@@ -193,7 +177,7 @@ A segment joining the two ends of one path would close the loop while other loop
 
 A loop cell has three ways out and two of them lead to the two ends of one path: using both would close the loop early, so it uses the third. The same kind of step as `noEarlyClose`
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=9">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=8">
 <img src="images/sameSegmentExits.png" width="480" alt="sameSegmentExits"></a>
 
 *8X8-0399, 8×8: the board after 16 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -208,7 +192,7 @@ Hint says: "B1 has three ways out; C1 and B2 lead to the two ends of one path. U
 
 A cell has only two ways out and both lead to the two ends of one path: using them would close the loop early, so the cell is a box. The same kind of step as `noEarlyClose`
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=10">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=9">
 <img src="images/closingCell.png" width="480" alt="closingCell"></a>
 
 *BONUS-SYMMETRY-MIX-8X8-078, 8×8: the board after 21 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -227,7 +211,7 @@ A puzzle is rated Medium when the hardest thing it needs is this: two things tog
 
 **The one rule for "imagine a box or a dot in a cell"** (in the rating and in Hint it replaces the rules that each covered one kind of imagined move). Imagine a box (the cell is a dot if it breaks something) or a dot (the cell is a box) in an open cell and follow the easy rules: boxes never touch, a clue with all its boxes, a clue that needs every open cell it has left or fits its boxes exactly (`clueTight`), dead ends, forced exits. If something breaks within a few steps (boxes touch, a cell with three lines or too few ways out, a clue that has too many boxes or cannot reach its number, the loop closing early), the cell is the other way; failing that, within 12 facts an area argument counts (a part of the board cut off from the loop, an odd number of open ends), for a surcharge of 12. The chain is pruned to the facts the contradiction really depends on (forbid a derived fact; if the contradiction still follows it was not needed; several orders are tried, since the order decides which of two routes survives, and a line forced from both ends counts once). **The forced lines that are left decide the tier, the same for a box and a dot: at most 1 is Medium** (this rule), 2 or 3 Hard (`imagineLong`), 4 or more Expert (`imagineDeep`); a chain ending in an area argument is Hard at least. The step costs 8 + 5 per line + 2 per cell passed through, plus 10 per line past three (and 12 for an area argument). Of all cells, the chain with the fewest lines is taken (ties: the fewest cells, then the box). Hint tells the chain step by step, draws the forced lines dashed and marks where it breaks; `js/imagine.js`
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=25">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=24">
 <img src="images/imagine.png" width="480" alt="imagine"></a>
 
 *SPARSE-084, 8×8: the board after 13 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -242,7 +226,7 @@ Hint says: "Imagine a box at E7: F7 would be a dot, since boxes never touch; the
 
 Try every way to place the clue's boxes without two touching: a cell they all use is shaded, a cell none uses is loop
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=11">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=10">
 <img src="images/cluePlacements.png" width="480" alt="cluePlacements"></a>
 
 *SPARSE-077, 8×8: the board after 13 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -257,7 +241,7 @@ Hint says: "In every way to place the boxes of the 2↓ clue at F3 without touch
 
 `cluePlacements` that throws out placements which would strand a neighbour: boxes in them are tried against the dots they create, and a placement that leaves a cell next to a box with fewer than two exits is dropped. E.g. a 2-arrow down the right edge with room in rows 12, 14 and 20: boxes in rows 12 and 14 would leave row 13 (wall on one side) with one way out, so one box is in row 20
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=12">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=11">
 <img src="images/placementDeadEnd.png" width="480" alt="placementDeadEnd"></a>
 
 *SPARSE-069, 8×8: the board after 12 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -272,12 +256,12 @@ Hint says: "In every way to place the boxes of the 2↖ clue at D6 without touch
 
 **A what-if with a segment.** Imagine a segment missing (or drawn) next to a loop cell and add the forced lines (a loop cell with two exits uses both); if a cell is left with three lines or too few ways out, the segment is there (or is not). E.g. a dot with three ways out that cannot skip the left one without a contradiction uses it. Tiered by the lines the contradiction rests on, as Hint draws them: at most 1 Medium, 2 or 3 Hard, 4 or more Expert
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=21">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=20">
 <img src="images/segmentForcesLines.png" width="480" alt="segmentForcesLines"></a>
 
 *SPARSE-100, 8×8: the board after 26 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "If there were no line between G7 and H7, the forced lines (dashed) would leave H8 with just one way out. So the loop runs between them."
+Hint says: "Without a line between G7 and H7, the forced lines (dashed) would leave H8 with just one way out. So the loop runs between them."
 
 ---
 
@@ -287,12 +271,12 @@ Hint says: "If there were no line between G7 and H7, the forced lines (dashed) w
 
 The same imagined segment, but the forced lines close the loop early (tiered by lines in the same way)
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=21">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=20">
 <img src="images/segmentClosesLoop.png" width="480" alt="segmentClosesLoop"></a>
 
 *SPARSE-100, 8×8: the board after 28 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "If there were no line between A6 and A7, the forced lines (dashed) would close the loop early. So the loop runs between them."
+Hint says: "Without a line between A6 and A7, the forced lines (dashed) would close the loop early. So the loop runs between them."
 
 ---
 
@@ -302,7 +286,7 @@ Hint says: "If there were no line between A6 and A7, the forced lines (dashed) w
 
 Two clues in a line point the same way with two or more cells between them: those cells hold (first number - second number) boxes; use that range like a clue
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=13">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=12">
 <img src="images/rangeSame.png" width="480" alt="rangeSame"></a>
 
 *BONUS-SYMMETRIC-LAYOUT-8X8-043, 8×8: the board after 24 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -317,7 +301,7 @@ Hint says: "The 1↓ clue at D1 and the 1↓ clue at D4 point the same way, so t
 
 Two clues point at each other and so split the line into three parts: between them (seen by both) and beyond each (seen by one). When one part holds a known number of boxes (filled in, or no room for more), the other two follow (first = between + beyond second, second = between + beyond first); place them like clues
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=14">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=13">
 <img src="images/rangeFacingKnown.png" width="480" alt="rangeFacingKnown"></a>
 
 *BONUS-NOZEROS-8X8-085, 8×8: the board after 20 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -336,7 +320,7 @@ A puzzle is rated Hard when the hardest thing it needs is this: arguments about 
 
 `imagine` through 2 or 3 forced lines, or ending in an area argument (a part of the board cut off, an odd number of open ends)
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=16">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=15">
 <img src="images/imagineLong.png" width="480" alt="imagineLong"></a>
 
 *BONUS-SYMMETRY-MIX-8X8-088, 8×8: the board after 17 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -351,7 +335,7 @@ Hint says: "Imagine a box at G4: H4 would be a dot, since boxes never touch; the
 
 The easy case of `pairedEnds`: a sealed-off area has just two open ends, so they join each other, which makes their far ends the two ends of one path: nothing may join those (a segment between them, or a cell whose only two ways out they are)
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=27">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=26">
 <img src="images/twoEndsJoin.png" width="480" alt="twoEndsJoin"></a>
 
 *Y8x8_s100005_109, 8×8: the board after 44 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -364,9 +348,9 @@ Hint says: "G2 and H3 are the only open ends in their sealed-off area, so they m
 
 *Hard, cost 23*
 
-(Josh's "two gates") imagine a segment missing or a box: if that leaves one cell as the only way between two parts of the board that both hold loop cells, the loop could not get in and back out (it passes through a cell once), so it is the other way. For a part of at most 12 cells. E.g. FRAME-IRR-MIX-10x10-1: the area G2-I3 joins the board through G3 and I3, so without the segment I3-I4, G3 would be the only way in, and I3 goes down. Also part of the contradiction check, so trial and error knows it
+(Josh's "two gates") imagine a segment missing or a box: if that leaves one cell as the only way between two parts of the board that both hold loop cells, the loop could not get in and back out (it passes through a cell once), so it is the other way. For a part of at most 12 cells. E.g. on a 10x10 board with arrows only round the border, the area G2-I3 joins the board through G3 and I3, so without the segment I3-I4, G3 would be the only way in, and I3 goes down. Also part of the contradiction check, so trial and error knows it
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=16">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=15">
 <img src="images/chokepoint.png" width="480" alt="chokepoint"></a>
 
 *BONUS-SYMMETRY-MIX-8X8-088, 8×8: the board after 20 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -381,12 +365,12 @@ Hint says: "With a box at A4, the marked area (12 cells) could only be reached t
 
 `parityForces` when the area cut off is a small pocket: at most 3 open ends and 9 cells, so it can be seen at a glance
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=15">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=14">
 <img src="images/parityPocket.png" width="480" alt="parityPocket"></a>
 
 *BONUS-SYMMETRIC-LAYOUT-8X8-068, 8×8: the board after 27 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "No line between E8 and F8 would cut off an area with 3 open ends (purple), which can't be paired up. So the loop runs between them."
+Hint says: "Without a line between E8 and F8, an area would be cut off with 3 open ends (purple), which can't be paired up. So the loop runs between them."
 
 ---
 
@@ -396,12 +380,12 @@ Hint says: "No line between E8 and F8 would cut off an area with 3 open ends (pu
 
 A what-if (Hard, or Expert past 3 lines): imagine a cell shaded and follow only the lines it forces (a loop cell with two exits uses both); if some clue's line is then left without room for the boxes it still needs, the cell is a dot. Room is counted along the whole line in one pass (so long lines work, unlike `placementDeadEnd`): boxes never touch, and two cells one apart cannot both be boxes when the loop cell between them would keep fewer than two ways out. Hint: names the starved clue, the groups of cells that each hold at most one box, and draws the forced lines dashed (the column F argument of the logic-masters 20×20 puzzle)
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=20">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=19">
 <img src="images/boxStarvesClueByPlacements.png" width="480" alt="boxStarvesClueByPlacements"></a>
 
 *8X8-0398, 8×8: the board after 35 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "A box at D5 would force the dashed lines, and then the 3↓ clue at E1 could not fit its boxes: it would still need 3 more boxes, but its open cells fall into only 2 groups: {E2, E3} and {E7, E8}. A group holds at most one box (its cells touch, or the cell between two of them would be left with one way out)."
+Hint says: "A box at D5 would force the dashed lines. Then the 3↓ clue at E1 would still need 3 more boxes, but its open cells make only 2 groups, {E2, E3} and {E7, E8}, and two boxes in one group would touch or strand the cell between them. So D5 is a dot."
 
 ---
 
@@ -411,7 +395,7 @@ Hint says: "A box at D5 would force the dashed lines, and then the 3↓ clue at 
 
 A what-if (Hard, or Expert past 3 lines): `boxStarvesClueByPlacements` for a segment: imagine it drawn (or missing) next to the known loop and follow the forced lines; if the lines are fine but a clue's line is then left without room for its boxes (counted as in `boxStarvesClueByPlacements`), the segment is the other way
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=21">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=20">
 <img src="images/segmentStarvesClue.png" width="480" alt="segmentStarvesClue"></a>
 
 *SPARSE-100, 8×8: the board after 27 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -436,12 +420,12 @@ Hint says: "Without a line between B7 and B8, the forced lines would leave the 1
 
 `rangeFacingKnown` when no part is exact: how many boxes fit in each part (bounds from the room each has) still pins how many each part holds. Moved before the chain rules on 2026-11-21 (it is counting along one line)
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=28">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=27">
 <img src="images/rangeFacing.png" width="480" alt="rangeFacing"></a>
 
 *BONUS-NOZEROS-12X12-221, 12×12: the board after 42 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "The 3↓ clue at G2 and the 2↑ clue at G10 point at each other. What fits around them means the cells between hold 2 boxes, so G11 is a box and G1 is a dot."
+Hint says: "The 3↓ clue at G2 and the 2↑ clue at G10 point at each other. Counting how many boxes fit on each side, the cells between them must hold 2 boxes, so G11 is a box and G1 is a dot."
 
 ---
 
@@ -451,12 +435,12 @@ Hint says: "The 3↓ clue at G2 and the 2↑ clue at G10 point at each other. Wh
 
 Colour the board like a chessboard: the loop alternates colours, so light boxes minus dark boxes is fixed (light cells minus dark cells); with the range of the total number of boxes (known in regional puzzles) that can fix how many boxes each colour holds, and settle a whole colour's open cells. Arrow puzzles too since 2026-11-21: there the total is open, so it only fires in endgames (in about 1 puzzle in 20 to 100)
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=17">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=16">
 <img src="images/colorBalance.png" width="480" alt="colorBalance"></a>
 
 *REGIONAL-PENTOMINOES-049, 5×12: the board after 48 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "Colour the board like a chessboard: the loop alternates colours, so the boxes leave light and dark cells level, and together with the region numbers that fixes how many boxes each colour holds (light 7, dark 7). So E3 is a box."
+Hint says: "Colour the board like a chessboard. The loop alternates colours, so it uses as many light cells as dark ones. With the region numbers, that fixes how many boxes each colour holds: light 7, dark 7. So E3 is a box."
 
 ---
 
@@ -466,7 +450,7 @@ Hint says: "Colour the board like a chessboard: the loop alternates colours, so 
 
 `chokepoint` when the part cut off is larger than 12 cells
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=16">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=15">
 <img src="images/chokepointArea.png" width="480" alt="chokepointArea"></a>
 
 *BONUS-SYMMETRY-MIX-8X8-088, 8×8: the board after 22 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -481,12 +465,12 @@ Hint says: "Without a line between A4 and A5, a large area (13 cells, marked) co
 
 The loop crosses the border of any rectangle an even number of times (every loop cell has exactly two segments): when all but one crossing is settled, the last is forced. Checked for small rectangles, corner-anchored ones and full-width or full-height bands (janko.at's "parity rule 1": a row or column cut, and the quadrants of a row/column cross). Placed just before `parityForces`, so a cut is shown before a large area's count
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=18">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=17">
 <img src="images/crossingParity.png" width="480" alt="crossingParity"></a>
 
 *BONUS-ONEDIR-8X8-067, 8×8: the board after 33 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "The loop crosses the border of A1 to C4 an even number of times. 3 crossings already drawn, and the line between C4 and D4 is the last undecided one: there is a line."
+Hint says: "The loop crosses the edge of the rectangle A1 to C4 an even number of times. 3 crossings are drawn and only the one between C4 and D4 is undecided, so there is a line there."
 
 ---
 
@@ -496,7 +480,7 @@ Hint says: "The loop crosses the border of A1 to C4 an even number of times. 3 c
 
 A move (a cell shaded, a segment drawn or missing) would cut off a group of cells that can still be joined and holds an odd number of open ends (cells with one line that still need a second), which can never be completed: it is the other way. A small pocket is `parityPocket`; here the score adds 2 per open end past 3. Firings come smallest area first
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=22">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=21">
 <img src="images/parityForces.png" width="480" alt="parityForces"></a>
 
 *DIAGONAL-MIXED-8X8-090, 8×8: the board after 34 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -511,7 +495,7 @@ Hint says: "A box at C1 would cut off an area with 3 open ends (purple), which c
 
 A sealed-off area with four or six open ends: list every way to pair them up, drop those that close the loop early (e.g. joining the two ends of one little path), and see what is left in common: in every remaining pairing two ends outside the group become the two ends of one line, so a segment between them is not there. (Two open ends: `twoEndsJoin`)
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=19">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=18">
 <img src="images/pairedEnds.png" width="480" alt="pairedEnds"></a>
 
 *BONUS-NOZEROS-8X8-100, 8×8: the board after 47 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -526,12 +510,12 @@ Hint says: "However the 6 open ends of this sealed-off area pair up, C2 and B3 e
 
 **Assumes the puzzle has one solution.** A group of cells that can still be joined, all of them known loop cells, holds open ends that must be paired up through it. A pairing that can be drawn two different ways over the same cells would give two solutions (the boxes, so the clue counts, do not change), so it is not the real one; what is left may settle segments. E.g. two dots side by side between two open ends above and two below: they cannot join each other
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=24">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=23">
 <img src="images/uniqueRoute.png" width="480" alt="uniqueRoute"></a>
 
 *BONUS-SYMMETRIC-LAYOUT-8X8-098, 8×8: the board after 37 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
 
-Hint says: "Some ways to join the open ends here could be drawn two ways over the same cells (two solutions). Without those, there is a line between A3 and A4."
+Hint says: "Some ways of joining the open ends here could be drawn two different ways over the same cells, which would mean two solutions. Every way that is left has a line between A3 and A4."
 
 ---
 
@@ -545,7 +529,7 @@ A puzzle is rated Expert when the hardest thing it needs is this: what-ifs throu
 
 `imagine` through 4 or more forced lines
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=26">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=25">
 <img src="images/imagineDeep.png" width="480" alt="imagineDeep"></a>
 
 *SPARSE-098, 8×8: the board after 26 earlier hints. Click the picture to open this puzzle and press Hint yourself.*
@@ -560,7 +544,7 @@ Hint says: "Imagine a box at F3: the lines that follow (dashed), and then E1 wou
 
 Assume a cell is shaded (loop), follow the rules above to a contradiction: it is the other. The score adds 2 per step of the chain it follows (an 8-step trial costs 156, an 80-step one 300)
 
-<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=23">
+<a href="https://joshmermelstein.com/yajilin/index.html?book=armory&puzzle=22">
 <img src="images/tryCell.png" width="480" alt="tryCell"></a>
 
 *SPARSE-097, 8×8: the board after 40 earlier hints. Click the picture to open this puzzle and press Hint yourself.*

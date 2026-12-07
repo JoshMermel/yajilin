@@ -458,7 +458,7 @@ function rayOf(rows, cols, i, d, isClue) {
 }
 
 /** Build the compiled puzzle (and its solution string) from a loop, the shaded cells that stay shaded and the clue cells. */
-export function buildPuzzle(rows, cols, loop, clueDir, name = 'gen', opFor = null) {
+export function buildPuzzle(rows, cols, loop, clueDir, name = 'gen') {
   const N = rows * cols;
   const isClue = new Uint8Array(N);
   for (const i of clueDir.keys()) isClue[i] = 1;
@@ -466,7 +466,7 @@ export function buildPuzzle(rows, cols, loop, clueDir, name = 'gen', opFor = nul
   for (const [i, d] of [...clueDir.entries()].sort((x, y) => x[0] - y[0])) {
     if (d < 0) { clues.push({ r: (i / cols) | 0, c: i % cols, d: 0, n: -1 }); continue; }     // a void cell (direction -1): no arrow, no number
     const ray = rayOf(rows, cols, i, d, isClue), n = ray.filter((j) => loop.holes[j] && !isClue[j]).length;
-    clues.push({ r: (i / cols) | 0, c: i % cols, d, ...(opFor ? opFor(i, n, ray.length) : { n }) });
+    clues.push({ r: (i / cols) | 0, c: i % cols, d, n });
   }
   const P = compile({ name, rows, cols, clues });
   const st = initialState(P);
@@ -474,33 +474,6 @@ export function buildPuzzle(rows, cols, loop, clueDir, name = 'gen', opFor = nul
   for (let x = 0; x < 2 * N; x++) st.e[x] = loop.edges[x] ? E_ON : E_OFF;
   P.solution = encodeSolution(P, st);
   return P;
-}
-
-/**
- * The operators of a puzzle with "at least", "at most" and "not" clues: opFor(i, count, length) -> { n, op? } for the clue cell i whose line
- * (length cells) really holds `count` boxes. Each cell keeps its kind for the whole run (drawn on first use), so the climb sees a stable puzzle.
- * mix: the share of each kind among the clues, { ge, le, ne } (the rest are ordinary). A kind that says no more than "=" would for this line
- * (at least 0, at most the whole line, at least or at most the whole line when it is empty or full) stays ordinary: the clue is only
- * written with an operator where it is a real inequality, and a "not" clue names a count next to the real one (a near miss is the hard kind).
- */
-export function makeOpFor(rng, mix) {
-  const kinds = new Map();
-  const draw = () => {
-    const x = rng();
-    return x < mix.ge ? 'ge' : x < mix.ge + mix.le ? 'le' : x < mix.ge + mix.le + mix.ne ? (rng() < 0.5 ? 'ne-' : 'ne+') : 'eq';
-  };
-  return (i, count, len) => {
-    if (!kinds.has(i)) kinds.set(i, draw());
-    const kind = kinds.get(i);
-    if (kind === 'ge' && count > 0 && count < len) return { n: count, op: '>=' };
-    if (kind === 'le' && count > 0 && count < len) return { n: count, op: '<=' };
-    if (kind[0] === 'n') {
-      const n = kind === 'ne+' ? count + 1 : count - 1;
-      const other = n < 0 || n > len ? (kind === 'ne+' ? count - 1 : count + 1) : n;
-      if (other >= 0 && other <= len) return { n: other, op: '!=' };
-    }
-    return { n: count };
-  };
 }
 
 /**
@@ -604,9 +577,8 @@ const check = (P, upto) => (upto === BEGINNER_UPTO ? solvedByBeginnerRules(P) : 
  * Climb: the score is how many cells the rules leave undecided. A move re-aims a clue near an undecided cell or turns a
  * nearby shaded cell into a clue; it is kept if the score does not get worse.
  */
-function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density = 0.3, clump = 0.5, shadeShare = 0.55, edgeBias = null, oneDirection = false, directions = null, numbers = null, minMean = 2.0, boxRange = null, cheapFirst = null, fullBelow = null, prune = true, voids = 0, diagonal = 0, upto, maxIter = 6000, acceptU = 30, restarts = 12, tightArrows = 0, diagnose = null, name = 'gen', budgetMs = 120000, verbose = false, ops = null, minOps = 0 } = {}) {
+function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density = 0.3, clump = 0.5, shadeShare = 0.55, edgeBias = null, oneDirection = false, directions = null, numbers = null, minMean = 2.0, boxRange = null, cheapFirst = null, fullBelow = null, prune = true, voids = 0, diagonal = 0, upto, maxIter = 6000, restarts = 12, tightArrows = 0, diagnose = null, name = 'gen', budgetMs = 120000, verbose = false } = {}) {
   const t0 = Date.now();
-  const opFor = ops ? makeOpFor(rng, ops) : null;                  // ops: { ge, le, ne } shares of at-least, at-most and not clues (see makeOpFor)
   const say = (...a) => { if (verbose) console.error('  gen:', ...a); };
   const dirs = oneDirection ? [(rng() * 4) | 0] : directions;
   let loop = null;
@@ -678,7 +650,7 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
   const useCheap = (cheapFirst === null ? N >= 150 : cheapFirst) && upto === undefined;
   const fullLimit = fullBelow === null ? Math.max(20, N * 0.08) : fullBelow;
   const evaluate = () => {
-    const P = buildPuzzle(rows, cols, loop, clueDir, name, opFor);
+    const P = buildPuzzle(rows, cols, loop, clueDir, name);
     let r = useCheap ? solvedByGeneratorRules(P, cheapUpto) : check(P, upto);
     let base = r.solved ? 0 : undecidedScore(P, r.state) + 0.001;
     if (useCheap && !r.solved && base <= fullLimit) {
@@ -691,22 +663,14 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
   let cur = evaluate(), checks = 1, iter = 0;
   const dist = (a, b) => Math.abs(((a / cols) | 0) - ((b / cols) | 0)) + Math.abs((a % cols) - (b % cols));
   const canShade = (i) => gridNeighbours(rows, cols, i).every((j) => !(loop.holes[j] && !isClue[j]));
-  // Accept when the rules solve it, or leave only a small undecided region and the exhaustive solver, started from what the
-  // rules know, finds exactly one solution (a person finishes those with a little trial: the Hard tier's lookahead).
-  let triedUnique = new Set();
-  const acceptable = () => {
-    if (cur.u === 0) return true;
-    if (cur.gap > 0 || cur.u > acceptU) return false;
-    const key = [...clueDir.entries()].join(';');
-    if (triedUnique.has(key)) return false;
-    triedUnique.add(key);
-    const r = solve(cur.P, { limit: 2, state: cur.r.state, maxNodes: 20000 });
-    return r.count === 1 && !r.exceeded; // a cut-off search proves nothing about uniqueness
-  };
+  // Accept only when the rules solve it (u = 0 also means the numbers are in the requested style). Until 2026-12-07 a position the rules
+  // left a few cells short of was meant to pass when the exhaustive search proved it unique, but that path never accepted (the second check
+  // found the position already tried), so it was removed: it only ended a few climbs early, and such puzzles rate Unsolved anyway.
+  const acceptable = () => cur.u === 0;
   let bestSeen = cur;
   const oneWay = !!dirs && dirs.length === 1;
   // A climb mostly either finishes within about 2.5 * N iterations or not at all, so give up there and start over (Default recipe, 8x8 to
-  // 20x36: at most 1 in 200 finished climbs took longer; long way round, skyscraper, inequality and diagonal: about 1 in 100 or fewer). Not so
+  // 20x36: at most 1 in 200 finished climbs took longer; long way round, skyscraper and diagonal: about 1 in 100 or fewer). Not so
   // with a number style (all zeros and no zeros mostly need far longer), and one direction was not measured: those keep the full length.
   // The cooling still follows maxIter, so a climb that finishes goes exactly as it did before. Counted in iterations, so a seed gives the
   // same puzzle on any machine.
@@ -762,9 +726,8 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
   if (diagnose && (!diagnose.best || bestSeen.u < diagnose.best.u)) diagnose.best = { u: bestSeen.u, P: bestSeen.P, state: bestSeen.r.state, clues: bestSeen.P.clues.length, iterations: iter };
   say(`${iter} iterations, ${checks} checks, undecided score ${cur.u.toFixed(1)}, ${clueDir.size} clues, ${Date.now() - t0} ms`);
   if (!acceptable()) return null;
-  let puzzle = prune && cur.u === 0 ? pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budgetMs, () => checks++, fixed, numbers, minMean, opFor) : cur.P;
+  let puzzle = prune && cur.u === 0 ? pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budgetMs, () => checks++, fixed, numbers, minMean) : cur.P;
   if (!numbersOk(puzzle, numbers, minMean, boxRange)) { say('rejected: the numbers are not in the requested style'); return null; }
-  if (ops && puzzle.clues.filter((cl) => cl.op).length < minOps) { say('rejected: too few inequality clues'); return null; }
   return { puzzle, stats: { iterations: iter, checks, ms: Date.now() - t0 } };
 }
 
@@ -781,13 +744,13 @@ export function generatePuzzle(rows, cols, rng, options = {}) {
 }
 
 /** Turn clue cells back into shaded cells (where legal) while the rules still solve the puzzle. */
-function pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budgetMs, onCheck, fixed, numbers = null, minMean = 2.0, opFor = null) {
+function pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budgetMs, onCheck, fixed, numbers = null, minMean = 2.0) {
   // a hard number style ('zeros', 'twos') is a requirement of the finished puzzle: a new box must not land in an arrow's line and spoil
   // a number (before this, such a prune was rejected only at the very end, so every pruned zeros puzzle was thrown away)
   const hardStyle = numbers === 'zeros' || numbers === 'twos' || numbers === 'nozeros';
   const N = rows * cols;
   const order = shuffle([...clueDir.keys()].filter((i) => loop.holes[i]), rng);
-  let P = buildPuzzle(rows, cols, loop, clueDir, name, opFor);
+  let P = buildPuzzle(rows, cols, loop, clueDir, name);
   for (const i of order) {
     if (Date.now() - t0 > budgetMs) break;
     if (fixed && fixed[i]) continue;                                 // a planted tight arrow stays
@@ -795,7 +758,7 @@ function pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budg
     if (gridNeighbours(rows, cols, i).some((j) => loop.holes[j] && !isClue[j])) continue;
     const d = clueDir.get(i);
     clueDir.delete(i); isClue[i] = 0;
-    const Q = buildPuzzle(rows, cols, loop, clueDir, name, opFor);
+    const Q = buildPuzzle(rows, cols, loop, clueDir, name);
     if (hardStyle && numberGap(Q, numbers, minMean) > 0) { clueDir.set(i, d); isClue[i] = 1; continue; }
     onCheck();
     if (check(Q, upto).solved) P = Q;
@@ -914,8 +877,7 @@ function staysConnected(rows, cols, owner, g, x) {
 
 /**
  * One try at a regional puzzle: a loop with a unique routing and independent boxes, regions grown at random, then a climb (move a border
- * cell to the neighbouring region) until the rules leave at most `acceptU` cells undecided and the exhaustive search finishes it uniquely,
- * then pruning. Returns { puzzle, stats } or null.
+ * cell to the neighbouring region) until the rules solve it, then pruning. Returns { puzzle, stats } or null.
  * options: density (share of cells that are boxes), avgSize (average region size), spread (log-normal spread of the sizes: 0 = grown without
  * targets), minNumbered (pruning keeps at least this share of the regions numbered), maxSize, shape ('blob': grown at random; 'rows' / 'cols':
  * straight bars along every row / column, whose border cells only slide along the bar), stuck (after the climb keep removing numbers while the puzzle stays unique
@@ -944,16 +906,7 @@ function attemptRegional(rows, cols, rng, { density = 0.2, avgSize = 5, maxSize 
     return { P, r, u: r.solved ? 0 : undecidedScore(P, r.state) + 0.001 };
   };
   let cur = evaluate(), checks = 1, iter = 0;
-  const triedUnique = new Set();
-  const acceptable = () => {
-    if (cur.u === 0) return true;
-    if (cur.u > acceptU) return false;
-    const key = Array.from(owner).join('.');
-    if (triedUnique.has(key)) return false;
-    triedUnique.add(key);
-    const r = solve(cur.P, { limit: 2, state: cur.r.state, maxNodes: 20000 });
-    return r.count === 1 && !r.exceeded;
-  };
+  const acceptable = () => cur.u === 0;                      // (see attemptPuzzle: the "nearly solved and unique" path never accepted)
   const dist = (a, b) => Math.abs(((a / cols) | 0) - ((b / cols) | 0)) + Math.abs((a % cols) - (b % cols));
   for (; iter < maxIter && !acceptable() && Date.now() - t0 < budgetMs; iter++) {
     const temp = 0.6 * (1 - iter / maxIter) + 0.05;
@@ -1239,5 +1192,5 @@ export function generateSparse(rows, cols, rng, { name = 'gen', maxClues = Infin
   return best ? { puzzle: best.puzzle, stats: { clues: best.clues, tries, ms: Date.now() - t0 } } : null;
 }
 
-/** Helpers shared with js/generator_layouts.js (the symmetric and frame experiments). */
+/** Helpers shared with js/generator_layouts.js (the half-turn layout experiment). */
 export const _internals = { gridNeighbours, rayOf, undecidedScore, pickDirection, shuffle };
