@@ -204,6 +204,7 @@ function hexBoardSvg(P, sol) {
   for (let i = 0; i < P.N; i++) grid += outline(i);
   g += `<path d="${grid}" fill="#fff"/>`;
   for (const cl of P.clues) {
+    if (cl.region) continue;
     const i = cl.r * cols + cl.c, [x, y] = ctr(i);
     if (cl.n < 0) {
       g += `<polygon class="void" points="${pts(i)}" fill="${VOID_BG}"/>`;
@@ -225,14 +226,27 @@ function hexBoardSvg(P, sol) {
       g += `<line class="loop" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${INK}" stroke-width="0.14" stroke-linecap="round"/>`;
     }
   }
-  let wall = '';                           // the board's outline: every side that has no neighbour
+  let wall = '', regWall = '';                           // the board's outline, and (regional) heavy borders between regions
   for (let i = 0; i < P.N; i++) {
     const v = verts(i), r = (i / cols) | 0, c = i % cols;
+    const sides = [[v[1], v[2]], [v[2], v[3]], [v[3], v[4]], [v[4], v[5]], [v[5], v[0]], [v[0], v[1]]];
     for (let d = 0; d < 6; d++) {
       const [nr, nc] = hexStep(r, c, d);
-      if (nr >= 0 && nc >= 0 && nr < rows && nc < cols) continue;
-      const [a, b] = [[v[1], v[2]], [v[2], v[3]], [v[3], v[4]], [v[4], v[5]], [v[5], v[0]], [v[0], v[1]]][d];
-      wall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
+      if (nr < 0 || nc < 0 || nr >= rows || nc >= cols) {
+        const [a, b] = sides[d];
+        wall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
+      } else if (P.regional && d < 3 && P.regionOf[i] !== P.regionOf[nr * cols + nc]) {
+        const [a, b] = sides[d];
+        regWall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
+      }
+    }
+  }
+  if (regWall) g += `<path class="region-line" d="${regWall}" fill="none" stroke="${INK}" stroke-width="0.07" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if (P.regional) {
+    for (const cl of P.clues) {
+      if (!cl.region) continue;
+      const [x, y] = ctr(cl.r * cols + cl.c);
+      g += `<text class="num" x="${f(x)}" y="${f(y - HR * 0.28)}" font-size="0.31" font-weight="700" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" fill="${INK}" stroke="#fff" stroke-width="0.07" paint-order="stroke" stroke-linejoin="round">${cl.n}</text>`;
     }
   }
   g += `<path class="print-frame" d="${wall}" fill="none" stroke="${INK}" stroke-width="0.08" stroke-linejoin="round" stroke-linecap="round"/>`;

@@ -24,3 +24,41 @@ export function otherEnd(P, edges, cell) {
   }
   return -1;                                        // never reached: a path cannot be longer than the board
 }
+
+/**
+ * The cells of a single closed loop in order around the cycle (for the post-solve wave animation in js/board.js).
+ * Starts at `startCell` when it lies on the loop, else the first cell on the loop. Returns [] if the drawn segments
+ * do not form one simple closed cycle (empty, open paths, branches, or multiple loops).
+ */
+export function loopOrder(P, edges, startCell = -1) {
+  const deg = new Uint8Array(P.N);
+  let total = 0, first = -1;
+  for (let x = 0; x < P.numEdges; x++) {
+    if (!edges[x]) continue;
+    const a = P.edgeA[x], b = P.edgeB[x];
+    if (a < 0) return [];
+    deg[a]++; deg[b]++;
+  }
+  for (let i = 0; i < P.N; i++) {
+    if (deg[i] === 0) continue;
+    if (deg[i] !== 2) return [];
+    total++;
+    if (first < 0) first = i;
+  }
+  if (total === 0) return [];
+  const start = startCell >= 0 && startCell < P.N && deg[startCell] === 2 ? startCell : first;
+  const order = [start];
+  let prev = -1, cur = start;
+  while (order.length <= total) {
+    let next = -1;
+    for (let d = 0; d < P.K; d++) {
+      const x = P.ed[cur * P.K + d], j = P.nb[cur * P.K + d];
+      if (x >= 0 && edges[x] && j !== prev) { next = j; break; }
+    }
+    if (next < 0) return [];
+    if (next === start) return order.length === total ? order : [];
+    order.push(next);
+    prev = cur; cur = next;
+  }
+  return [];
+}

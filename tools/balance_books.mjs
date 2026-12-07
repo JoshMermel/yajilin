@@ -21,7 +21,7 @@ const root = new URL('..', import.meta.url).pathname, library = `${root}tools/li
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const only = arg('book', '') ? arg('book').split(',') : null, older = arg('from', '') ? arg('from').split(',') : [], dry = process.argv.includes('--dry-run');
 const jobs = +arg('jobs', Math.max(1, os.availableParallelism() - 1)), cache = path.resolve(root, arg('cache', 'tools/library/ratings.jsonl'));
-const EXEMPT = new Set(['bonus-intro']);                 // all Beginner by design
+const EXEMPT = new Set(['bonus-intro', 'regional-gentle']);                 // all Beginner by design
 
 const diag = (p) => p.clues.filter((c) => c.d >= 4).length;
 const kindOf = (p) => (p.clues.every((c) => c.n < 0 || c.d < 4) ? 'orthogonal' : p.clues.every((c) => c.n < 0 || c.d >= 4) ? 'diagonal' : 'both');
@@ -63,6 +63,8 @@ function sources(id) {
     return { files: /^sp(t|q|d|m)?_/, keep: (p) => p.clues.length <= SPARSE_ARROW_LIMIT[name(p)], group: name };
   }
   if (id === 'regional-mixed') return { files: /^regl_(dominoes|rooms|symmetric)_(8x8|10x10)\.csv$/, group: (p) => `${sizeKey(p)} ${regionKind(p)}` };
+  if (id === 'regional-ones') return { files: /^regl_ones_\d+x\d+\.csv$/, keep: (p) => p.clues.every((c) => c.n === 1), group: (p) => sizeKey(p) };
+  if (id === 'regional-hex') return { files: /^regl_hex_\d+x\d+\.csv$/, group: (p) => sizeKey(p) };
   if ((m = id.match(/^regional-([a-z]+)$/))) return { files: new RegExp(`^regl_${m[1]}_\\d+x\\d+\\.csv$`) };
   if ((m = id.match(/^hex-(\d+x\d+)$/))) return { files: new RegExp(`^hex/hex-${m[1]}-`) };
   return null;

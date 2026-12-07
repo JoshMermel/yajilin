@@ -664,8 +664,8 @@ test('the order a person meets the rules in: a tier at a time, cheapest first, b
   assert.ok(pos('twoEndsJoin') < pos('pairedEnds') && pos('parityPocket') < pos('parityForces'));
   assert.ok(HUMAN_ORDER.every((r) => !r.superseded && !r.virtual && !r.free));
   const tier = (id) => RULES.find((r) => r.id === id).tier;
-  for (const id of ['noEarlyClose', 'closingCell', 'sameSegmentExits', 'tightCell', 'forcedExits', 'clueTight']) assert.equal(tier(id), 'Beginner', id);
-  for (const id of ['cluePlacements', 'placementDeadEnd', 'rangeSame', 'rangeFacingKnown']) assert.equal(tier(id), 'Medium', id);
+  for (const id of ['noEarlyClose', 'closingCell', 'sameSegmentExits', 'tightCell', 'forcedExits', 'clueTight', 'regionTight']) assert.equal(tier(id), 'Beginner', id);
+  for (const id of ['cluePlacements', 'placementDeadEnd', 'regionBlocks', 'regionExit', 'regionLoopExit', 'rangeSame', 'rangeFacingKnown']) assert.equal(tier(id), 'Medium', id);
   for (const id of ['twoEndsJoin', 'parityPocket', 'chokepoint', 'rangeFacing', 'pairedEnds', 'uniqueRoute']) assert.equal(tier(id), 'Hard', id);
   for (const id of ['tryCell', 'tryEdge', 'imagineDeep']) assert.equal(tier(id), 'Expert', id);
   assert.equal(RULES.find((r) => r.id === 'forcedExits').weight, RULES.find((r) => r.id === 'deadEnd').weight);
@@ -856,10 +856,12 @@ test('chokepoint: the part reported is the smaller real side of the cut, not jus
 
 test('imagine: a region puzzle after 30 steps is told as an imagined box, step by step, ending in what breaks', () => {
   // REGL-SYMMETRIC-10x10-8 after its first 30 steps (the hint report that started the unified imagine rule: the region numbered 1 at F8 has F8 and E9 open).
+  // Leave out the later regional pattern rules so the test reaches the exact position it was written for.
+  const without = ['regionTight', 'regionBlocks', 'regionExit', 'regionLoopExit'];
   const P = compile(parseCsv(`name,rows,cols,clues,solution,rules,tier,score,boxes,regions\n${REGL_ROW}\n`)[0]);
   const st = initialState(P);
-  for (let k = 0; k < 30; k++) for (const f of nextSteps(P, st).firings) applySets(st, f.sets);
-  const r = nextSteps(P, st), G5 = cellIdx(P, 'G5');
+  for (let k = 0; k < 30; k++) for (const f of nextSteps(P, st, null, without).firings) applySets(st, f.sets);
+  const r = nextSteps(P, st, null, without), G5 = cellIdx(P, 'G5');
   assert.equal(r.rule, 'imagine');
   assert.equal(r.tier, 'Medium');
   assert.equal(r.firings.length, 1);

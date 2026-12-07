@@ -132,6 +132,18 @@ button.ghost { background: transparent; }
 .shaded { fill: var(--shaded); }
 .shaded.bad { fill: var(--shaded-bad); }
 .seg { stroke: var(--loop); stroke-linecap: round; fill: none; }
+.solve-wave {
+  fill: none; stroke: var(--color-solved); stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 0.22 1; pointer-events: none;
+  animation: solve-wave 800ms ease-in-out forwards;
+}
+@keyframes solve-wave {
+  0% { stroke-dashoffset: 0.22; opacity: 0; }
+  12% { opacity: 0.95; }
+  88% { opacity: 0.95; }
+  100% { stroke-dashoffset: -1; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .solve-wave { display: none; } }
 .dot { fill: var(--dot); }
 .dot.auto { opacity: 0.5; } /* placed automatically: goes away with its reason */
 .hover { fill: var(--cell-hover); pointer-events: none; }

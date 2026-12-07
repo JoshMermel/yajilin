@@ -25,7 +25,7 @@ import { UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF, initialState, cloneState
 import { onCount, applySets, validEdge, firing, setCell, setEdge } from './rules/position.js';
 import { contradiction } from './rules/contradiction.js';
 import { bookkeepingShadedEdges, bookkeepingEdgeEnds, bookkeepingFullCells, clueDone, clueFull, shadedNeighbor, deadEnd, forcedExits, tightCell, deadEndNeighbor, boxStarvesClue, boxStarvesClueByLines } from './rules/counting.js';
-import { clueTight, cluePlacements, placementDeadEnd, rangeSameOne, rangeSame, rangeFacingKnown, rangeFacing, regionPairs } from './rules/ranges.js';
+import { clueTight, regionTight, cluePlacements, placementDeadEnd, regionBlocks, regionExit, regionLoopExit, rangeSameOne, rangeSame, rangeFacingKnown, rangeFacing, regionPairs } from './rules/ranges.js';
 import { shadeForcesLines, shadeClosesLoop, boxStarvesClueByPlacements, boxProof, SHORT_CHAIN, shadeShortChain, segmentForcesLines, segmentClosesLoop, FEW_LINES, segmentNeeded, segmentStarvesClue, followLines, lineRoom } from './rules/lines.js';
 import { sameSegmentExits, closingCell, closingNeighbor, uniqueRoute, noEarlyClose, twoEndsJoin, pairedEndsMany } from './rules/ends.js';
 import { crossingParity, colorBalance, parityForces, POCKET_ENDS, parityPocket, CHOKE_AREA, chokepoint, chokepointArea, POCKET_AREA } from './rules/areas.js';
@@ -34,7 +34,7 @@ import { bestImagine, setFullContradiction } from './imagine.js';
 // The rules live in js/rules/, one file per family; what other modules use of them is passed on from here.
 export { applySets, oddOpenEnds, oddOpenGroup } from './rules/position.js';
 export { contradiction } from './rules/contradiction.js';
-export { rangeBounds, rangeDeduce, regionDeduce, regionPairs } from './rules/ranges.js';
+export { rangeBounds, rangeDeduce, regionDeduce, regionTight, regionBlocks, regionExit, regionLoopExit, regionPairs } from './rules/ranges.js';
 export { followLines, lineRoom, roomGroups, boxProof, hypothesisProof, SHORT_CHAIN, FEW_LINES } from './rules/lines.js';
 export { colorBalanceFirings, POCKET_ENDS, chokepointCheck, CHOKE_AREA, POCKET_AREA } from './rules/areas.js';
 
@@ -107,6 +107,7 @@ export const RULES = [
   { id: 'clueDone', tier: 'Beginner', band: 'Beginner', weight: 2, find: clueDone, label: 'a clue has all its boxes: the rest of its line is dots' },
   { id: 'clueFull', tier: 'Beginner', band: 'Beginner', weight: 2, find: clueFull, label: 'a clue needs every open cell left in its line: they are boxes' },
   { id: 'clueTight', tier: 'Beginner', band: 'Beginner', weight: 3, find: clueTight, label: 'a clue needs as many more boxes as fit in the open cells left in its line (every other cell): those are boxes, the ones between are dots' },
+  { id: 'regionTight', tier: 'Beginner', band: 'Beginner', weight: 3, find: regionTight, label: 'a region has only one way to fit its remaining boxes without touching' },
   { id: 'rangeSameOne', tier: 'Beginner', band: 'Beginner', weight: 3, find: rangeSameOne, label: 'two clues point the same way with one cell between them: the difference of their numbers (0 or 1) says if it is a box' },
   { id: 'deadEnd', tier: 'Beginner', band: 'Beginner', weight: 4, find: deadEnd, label: 'a cell with fewer than two exits is a box' },
   { id: 'forcedExits', tier: 'Beginner', band: 'Beginner', weight: 4, find: forcedExits, label: 'a loop cell with two exits left uses both' },
@@ -117,6 +118,9 @@ export const RULES = [
   { id: 'deadEndNeighbor', superseded: true, tier: 'Medium', band: 'Medium', weight: 10, find: deadEndNeighbor, label: 'a box here would strand a neighbor: this cell is a dot' },
   { id: 'cluePlacements', tier: 'Medium', band: 'Medium', weight: 12, find: cluePlacements, label: 'every way to place a clue\'s boxes includes (or leaves out) this cell' },
   { id: 'placementDeadEnd', tier: 'Medium', band: 'Medium', weight: 14, find: placementDeadEnd, label: 'every way to place a clue\'s boxes that leaves no neighbor stranded includes (or leaves out) this cell' },
+  { id: 'regionBlocks', tier: 'Medium', band: 'Medium', weight: 15, find: regionBlocks, label: 'every way to place a region\'s boxes puts a box next to this cell: it is a dot' },
+  { id: 'regionExit', tier: 'Medium', band: 'Medium', weight: 16, find: regionExit, label: 'a region\'s boxes block an adjacent cell inside it, leaving fewer than two ways out (a box) or just two (both dots)' },
+  { id: 'regionLoopExit', tier: 'Medium', band: 'Medium', weight: 18, find: regionLoopExit, label: 'a region\'s boxes block some ways out of a loop cell, forcing the remaining line(s)' },
   { id: 'shadeShortChain', superseded: true, tier: 'Hard', band: 'Medium', weight: 15, find: shadeShortChain, label: `a box here would force a couple of lines (at most ${SHORT_CHAIN} that matter) that give some cell three lines: this cell is a dot` },
   { id: 'boxStarvesClue', superseded: true, tier: 'Medium', band: 'Medium', weight: 16, find: boxStarvesClue, label: 'a box here would turn its neighbors into dots and leave a clue no room for its number of boxes: this cell is a dot' },
   { id: 'closingNeighbor', superseded: true, tier: 'Hard', band: 'Medium', weight: 20, find: closingNeighbor, label: 'a box here would turn a neighbor into a dot whose only two ways out are the ends of one path: this cell is a dot' },

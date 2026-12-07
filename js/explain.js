@@ -13,6 +13,7 @@ const clueName = (P, k) => (P.clues[k].region
 const clueCell = (P, k) => P.clues[k].r * P.cols + P.clues[k].c;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+const orList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}` : xs[0]);
 /** What a clue's line still has room for, when that is less than it needs. */
 const onlyRoomFor = (room) => `${room ? `only ${room}` : 'none'} would fit in what is left of its line`;
 const NAMED_CELLS = 4;        // up to this many cells are named in a sentence; more are called "the marked cells"
@@ -30,15 +31,17 @@ export const KEYED_ROLES = ['problem', 'path'];
 
 /** What the hint panel calls a rule (the ids are for us). */
 const RULE_NAMES = {
-  shadedNeighbor: 'Boxes never touch', clueDone: 'Clue has all its boxes', clueFull: 'Clue needs every open cell', clueTight: 'Clue fits exactly',
+  shadedNeighbor: 'Boxes never touch', clueDone: 'Clue has all its boxes', clueFull: 'Clue needs every open cell', clueTight: 'Clue fits exactly', regionTight: 'Region fits exactly',
   rangeSameOne: 'Two clues, one way', rangeSame: 'Two clues, one way', rangeFacingKnown: 'Two clues facing', rangeFacing: 'Two clues facing',
   deadEnd: 'Dead end', forcedExits: 'Only two ways out', tightCell: 'A box would strand a neighbour', noEarlyClose: 'No early close',
-  sameSegmentExits: 'Ends of one path', closingCell: 'Ends of one path', cluePlacements: 'Placing a clue\'s boxes', placementDeadEnd: 'Placing a clue\'s boxes', regionPairs: 'Two regions together',
+  sameSegmentExits: 'Ends of one path', closingCell: 'Ends of one path', cluePlacements: 'Placing a clue\'s boxes', placementDeadEnd: 'Placing a clue\'s boxes',
+  regionBlocks: 'Region forces a dot', regionExit: 'Region limits ways out', regionLoopExit: 'Region forces a line', regionPairs: 'Two regions together',
   twoEndsJoin: 'Open ends of an area', pairedEnds: 'Open ends of an area', parityPocket: 'Odd open ends', parityForces: 'Odd open ends', crossingParity: 'Crossing a border',
   colorBalance: 'Chessboard colours', chokepoint: 'Only one way in', chokepointArea: 'Only one way in',
   segmentForcesLines: 'A line would force lines', segmentClosesLoop: 'A line would close the loop', segmentStarvesClue: 'A line would starve a clue',
   boxStarvesClueByPlacements: 'A box would starve a clue', imagine: 'Imagine a move', imagineLong: 'Imagine a move (long)', imagineDeep: 'Imagine a move (very long)', tryCell: 'Trial and error', tryEdge: 'Trial and error', uniqueRoute: 'Only one solution',
   'arrow-done': 'Clue has all its boxes', 'arrow-full': 'Clue needs every open cell', 'next-to-box': 'Boxes never touch', 'no-room': 'Dead end', 'two-exits': 'Only two ways out', forced: 'Forced together',
+  'region-tight': 'Region fits exactly', 'region-placements': 'Placing a region\'s boxes', 'region-blocks': 'Region forces a dot', 'region-exit': 'Region limits ways out', 'region-loop-exit': 'Region forces a line',
 };
 export const ruleName = (id) => RULE_NAMES[id] || id;
 
@@ -279,13 +282,20 @@ export function explainStep(P, step, st = null) {
       break;
     }
     case 'colorBalance': {
-      role('range', info.cells);
       const boxes = (a) => (a[0] === a[1] ? `${a[0]}` : `${a[0]} to ${a[1]}`);
       const allBoxes = step.sets.every((x) => x[2] === SHADED), allDots = step.sets.every((x) => x[2] !== SHADED);
       const n = info.cells.length;
       const verdict = n <= NAMED_CELLS ? `So ${settled()}.`
         : allBoxes || allDots ? `So the ${n} marked cells are all ${allBoxes ? 'boxes' : 'dots'}.`
           : `That settles the ${n} marked cells: some are boxes, the others dots.`;
+      if (info.region !== undefined) {
+        if (info.clue !== undefined) { role('clue', clueCell(P, info.clue)); role('range', P.rays[info.clue]); }
+        else role('range', P.regionCells[info.region]);
+        const who = info.clue !== undefined ? `the ${clueName(P, info.clue)}` : 'the marked region';
+        text = `Colour the board like a chessboard. The loop alternates colours, so light boxes minus dark boxes stays fixed across the board. With the other regions counted, only some colour placements remain for ${who}. ${verdict}`;
+        break;
+      }
+      role('range', info.cells);
       text = `Colour the board like a chessboard. The loop alternates colours, so it uses as many light cells as dark ones. ${P.regional ? 'With the region numbers, that' : 'That'} fixes how many boxes each colour holds: light ${boxes([info.range[0] + info.diff, info.range[1] + info.diff])}, dark ${boxes(info.range)}. ${verdict}`;
       break;
     }
@@ -309,6 +319,38 @@ export function explainStep(P, step, st = null) {
       text = info.runs > 1
         ? `The ${clueName(P, k)} needs ${info.need} boxes and has exactly enough room: its open cells form ${info.runs} stretches of odd length, and in each the boxes go on every other cell, starting with the first.`
         : `The ${clueName(P, k)} needs ${info.need} ${info.need === 1 ? 'box' : 'boxes'} and has exactly ${info.cells.length} open cells left in its line, so they go on every other cell, starting at ${N(info.cells[0])}.`;
+      break;
+    }
+    case 'regionTight': {
+      const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]);
+      text = `The ${clueName(P, k)} needs ${plural(info.need, 'more box', 'more boxes')} and there is only one way to fit them without touching, so ${settled()}.`;
+      break;
+    }
+    case 'regionBlocks': {
+      const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('focus', info.cell); role('problem', info.touch);
+      text = `Every way to place the ${info.need === 1 ? 'box' : 'boxes'} of the ${clueName(P, k)} puts a box next to ${N(info.cell)} (at ${orList(info.touch.map(N))}), so ${N(info.cell)} is a dot.`;
+      break;
+    }
+    case 'regionExit': {
+      const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('problem', info.forcedNb);
+      const nb = andList(info.forcedNb.map(N));
+      if (info.rem.length < 2) {
+        role('focus', info.cell);
+        text = `In the ${clueName(P, k)}, if ${N(info.cell)} were a dot then ${nb} would have to be ${info.forcedNb.length === 1 ? 'a box' : 'boxes'}, leaving ${N(info.cell)} with ${info.rem.length === 0 ? 'no way out' : 'just one way out'}. So ${N(info.cell)} is a box.`;
+      } else {
+        role('focus', ...step.sets.map((s) => s[1])); role('problem', info.cell);
+        text = `In the ${clueName(P, k)}, either ${N(info.cell)} is a box or ${nb} ${info.forcedNb.length === 1 ? 'is a box' : 'are boxes'} (leaving ${N(info.cell)} only ${N(info.rem[0])} and ${N(info.rem[1])} as ways out): either way, ${settled()}.`;
+      }
+      break;
+    }
+    case 'regionLoopExit': {
+      const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('focus', info.cell); role('problem', info.inR);
+      const outText = info.outR.length === 1 ? `the line to ${N(info.outR[0])}` : `the lines to ${andList(info.outR.map(N))}`;
+      if (info.inR.length === 2 && info.maxInR === 1) {
+        text = `In the ${clueName(P, k)}, at least one of ${N(info.inR[0])} and ${N(info.inR[1])} is a box, so ${N(info.cell)} can use at most one of them. That leaves ${N(info.cell)} needing ${outText}.`;
+      } else {
+        text = `Every way to place the boxes of the ${clueName(P, k)} blocks at least ${info.inR.length - info.maxInR} of ${N(info.cell)}'s ways out (${andList(info.inR.map(N))}), so ${N(info.cell)} must use ${outText}.`;
+      }
       break;
     }
     case 'rangeSameOne': {

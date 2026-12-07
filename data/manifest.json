@@ -42,6 +42,14 @@
       "icon": "🗺️",
       "blurb": "No arrows: thick lines cut the board into regions, and a number says how many boxes its region holds.",
       "subs": {
+        "Gentle": {
+          "icon": "🌱",
+          "blurb": "Small Beginner regional puzzles that need only the easiest rules."
+        },
+        "All 1s": {
+          "icon": "1️⃣",
+          "blurb": "Every numbered region says 1: each region holds a single box."
+        },
         "Pentominoes": {
           "icon": "🧩",
           "blurb": "The board is cut into the twelve pentominoes, one of each."
@@ -49,6 +57,10 @@
         "Mixed": {
           "icon": "🎲",
           "blurb": "Regions that are dominoes, rectangles, or in half-turn pairs."
+        },
+        "Hex": {
+          "icon": "⬡",
+          "blurb": "Hexagonal boards cut into regions: trihexes, tetrahexes, symmetric clusters and blobs."
         }
       }
     },
@@ -438,6 +450,26 @@
       "sub": "Skyscraper"
     },
     {
+      "id": "regional-gentle",
+      "name": "Regional: gentle intro",
+      "file": "data/regional-gentle.csv",
+      "count": 100,
+      "label": "Gentle regional",
+      "group": "Regional",
+      "sub": "Gentle",
+      "blurb": "6×6 and 8×8 regional boards, every puzzle Beginner."
+    },
+    {
+      "id": "regional-ones",
+      "name": "Regional: all 1s",
+      "file": "data/regional-ones.csv",
+      "count": 100,
+      "label": "All 1s",
+      "group": "Regional",
+      "sub": "All 1s",
+      "blurb": "6×8 and 8×8 boards where every region holds one box. Medium to Expert."
+    },
+    {
       "id": "regional-pentominoes",
       "name": "Regional: pentominoes",
       "file": "data/regional-pentominoes.csv",
@@ -456,6 +488,16 @@
       "group": "Regional",
       "sub": "Mixed",
       "blurb": "8×8 and 10×10 boards. Medium to Expert."
+    },
+    {
+      "id": "regional-hex",
+      "name": "Regional: hex",
+      "file": "data/regional-hex.csv",
+      "count": 100,
+      "label": "Hex regional",
+      "group": "Regional",
+      "sub": "Hex",
+      "blurb": "6×6 and 7×7 hexagonal boards cut into regions. Beginner to Expert."
     },
     {
       "id": "hex-5x5",

@@ -83,10 +83,64 @@ test('hovering an arrow, or tapping it on a touch screen, tints the cells it cou
 
 // ---- the ring on both ends of the line under the pointer (js/lineends.js)
 {
-  const { otherEnd } = await import('../js/lineends.js');
+  const { otherEnd, loopOrder } = await import('../js/lineends.js');
   // a 4x4 board with no clues: edge 2a joins cell a to the right, 2a+1 joins it to the one below
   const P = compile({ name: 'ends', rows: 4, cols: 4, clues: [] });
   const draw = (...pairs) => { const e = new Uint8Array(32); for (const [a, b] of pairs) e[b === a + 1 ? 2 * a : 2 * a + 1] = 1; return e; };
+
+  test('loopOrder: walks a single closed loop from startCell on square and hex boards, and rejects non-cycles', () => {
+    const cycle = draw([0, 1], [1, 5], [4, 5], [0, 4]);
+    const ord = loopOrder(P, cycle, 5);
+    assert.equal(ord.length, 4);
+    assert.equal(ord[0], 5);
+    assert.deepEqual([...ord].sort((a, b) => a - b), [0, 1, 4, 5]);
+    // default startCell falls back to the first loop cell
+    assert.equal(loopOrder(P, cycle)[0], 0);
+    // open path, branch, and two disjoint cycles all return []
+    assert.deepEqual(loopOrder(P, draw([0, 1], [1, 2])), []);
+    assert.deepEqual(loopOrder(P, draw([0, 1], [1, 5], [4, 5], [0, 4], [1, 2])), []);
+    assert.deepEqual(loopOrder(P, draw([0, 1], [1, 5], [4, 5], [0, 4], [10, 11], [11, 15], [14, 15], [10, 14])), []);
+    // hex board solution forms one closed loop
+    const hexP = compile(parseCsv(fs.readFileSync(`${root}data/hex-5x5.csv`, 'utf8'))[0]);
+    const sol = decodeSolution(hexP, hexP.solution);
+    const hexEdges = Uint8Array.from(sol.e, (v) => (v === E_ON ? 1 : 0));
+    const hexOrd = loopOrder(hexP, hexEdges);
+    let expected = 0;
+    for (let i = 0; i < hexP.N; i++) if (hexP.clueAt[i] < 0 && sol.cell[i] !== SHADED) expected++;
+    assert.equal(hexOrd.length, expected);
+    assert.equal(new Set(hexOrd).size, expected);
+  });
+
+  test('Board.playSolveWave draws a solve-wave path that survives hover re-renders and clears on setPuzzle/clearSolveWave', () => {
+    const sqP = compile(parseCsv(fs.readFileSync(`${root}data/8x8.csv`, 'utf8'))[0]);
+    const sol = decodeSolution(sqP, sqP.solution);
+    const marks = { cells: new Uint8Array(sqP.N), edges: Uint8Array.from(sol.e, (v) => (v === E_ON ? 1 : 0)), auto: new Uint8Array(sqP.N) };
+    for (let i = 0; i < sqP.N; i++) if (sqP.clueAt[i] < 0 && sol.cell[i] === SHADED) marks.cells[i] = 1;
+    const el = stubEl(), b = new Board(el, {});
+    b.setPuzzle(sqP);
+    b.render(marks, { clueState: clueStates(sqP, marks), badShaded: new Set() });
+    assert.equal(count(el.innerHTML, /class="solve-wave"/g), 0);
+    b.playSolveWave();
+    assert.equal(count(el.innerHTML, /class="solve-wave"/g), 1);
+    b.setHover(0);                                          // hover re-renders innerHTML without dropping the wave
+    assert.equal(count(el.innerHTML, /class="solve-wave"/g), 1);
+    b.clearSolveWave();
+    b.render(marks, { clueState: clueStates(sqP, marks), badShaded: new Set() });
+    assert.equal(count(el.innerHTML, /class="solve-wave"/g), 0);
+    // hex board wave
+    const hexP = compile(parseCsv(fs.readFileSync(`${root}data/hex-5x5.csv`, 'utf8'))[0]);
+    const hSol = decodeSolution(hexP, hexP.solution);
+    const hMarks = { cells: new Uint8Array(hexP.N), edges: Uint8Array.from(hSol.e, (v) => (v === E_ON ? 1 : 0)), auto: new Uint8Array(hexP.N) };
+    for (let i = 0; i < hexP.N; i++) if (hexP.clueAt[i] < 0 && hSol.cell[i] === SHADED) hMarks.cells[i] = 1;
+    b.setPuzzle(hexP);
+    b.render(hMarks, { clueState: clueStates(hexP, hMarks), badShaded: new Set() });
+    assert.equal(count(el.innerHTML, /class="solve-wave"/g), 0);
+    b.playSolveWave();
+    assert.equal(count(el.innerHTML, /class="solve-wave"/g), 1);
+    b.setPuzzle(hexP);
+    b.render(hMarks, { clueState: clueStates(hexP, hMarks), badShaded: new Set() });
+    assert.equal(count(el.innerHTML, /class="solve-wave"/g), 0);
+  });
 
   test('otherEnd: the far end of a plain line, from either end', () => {
     const e = draw([0, 1], [1, 2], [2, 6], [6, 10]);      // 0 - 1 - 2, down to 6, down to 10

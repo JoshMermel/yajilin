@@ -7,7 +7,8 @@
 //   2. Aim arrows at it: turn holes into arrow cells (a direction and the number of boxes along that line), most useful first, until the puzzle
 //      (arrows + boxes + loop) has exactly one solution.
 //   3. Prune: turn arrows back into boxes while the solution stays unique.
-import { compile, initialState, cloneState, propagate, solve, encodeSolution, emptyLineArrows, SHADED, LOOP, UNKNOWN, E_UNKNOWN, E_ON, E_OFF, hexStep } from './logic.js';
+import { compile, initialState, cloneState, propagate, solve, encodeSolution, emptyLineArrows, mergeBlankRegions, SHADED, LOOP, UNKNOWN, E_UNKNOWN, E_ON, E_OFF, hexStep, hexSymmetries } from './logic.js';
+import { hexDifficulty } from './hexhint.js';
 
 const shuffle = (arr, rng) => { for (let i = arr.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
 
@@ -280,4 +281,196 @@ export function generateHex(rows, cols, rng, { name = 'hex', maxNodes = 100000, 
 
 /** The solution of a generated puzzle as a list of the cells that are boxes (for display). */
 export const boxCells = (P) => { const out = []; for (let i = 0; i < P.N; i++) if (P.solution[i] === 'x') out.push(i); return out; };
+
+/** Build a compiled hex regional puzzle (with encoded solution) from a loop state, region owner array, and numbered-region flags. */
+export function buildHexRegionalPuzzle(rows, cols, holes, loopState, owner, numbered, name = 'hex-reg') {
+  const N = rows * cols;
+  let R = 0;
+  for (const g of owner) if (g + 1 > R) R = g + 1;
+  const cells = Array.from({ length: R }, () => []);
+  owner.forEach((g, i) => cells[g].push(i));
+  const clues = [];
+  cells.forEach((list, g) => {
+    if (!list.length || !numbered[g]) return;
+    const i = list[0];
+    clues.push({ r: (i / cols) | 0, c: i % cols, d: 0, n: list.filter((j) => holes.has(j)).length, region: true });
+  });
+  clues.sort((a, b) => a.r - b.r || a.c - b.c);
+  const P = compile({ name, grid: 'hex', rows, cols, clues, regions: Array.from(owner) });
+  const st = initialState(P);
+  for (let i = 0; i < N; i++) st.cell[i] = holes.has(i) ? SHADED : LOOP;
+  for (let x = 0; x < P.numEdges; x++) st.e[x] = loopState.e[x] === E_ON ? E_ON : E_OFF;
+  P.solution = encodeSolution(P, st);
+  return P;
+}
+
+function renumberRegions(owner) {
+  const map = new Map(), out = new Int16Array(owner.length);
+  owner.forEach((g, i) => { if (!map.has(g)) map.set(g, map.size); out[i] = map.get(g); });
+  return out;
+}
+
+/** Connected hex regions grown from random seeds (min size 2, max size `maxSize`). */
+export function growHexRegions(rows, cols, rng, { avgSize = 3.5, maxSize = 6 } = {}) {
+  const N = rows * cols, adj = hexAdjacency(rows, cols), owner = new Int16Array(N).fill(-1);
+  const count = Math.max(2, Math.round(N / avgSize)), size = new Int16Array(count);
+  const seeds = shuffle([...Array(N).keys()], rng).slice(0, count);
+  seeds.forEach((i, g) => { owner[i] = g; size[g] = 1; });
+  let active = seeds.map((_, g) => g), left = N - count;
+  while (left > 0) {
+    if (!active.length) {
+      for (let i = 0; i < N; i++) {
+        if (owner[i] >= 0) continue;
+        const near = adj[i].map((j) => owner[j]).filter((g) => g >= 0);
+        if (!near.length) continue;
+        const g = near.reduce((a, b) => (size[a] <= size[b] ? a : b));
+        owner[i] = g; size[g]++; left--;
+      }
+      continue;
+    }
+    const q = (rng() * active.length) | 0, g = active[q], free = [];
+    for (let i = 0; i < N; i++) if (owner[i] === g) for (const j of adj[i]) if (owner[j] < 0) free.push(j);
+    if (!free.length || size[g] >= maxSize) { active.splice(q, 1); continue; }
+    const j = free[(rng() * free.length) | 0];
+    owner[j] = g; size[g]++; left--;
+  }
+  for (let i = 0; i < N; i++) {
+    if (size[owner[i]] > 1) continue;
+    const near = adj[i].map((j) => owner[j]).filter((g) => g !== owner[i]);
+    if (near.length) { const to = near.reduce((a, b) => (size[a] <= size[b] ? a : b)); size[owner[i]]--; owner[i] = to; size[to]++; }
+  }
+  return renumberRegions(owner);
+}
+
+/** Symmetric hex regions paired under hexSymmetries(rows, cols)[1]. */
+export function growHexSymmetric(rows, cols, rng, { avgSize = 3.5, maxSize = 6 } = {}) {
+  const N = rows * cols, adj = hexAdjacency(rows, cols), owner = new Int16Array(N).fill(-1);
+  const sym = hexSymmetries(rows, cols)[1];
+  const img = (i) => { const [r, c] = sym.cell((i / cols) | 0, i % cols); return r * cols + c; };
+  const size = [], twin = []; let next = 0;
+  const addReg = (cells, self) => { const g = next++; size.push(0); twin.push(self ? g : g + 1); for (const i of cells) { owner[i] = g; size[g]++; } return g; };
+  const target = Math.max(2, Math.round(avgSize));
+  const seedPair = () => {
+    const cand = []; for (let i = 0; i < N; i++) if (owner[i] < 0 && img(i) !== i && owner[img(i)] < 0) cand.push(i);
+    if (!cand.length) return false;
+    const x = cand[(rng() * cand.length) | 0];
+    const a = addReg([x], false), b = addReg([img(x)], false); twin[a] = b; twin[b] = a;
+    return true;
+  };
+  for (let k = 0; k < Math.max(1, Math.round(N / (2 * target))); k++) seedPair();
+  for (let guard = 0; owner.some((g) => g < 0) && guard < 50000; guard++) {
+    const grow = [];
+    for (let g = 0; g < next; g++) if (g <= twin[g] && size[g] < (rng() < 0.15 ? maxSize : target + 1)) grow.push(g);
+    let moved = false;
+    for (const g of shuffle(grow, rng)) {
+      const fr = [];
+      for (let i = 0; i < N; i++) if (owner[i] === g) for (const j of adj[i]) if (owner[j] < 0 && owner[img(j)] < 0 && j !== img(j)) fr.push(j);
+      if (!fr.length) continue;
+      const j = fr[(rng() * fr.length) | 0];
+      owner[j] = g; size[g]++; owner[img(j)] = twin[g]; size[twin[g]]++;
+      moved = true; break;
+    }
+    if (!moved && !seedPair()) break;
+  }
+  for (let i = 0; i < N; i++) if (owner[i] < 0) { const j = adj[i].find((x) => owner[x] >= 0); if (j !== undefined) { owner[i] = owner[j]; if (owner[img(i)] < 0) owner[img(i)] = owner[img(j)] >= 0 ? owner[img(j)] : owner[j]; } }
+  return renumberRegions(owner);
+}
+
+/** Polyhex tiling of a hex board by connected k-hex regions (k = 3 trihexes, k = 4 tetrahexes). */
+export function tilePolyhex(rows, cols, rng, k = 3, maxNodes = 80000) {
+  const N = rows * cols, adj = hexAdjacency(rows, cols);
+  if (N % k) return null;
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const owner = new Int16Array(N).fill(-1);
+    let nodes = 0, next = 0;
+    const pieces = (c) => {
+      let level = new Map([[String(c), [c]]]);
+      for (let size = 1; size < k; size++) {
+        const grown = new Map();
+        for (const cells of level.values()) for (const i of cells) for (const j of adj[i]) {
+          if (owner[j] >= 0 || cells.includes(j)) continue;
+          const nc = [...cells, j].sort((a, b) => a - b), key = nc.join(',');
+          if (!grown.has(key)) grown.set(key, nc);
+        }
+        level = grown;
+      }
+      return [...level.values()];
+    };
+    const pocketsOk = () => {
+      const seen = new Uint8Array(N);
+      for (let i = 0; i < N; i++) {
+        if (owner[i] >= 0 || seen[i]) continue;
+        let sz = 0; const st = [i]; seen[i] = 1;
+        while (st.length) { const x = st.pop(); sz++; for (const j of adj[x]) if (owner[j] < 0 && !seen[j]) { seen[j] = 1; st.push(j); } }
+        if (sz % k) return false;
+      }
+      return true;
+    };
+    const rec = () => {
+      let c = 0; while (c < N && owner[c] >= 0) c++;
+      if (c === N) return true;
+      if (++nodes > maxNodes) return false;
+      for (const cells of shuffle(pieces(c), rng)) {
+        for (const i of cells) owner[i] = next;
+        next++;
+        if (pocketsOk() && rec()) return true;
+        next--;
+        for (const i of cells) owner[i] = -1;
+        if (nodes > maxNodes) return false;
+      }
+      return false;
+    };
+    if (rec()) return renumberRegions(owner);
+  }
+  return null;
+}
+
+/**
+ * Generate one Hex Regional puzzle: find a unique-routing hex loop (findHoles), lay regions over it until hexDifficulty solves it
+ * (proving uniqueness and human/hint solvability), then prune region numbers while it stays solvable.
+ * kind: 'blobs' | 'symmetric' | 'trihex' | 'tetrahex'. Returns { puzzle, difficulty, stats } or null.
+ */
+export function generateHexRegional(rows, cols, rng, { name = 'hex-reg', kind = 'blobs', avgSize = 3.5, maxSize = 6, minHoleShare = 0.24, keep = 0, mergeBlanks = true, budgetMs = 30000, layoutTries = 24 } = {}) {
+  const t0 = Date.now(), deadline = t0 + budgetMs;
+  const makeLayout = () => (kind === 'trihex' ? tilePolyhex(rows, cols, rng, 3) : kind === 'tetrahex' ? tilePolyhex(rows, cols, rng, 4) : kind === 'symmetric' ? growHexSymmetric(rows, cols, rng, { avgSize, maxSize }) : growHexRegions(rows, cols, rng, { avgSize, maxSize }));
+  while (Date.now() < deadline) {
+    const holes = findHoles(rows, cols, rng, { minHoleShare, deadline: Math.min(deadline, Date.now() + 8000) });
+    if (!holes) return null;
+    const lr = loopCount(rows, cols, holes, { limit: 1 });
+    if (lr.count !== 1) continue;
+    const loopState = lr.solutions[0];
+    for (let lt = 0; lt < layoutTries && Date.now() < deadline; lt++) {
+      const owner = makeLayout();
+      if (!owner) break;
+      const nReg = Math.max(...owner) + 1;
+      const numbered = new Uint8Array(nReg).fill(1);
+      let P = buildHexRegionalPuzzle(rows, cols, holes, loopState, owner, numbered, name);
+      let diff = hexDifficulty(P);
+      if (!diff) continue;
+      // prune region numbers while hexDifficulty still solves it
+      let left = nReg;
+      for (const g of shuffle([...Array(nReg).keys()], rng)) {
+        if (Date.now() > deadline || left - 1 < keep * nReg) break;
+        numbered[g] = 0;
+        const Q = buildHexRegionalPuzzle(rows, cols, holes, loopState, owner, numbered, name);
+        const dq = hexDifficulty(Q);
+        if (dq) { P = Q; diff = dq; left--; } else numbered[g] = 1;
+      }
+      if (mergeBlanks && kind === 'blobs') {
+        const m = mergeBlankRegions(rows, cols, owner, (g) => !!numbered[g], true);
+        if (m.merged) {
+          const owner2 = Int16Array.from(m.regions), num2 = new Uint8Array(Math.max(...owner2) + 1);
+          numbered.forEach((v, g) => { if (v) num2[m.idOf(g)] = 1; });
+          const Q = buildHexRegionalPuzzle(rows, cols, holes, loopState, owner2, num2, name);
+          const dq = hexDifficulty(Q);
+          if (dq) { P = Q; diff = dq; }
+        }
+      }
+      P.rules = 'hex-regional'; P.tier = diff.tier; P.score = diff.score;
+      return { puzzle: P, difficulty: diff, stats: { kind, regions: P.regionCells.length, numbered: P.clues.length, boxes: holes.size, ms: Date.now() - t0 } };
+    }
+  }
+  return null;
+}
+
 export { SHADED, E_ON };

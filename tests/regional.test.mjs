@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compile, initialState, solve, decodeSolution, checkSolved, cluesToString, cluesFromString, parseCsv, toCsv, toCsvRow, puzzleHash, SHADED, LOOP, UNKNOWN } from '../js/logic.js';
-import { rate, solvedByRules, regionDeduce } from '../js/rating.js';
+import { compile, initialState, solve, decodeSolution, checkSolved, cluesToString, cluesFromString, parseCsv, toCsv, toCsvRow, puzzleHash, SHADED, LOOP, UNKNOWN, E_ON, E_OFF } from '../js/logic.js';
+import { rate, solvedByRules, regionDeduce, regionTight, regionBlocks, regionExit, regionLoopExit, contradiction } from '../js/rating.js';
 import { generateRegional, growRegions, makeRng } from '../js/generator.js';
 
 // Regional puzzles (experiment): no arrows, no clue cells; the board is cut into regions (`regions`, one id per cell) and a region clue
@@ -111,10 +111,11 @@ import { nextSteps } from '../js/rating.js';
 // the Regional books (data/regional-*.csv): `per` puzzles from the start of each, so the tests stay quick as the books grow
 const manifest = JSON.parse(fs.readFileSync(new URL('../data/manifest.json', import.meta.url), 'utf8'));
 const regionalBooks = manifest.books.filter((b) => b.group === 'Regional');
-const book = (per = Infinity) => regionalBooks.flatMap((b) => parseCsv(fs.readFileSync(new URL(`../${b.file}`, import.meta.url), 'utf8')).slice(0, per).map((p) => compile(p)));
+const squareRegionalBooks = regionalBooks.filter((b) => b.id !== 'regional-hex');
+const book = (per = Infinity) => squareRegionalBooks.flatMap((b) => parseCsv(fs.readFileSync(new URL(`../${b.file}`, import.meta.url), 'utf8')).slice(0, per).map((p) => compile(p)));
 
 test('a quarter turn keeps a regional puzzle the same puzzle: regions turn with the board, and the rotated board is solved by the same rules', () => {
-  assert.equal(regionalBooks.length, 2, 'the Regional books are in the manifest');
+  assert.equal(regionalBooks.length, 5, 'the Regional books are in the manifest');
   for (const P of book(1)) {                                              // the first puzzle of each book (12x5 pentominoes too: not square)
     const R = rotated(P, 'h');
     assert.ok(R.regional && R.rows === P.cols && R.cols === P.rows);
@@ -156,24 +157,114 @@ test('hints and printing know regions', () => {
 
 import { colorBalanceFirings, regionPairs } from '../js/rating.js';
 
-test('the regional rules (regionDeduce, colour balance, region pairs) never contradict the solution, on random partly filled boards', () => {
+test('the regional rules (regionTight, regionBlocks, regionExit, regionLoopExit, colour balance, region pairs) never contradict the solution, on random partly filled boards', () => {
   const rng = makeRng(11);
-  let fired = 0;
-  for (const P of book(6)) {
+  const counts = {};
+  const checks = [
+    ['regionTight', regionTight],
+    ['regionBlocks', regionBlocks],
+    ['regionExit', regionExit],
+    ['regionLoopExit', regionLoopExit],
+    ['colorBalance', colorBalanceFirings],
+    ['regionPairs', regionPairs],
+  ];
+  for (const P of book(8)) {
     const sol = decodeSolution(P, P.solution);
     for (let t = 0; t < 40; t++) {
       const st = initialState(P);
       const reveal = rng() * 0.8;                                           // how much of the solution is already filled in
       for (let i = 0; i < P.N; i++) if (rng() < reveal) st.cell[i] = sol.cell[i] === SHADED ? SHADED : LOOP;
-      for (const find of [colorBalanceFirings, regionPairs]) {
-        for (const f of find(P, st)) for (const [, i, v] of f.sets) {
-          fired++;
-          assert.equal(v === SHADED, sol.cell[i] === SHADED, `${P.name}: a cell the rule decides is wrong`);
+      for (let x = 0; x < P.numEdges; x++) if (rng() < reveal * 0.5 && sol.e[x] === E_ON) st.e[x] = E_ON;
+      for (const [id, find] of checks) {
+        for (const f of find(P, st)) {
+          counts[id] = (counts[id] || 0) + 1;
+          const ex = explainStep(P, { rule: id, tier: 'Medium', weight: 10, sets: f.sets, info: f.info }, st);
+          assert.ok(ex.text.length > 15 && !/undefined|NaN/.test(ex.text), `${id}: ${ex.text}`);
+          for (const [kind, i, v] of f.sets) {
+            if (kind === 'c') assert.equal(v === SHADED, sol.cell[i] === SHADED, `${P.name} ${id}: cell ${i} is wrong`);
+            else assert.equal(v === E_ON, sol.e[i] === E_ON, `${P.name} ${id}: edge ${i} is wrong`);
+          }
         }
       }
     }
   }
-  assert.ok(fired > 100, `the rules fired ${fired} times`);
+  for (const [id] of checks) assert.ok(counts[id] > 0, `${id} fired 0 times (${JSON.stringify(counts)})`);
+});
+
+test('regionTight (Beginner): unique packing of >= 2 boxes settles an L-tromino, T-tetromino or X-pentomino at a glance', () => {
+  // 4x4 with a 3-cell L-tromino (region 0: cells 0, 1, 4) needing 2 boxes -> 1 and 4 are boxes, 0 is a dot
+  const P = compile({ name: 'rt', rows: 4, cols: 4, clues: [G(0, 0, 2)], regions: REGIONS });
+  const fs = regionTight(P, initialState(P));
+  assert.equal(fs.length, 1);
+  assert.deepEqual(fs[0].sets.sort((a, b) => a[1] - b[1]), [['c', 0, LOOP], ['c', 1, SHADED], ['c', 4, SHADED]]);
+  assert.match(explainStep(P, { rule: 'regionTight', tier: 'Beginner', weight: 3, sets: fs[0].sets, info: fs[0].info }).text, /only one way to fit them/);
+  // 2x2 region (region 2: cells 5, 6, 9, 10) needing 2 boxes has TWO diagonal placements -> not tight
+  const Q = compile({ name: 'rt2', rows: 4, cols: 4, clues: [G(1, 1, 2)], regions: REGIONS });
+  assert.equal(regionTight(Q, initialState(Q)).length, 0);
+});
+
+test('regionBlocks (Medium): an outside cell touching a box in every placement of a region is a dot', () => {
+  // 4x4: region 0 is L-tromino (0, 1, 4) with clue 1; with corner cell 0 known to be LOOP, the box is at 1 or 4.
+  // Cell 5 (B2, in region 2) touches BOTH 1 and 4, so B2 must be a dot.
+  const P = compile({ name: 'rb', rows: 4, cols: 4, clues: [G(0, 0, 1)], regions: REGIONS });
+  const st = initialState(P);
+  st.cell[0] = LOOP;
+  const fs = regionBlocks(P, st);
+  assert.equal(fs.length, 1);
+  assert.deepEqual(fs[0].sets, [['c', 5, LOOP]]);
+  assert.match(explainStep(P, { rule: 'regionBlocks', tier: 'Medium', weight: 15, sets: fs[0].sets, info: fs[0].info }).text, /puts a box next to B2 \(at B1 or A2\), so B2 is a dot\./);
+});
+
+test('regionExit (Medium): a 1-domino in a corner forces a box, a 1-domino on an edge forces outside dots, and a 2x2 with 2 boxes surrounds itself with dots', () => {
+  // Corner 1-domino: (0,0)-(0,1) on a 4x4 -> (0,0) has only (1,0) outside the domino -> (0,0) is a box
+  const regCorner = [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+  const P1 = compile({ name: 're1', rows: 4, cols: 4, clues: [G(0, 0, 1)], regions: regCorner });
+  const f1 = regionExit(P1, initialState(P1));
+  assert.ok(f1.some((f) => f.sets.some(([, i, v]) => i === 0 && v === SHADED)), 'corner cell of 1-domino is a box');
+  const boxStep = f1.find((f) => f.info.rem.length < 2);
+  assert.match(explainStep(P1, { rule: 'regionExit', tier: 'Medium', weight: 16, sets: boxStep.sets, info: boxStep.info }).text, /if A1 were a dot then B1 would have to be a box.*So A1 is a box\./);
+
+  // Interior 2x2 with 2 boxes (region 2: cells 5, 6, 9, 10 in 4x4 REGIONS) -> all 8 orthogonal neighbours are dots!
+  const P2 = compile({ name: 're2', rows: 4, cols: 4, clues: [G(1, 1, 2)], regions: REGIONS });
+  const f2 = regionExit(P2, initialState(P2));
+  const dots = [...new Set(f2.flatMap((f) => f.sets.filter(([, , v]) => v === LOOP).map(([, i]) => i)))].sort((a, b) => a - b);
+  assert.deepEqual(dots, [1, 2, 4, 7, 8, 11, 13, 14], 'all 8 neighbours of a 2x2 with clue 2 are dots');
+  assert.match(explainStep(P2, { rule: 'regionExit', tier: 'Medium', weight: 16, sets: f2[0].sets, info: f2[0].info }).text, /either B2 is a box or C2 and B3 are boxes.*either way,/);
+});
+
+test('regionLoopExit (Medium): a dot with 3 exits where 2 enter a 1-region must use the 3rd exit', () => {
+  // 4x4: region 0 is L-tromino (0, 1, 4) with clue 1; cell 0 is LOOP, so one of {1, 4} is a box.
+  // Cell 5 (B2) is LOOP and edge B2-C2 is ruled out, leaving 3 exits: B1 (1), A2 (4), B3 (9).
+  // Since at least one of B1, A2 is a box, B2 can use at most one of them -> B2-B3 (edge 2*5+1 = 11) is forced ON.
+  const P = compile({ name: 'rle', rows: 4, cols: 4, clues: [G(0, 0, 1)], regions: REGIONS });
+  const st = initialState(P);
+  st.cell[0] = LOOP;
+  st.cell[5] = LOOP;
+  st.e[2 * 5] = E_OFF;                                             // rule out B2-C2
+  const fs = regionLoopExit(P, st);
+  assert.equal(fs.length, 1);
+  assert.deepEqual(fs[0].sets, [['e', 2 * 5 + 1, E_ON]]);
+  assert.match(explainStep(P, { rule: 'regionLoopExit', tier: 'Medium', weight: 18, sets: fs[0].sets, info: fs[0].info }).text, /at least one of B1 and A2 is a box, so B2 can use at most one of them\. That leaves B2 needing the line to B3\./);
+});
+
+test('per-region colour balance narrows a single region and detects impossible colour parity', () => {
+  // 4x4 (8 light, 8 dark, D = 0), two regions:
+  //   region 0 = {0(L), 1(D), 4(D)} (L-tromino) with clue 1 -> diff in {-1 (dark box), +1 (light box)}
+  //   region 1 = rest (13 cells) with 1 light box already fixed at 15 (3,3: L) and all other cells LOOP -> diff = +1
+  // Overall D = 0 requires region 0 to have diff = -1 -> its box cannot be on light cell 0, so cell 0 is LOOP!
+  const regions = [0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+  const P = compile({ name: 'rcb', rows: 4, cols: 4, clues: [G(0, 0, 1), G(0, 2, 1)], regions });
+  const st = initialState(P);
+  st.cell[15] = SHADED;
+  for (let i = 0; i < 16; i++) if (regions[i] === 1 && i !== 15) st.cell[i] = LOOP;
+  const fs = colorBalanceFirings(P, st);
+  assert.ok(fs.some((f) => f.sets.some(([, i, v]) => i === 0 && v === LOOP)), 'cell 0 (light) is forced to LOOP');
+  const regStep = fs.find((f) => f.info.region === 0) || fs[0];
+  const ex = explainStep(P, { rule: 'colorBalance', tier: 'Hard', weight: 50, sets: regStep.sets, info: regStep.info }, st);
+  assert.match(ex.text, /\. So A1 is a dot\.$/);
+  // Putting the box at light cell 0 makes D = +2 != 0 -> balanceBroken catches it!
+  st.cell[0] = SHADED;
+  assert.equal(contradiction(P, st), true);
 });
 
 test('colour balance fixes a board that is level: a 2x2 puzzle-sized example', () => {
@@ -222,4 +313,108 @@ test('no two neighbouring regions are both without a number in a generated puzzl
   const made = generateRegional(6, 6, makeRng(5), { name: 'm', density: 0.2, avgSize: 4, maxSize: 9, spread: 0.6, minNumbered: 0.4, budgetMs: 60000 });
   assert.ok(made, 'a puzzle was generated');
   assert.ok(clean(made.puzzle), 'the generated puzzle has no two neighbouring regions without a number');
+});
+
+import { symmetryKey, colName } from '../js/logic.js';
+import { generateHexRegional } from '../js/generator_hex.js';
+import { hexNextStep, describeHexStep, applyHexStep, hexDifficulty } from '../js/hexhint.js';
+
+test('hex regional: CSV round-trip, mergeBlankRegions, symmetryKey, board/print SVG, and step-by-step hex hints', async () => {
+  // 2x4 hex grid: odd-r neighbours (0,1) touches (1,0),(1,1); check hex mergeBlankRegions
+  const merged = mergeBlankRegions(2, 4, [0, 1, 2, 3, 0, 1, 2, 3], (g) => g === 3, true);
+  assert.equal(merged.merged, 2);
+  assert.deepEqual(merged.regions, [0, 0, 0, 1, 0, 0, 0, 1]);
+
+  let made = null;
+  for (let seed = 1; seed <= 8 && !made; seed++) {
+    const r = generateHexRegional(6, 6, makeRng(seed), { kind: 'trihex', budgetMs: 20000 });
+    if (r) made = r;
+  }
+  assert.ok(made, 'generated a 6x6 hex regional puzzle');
+  const P = made.puzzle;
+  assert.equal(P.grid, 'hex');
+  assert.ok(P.regional && P.clues.every((c) => c.region));
+
+  // CSV round-trip & symmetryKey
+  const csv = toCsv([P]);
+  assert.ok(csv.split('\n')[0].endsWith(',regions,grid'));
+  const back = parseCsv(csv)[0];
+  assert.equal(back.grid, 'hex');
+  assert.deepEqual(back.regions, P.regions);
+  assert.deepEqual(back.clues, P.clues);
+  assert.equal(symmetryKey(back), symmetryKey(P));
+
+  // Board markup & print SVG
+  globalThis.document = globalThis.document || { createElementNS: () => ({}) };
+  const { Board } = await import('../js/board.js');
+  const el = { innerHTML: '', addEventListener() {}, querySelector() { return null; }, getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; } };
+  const b = new Board(el, {});
+  b.setPuzzle(P);
+  const marks = { cells: new Uint8Array(P.N), edges: new Uint8Array(P.numEdges), auto: new Uint8Array(P.N) };
+  b.render(marks, { clueState: clueStates(P, marks), badShaded: new Set() });
+  assert.ok(el.innerHTML.includes('class="region-line"'), 'hex board renders region borders');
+  assert.equal((el.innerHTML.match(/class="region-num/g) || []).length, P.clues.length, 'one number per numbered hex region');
+  assert.ok(!el.innerHTML.includes('class="clue-bg'), 'no arrow clue cells');
+
+  const sol = decodeSolution(P, P.solution);
+  const svg = boardSvg(P, sol);
+  assert.match(svg, /class="region-line"/);
+  assert.equal((svg.match(/class="num"/g) || []).length, P.clues.length);
+
+  // Solve step-by-step with hexNextStep + describeHexStep and check soundness against stored solution
+  const nameOf = (i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
+  const st = initialState(P);
+  let steps = 0;
+  for (let k = 0; k < 4 * P.N; k++) {
+    const s = hexNextStep(P, st);
+    if (!s) break;
+    const text = describeHexStep(s, nameOf);
+    assert.ok(text.length > 5 && !/undefined|NaN/.test(text), `bad hint text: ${text}`);
+    for (const i of s.shaded) assert.equal(sol.cell[i], SHADED, `shaded cell ${i} contradicts solution in ${s.rule || s.kind}`);
+    for (const i of s.loop) assert.equal(sol.cell[i], LOOP, `loop cell ${i} contradicts solution in ${s.rule || s.kind}`);
+    for (const x of s.segOn) assert.equal(sol.e[x], E_ON, `edge ${x} contradicts solution in ${s.rule || s.kind}`);
+    applyHexStep(st, s);
+    steps++;
+  }
+  assert.ok(steps > 0, 'took hint steps');
+  const d = hexDifficulty(P);
+  assert.ok(d && d.tier, 'hexDifficulty solves generated puzzle');
+});
+
+test('new Regional books (Gentle, All 1s, Hex) meet their book invariants', () => {
+  const load = (id) => {
+    const b = manifest.books.find((x) => x.id === id);
+    assert.ok(b, `book ${id} in manifest`);
+    const rows = parseCsv(fs.readFileSync(new URL(`../${b.file}`, import.meta.url), 'utf8'));
+    assert.equal(rows.length, b.count, `${id} count matches manifest`);
+    return rows;
+  };
+
+  const gentle = load('regional-gentle');
+  assert.equal(gentle.length, 100);
+  for (const p of gentle) {
+    assert.equal(p.tier, 'Beginner', `${p.name} should be Beginner`);
+    assert.ok(p.regions && p.clues.every((c) => c.region));
+  }
+
+  const ones = load('regional-ones');
+  assert.equal(ones.length, 100);
+  for (const p of ones) {
+    assert.ok(p.regions && p.clues.length > 0 && p.clues.every((c) => c.region && c.n === 1), `${p.name}: every clue must be a 1`);
+  }
+
+  const hex = load('regional-hex');
+  assert.equal(hex.length, 100);
+  for (const p of hex) {
+    assert.equal(p.grid, 'hex');
+    assert.ok(p.regions && p.clues.every((c) => c.region));
+  }
+  for (const p of hex.slice(0, 3)) {
+    const P = compile(p);
+    const d = hexDifficulty(P);
+    assert.ok(d, `${p.name} solved by hexDifficulty`);
+    assert.equal(d.tier, p.tier, `${p.name} tier matches stored`);
+    const svg = boardSvg(P, decodeSolution(P, p.solution));
+    assert.match(svg, /class="region-line"/);
+  }
 });

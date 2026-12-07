@@ -883,26 +883,63 @@ function staysConnected(rows, cols, owner, g, x) {
  * straight bars along every row / column, whose border cells only slide along the bar), stuck (after the climb keep removing numbers while the puzzle stays unique
  * by exhaustive search, until the rules no longer finish it but leave at most acceptU cells open: positions that need a technique the rules lack), prune, upto, maxIter, acceptU, budgetMs.
  */
-function attemptRegional(rows, cols, rng, { density = 0.2, avgSize = 5, maxSize = 9, shape = 'blob', spread = 0, minNumbered = 0, stuck = false, prune = true, upto, maxIter = 3000, acceptU = 12, name = 'gen', budgetMs = 60000, verbose = false } = {}) {
+/** Grow regions from a fixed list of seed cells (one region per seed, e.g. one per box for "All 1s" puzzles). */
+function growFromSeeds(rows, cols, rng, seeds, maxSize = Infinity) {
+  const N = rows * cols, count = seeds.length;
+  const owner = new Int16Array(N).fill(-1), size = new Int16Array(count);
+  seeds.forEach((i, g) => { owner[i] = g; size[g] = 1; });
+  let active = seeds.map((_, g) => g), left = N - count;
+  while (left > 0) {
+    if (!active.length) {
+      for (let i = 0; i < N; i++) {
+        if (owner[i] >= 0) continue;
+        const near = gridNeighbours(rows, cols, i).map((j) => owner[j]).filter((g) => g >= 0);
+        if (!near.length) continue;
+        const g = near.reduce((a, b) => (size[a] <= size[b] ? a : b));
+        owner[i] = g; size[g]++; left--;
+      }
+      continue;
+    }
+    const q = (rng() * active.length) | 0, g = active[q], free = [];
+    for (let i = 0; i < N; i++) if (owner[i] === g) for (const j of gridNeighbours(rows, cols, i)) if (owner[j] < 0) free.push(j);
+    if (!free.length || size[g] >= maxSize) { active.splice(q, 1); continue; }
+    const j = free[(rng() * free.length) | 0];
+    owner[j] = g; size[g]++; left--;
+  }
+  return owner;
+}
+
+function attemptRegional(rows, cols, rng, { density = 0.2, avgSize = 5, maxSize = 9, shape = 'blob', spread = 0, exactCount = null, minNumbered = 0, stuck = false, prune = true, upto, maxIter = 3000, acceptU = 12, name = 'gen', budgetMs = 60000, verbose = false } = {}) {
   const t0 = Date.now();
   const say = (...a) => { if (verbose) console.error('  gen:', ...a); };
   const N = rows * cols;
   let loop = null, looked = 0;
-  while (!loop && Date.now() - t0 < budgetMs * 0.5 && looked < 20000) {
-    looked++;
-    const cand = randomLoop(rows, cols, rng, { density, clump: 1, independent: true });
-    if (cand && loopIsUnique(rows, cols, cand.holes)) loop = cand;
+  if (N >= 64) {
+    for (let tries = 0; tries < 20 && !loop && Date.now() - t0 < budgetMs * 0.4; tries++) {
+      looked++;
+      loop = tightLoop(rows, cols, rng, { startDensity: Math.min(density, 0.24), clump: 1, independent: true, maxIters: 6 * N + 200, budgetMs: Math.min(3000, budgetMs * 0.4) });
+    }
+  } else {
+    while (!loop && Date.now() - t0 < budgetMs * 0.5 && looked < 20000) {
+      looked++;
+      const cand = randomLoop(rows, cols, rng, { density, clump: 1, independent: true });
+      if (cand && loopIsUnique(rows, cols, cand.holes)) loop = cand;
+    }
   }
   if (!loop) { say(`no loop with a unique routing among ${looked} candidates`); return null; }
   say(`loop with a unique routing after ${looked} candidate(s), ${Date.now() - t0} ms`);
   const bars = shape === 'rows' || shape === 'cols';
-  const owner = bars ? growBars(rows, cols, rng, shape === 'cols', maxSize) : growRegions(rows, cols, rng, Math.max(2, Math.round(N / avgSize)), maxSize, spread);
+  const boxSeeds = exactCount === 1 ? [...Array(N).keys()].filter((i) => loop.holes[i]) : null;
+  if (boxSeeds && boxSeeds.length < 2) return null;
+  const owner = boxSeeds
+    ? growFromSeeds(rows, cols, rng, boxSeeds, maxSize)
+    : bars ? growBars(rows, cols, rng, shape === 'cols', maxSize) : growRegions(rows, cols, rng, Math.max(2, Math.round(N / avgSize)), maxSize, spread);
   const numbered = new Uint8Array(N).fill(1);                          // by region id
   const size = new Int16Array(N);
   for (const g of owner) size[g]++;
   const evaluate = () => {
     const P = buildRegionalPuzzle(rows, cols, loop, owner, numbered, name);
-    const r = solvedByRules(P, upto);
+    const r = check(P, upto);
     return { P, r, u: r.solved ? 0 : undecidedScore(P, r.state) + 0.001 };
   };
   let cur = evaluate(), checks = 1, iter = 0;
@@ -917,6 +954,7 @@ function attemptRegional(rows, cols, rng, { density = 0.2, avgSize = 5, maxSize 
     for (let radius = 2; radius <= 6 && !moves.length; radius++) {
       for (let i = 0; i < N; i++) {
         if (dist(i, target) > radius || size[owner[i]] < 2) continue;
+        if (exactCount !== null && loop.holes[i]) continue;                         // keep every region's box count pinned
         for (const j of gridNeighbours(rows, cols, i)) {
           if (owner[j] === owner[i] || size[owner[j]] >= maxSize) continue;
           if (bars && (shape === 'rows' ? ((i / cols) | 0) !== ((j / cols) | 0) : i % cols !== j % cols)) continue;      // a bar's end cell only slides along the bar
@@ -945,7 +983,7 @@ function attemptRegional(rows, cols, rng, { density = 0.2, avgSize = 5, maxSize 
       numbered[g] = 0;
       const Q = buildRegionalPuzzle(rows, cols, loop, owner, numbered, name);
       checks++;
-      const r = solvedByRules(Q, upto);
+      const r = check(Q, upto);
       let keep = r.solved;
       if (!keep && stuck && undecidedScore(Q, r.state) <= acceptU) {          // the rules stop short: fine if the search still finds exactly one answer
         const found = solve(Q, { limit: 2, state: r.state, maxNodes: 20000 });

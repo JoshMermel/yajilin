@@ -9,16 +9,36 @@
 //          then mostly the easiest, which is how new Medium regional puzzles are found.
 // --keep   stop pruning when this share of the regions is still numbered (default 0)
 import fs from 'node:fs';
-import { checkSolved, decodeSolution, solve, toCsvRow, CSV_HEADER_REGIONAL, SHADED, E_ON } from '../js/logic.js';
+import { compile, initialState, encodeSolution, checkSolved, decodeSolution, solve, toCsvRow, CSV_HEADER_REGIONAL, CSV_HEADER_HEX, SHADED, LOOP, E_ON, E_OFF } from '../js/logic.js';
 import { buildRegionalPuzzle } from '../js/generator.js';
+import { probe } from '../js/generator_hex.js';
+import { hexDifficulty } from '../js/hexhint.js';
 import { RULES, ratePuzzle, solvedByRules } from '../js/rating.js';
 import { mulberry, drawLayout, shuffle } from './regional_layouts.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const J = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const name = arg('name', 'REG'), out = arg('out'), tier = arg('tier', 'Hard'), keep = +arg('keep', 0), rng = mulberry(+arg('seed', 1));
-const { rows, cols } = J, N = rows * cols, owner = Int16Array.from(J.owner);
+const { rows, cols } = J, N = rows * cols, owner = Int16Array.from(J.owner), isHex = J.grid === 'hex';
 const nRegions = Math.max(...owner) + 1;
+const regionLists = Array.from({ length: nRegions }, () => []);
+owner.forEach((g, i) => regionLists[g].push(i));
+
+function buildHexRegional(loop, numbered) {
+  const clues = [];
+  regionLists.forEach((list, g) => {
+    if (!numbered[g]) return;
+    const i = list[0];
+    clues.push({ r: (i / cols) | 0, c: i % cols, d: 0, n: list.filter((j) => loop.holes[j]).length, region: true });
+  });
+  clues.sort((a, b) => a.r - b.r || a.c - b.c);
+  const P = compile({ name, grid: 'hex', rows, cols, clues, regions: Array.from(owner) });
+  const st = initialState(P);
+  for (let i = 0; i < N; i++) st.cell[i] = loop.holes[i] ? SHADED : LOOP;
+  for (let x = 0; x < P.numEdges; x++) st.e[x] = loop.edges[x] ? E_ON : E_OFF;
+  P.solution = encodeSolution(P, st);
+  return P;
+}
 const BANDS = ['Beginner', 'Medium', 'Hard'];
 const rulesUpTo = (t, trial) => RULES.filter((r) => !r.assumesUnique && r.id !== 'tryEdge' && (trial || !r.lookahead) && BANDS.indexOf(r.band) <= BANDS.indexOf(t)).map((r) => r.id);
 const AT_ONCE = ['deadEndNeighbor', 'boxStarvesClue'];          // what-ifs that break with no forced line at all
@@ -30,6 +50,32 @@ const cheap = RULES.filter((r) => !r.assumesUnique && !r.lookahead).map((r) => r
 
 /** One solution -> { P, cls, shown } (cls 0: the --tier rules solve it, 1: the Hard rules without trial and error, 2: neither) or a reason. */
 function candidate(S, k) {
+  if (isHex) {
+    const loop = { holes: new Uint8Array(N), edges: new Int8Array(3 * N) };
+    for (const i of S.boxes) loop.holes[i] = 1;
+    for (const x of S.edges) loop.edges[x] = 1;
+    const numbered = new Uint8Array(nRegions).fill(1);
+    let P = buildHexRegional(loop, numbered);
+    const sol = decodeSolution(P, P.solution);
+    if (!checkSolved(P, Uint8Array.from(sol.cell, (v) => (v === SHADED ? 1 : 0)), Int8Array.from(sol.e, (v) => (v === E_ON ? 1 : 0)))) return 'stored solution is not valid';
+    let d = hexDifficulty(P);
+    if (!d) {
+      const u = solve(P, { limit: 2, maxNodes: 500000 });
+      if (u.exceeded || u.count !== 1) return u.exceeded ? 'exhaustive check did not finish' : `${u.count} solutions`;
+      return 'hex hints cannot finish even with every number';
+    }
+    const order = shuffle([...Array(nRegions).keys()], rng);
+    let left = nRegions;
+    for (const g of order) {
+      if (left - 1 < keep * nRegions) break;
+      numbered[g] = 0;
+      const Q = buildHexRegional(loop, numbered);
+      const dq = hexDifficulty(Q);
+      if (dq) { P = Q; d = dq; left--; } else numbered[g] = 1;
+    }
+    P.rules = 'hex-regional'; P.tier = d.tier; P.score = d.score;
+    return { P, cls: 0, shown: numbered.reduce((s, x) => s + x, 0), boxes: S.boxes.length, k };
+  }
   const loop = { holes: new Uint8Array(N), edges: new Int8Array(2 * N) };
   for (const i of S.boxes) loop.holes[i] = 1;
   for (const x of S.edges) loop.edges[x] = 1;
@@ -67,6 +113,6 @@ const how = ['', ' (pruned with the Hard rules: the ' + tier + ' rules cannot st
 console.log(`${name}: ${J.kind}, ${nRegions} regions, ${best.shown} numbered${how}, ${best.boxes} boxes; ${P.tier} (${P.rules}, score ${P.score}); best of ${cands.length} [${cands.map((c) => `${c.P.tier[0]}${c.cls}`).join(' ')}]`);
 if (process.argv.includes('--draw')) process.stdout.write(drawLayout(rows, cols, owner));
 if (out) {
-  if (!fs.existsSync(out)) fs.writeFileSync(out, CSV_HEADER_REGIONAL + '\n');
+  if (!fs.existsSync(out)) fs.writeFileSync(out, (isHex ? CSV_HEADER_HEX : CSV_HEADER_REGIONAL) + '\n');
   fs.appendFileSync(out, toCsvRow(P) + '\n');
 }

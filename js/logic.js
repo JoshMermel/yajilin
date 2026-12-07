@@ -485,7 +485,7 @@ export const boxesFromString = (s) => (s ? s.split(';').map((t) => {
  * Returns { regions, merged, idOf }: the new region of every cell (ids 0.. in order of the old ones, no gaps), how many regions disappeared, and
  * a function giving the new id of an old one. The input is not changed; `regions` is the input itself (and idOf the identity) when nothing merged.
  */
-export function mergeBlankRegions(rows, cols, regions, isNumbered) {
+export function mergeBlankRegions(rows, cols, regions, isNumbered, hex = false) {
   const parent = new Map();
   const find = (g) => { while (parent.get(g) !== g) { parent.set(g, parent.get(parent.get(g))); g = parent.get(g); } return g; };
   for (const g of regions) if (!parent.has(g)) parent.set(g, g);
@@ -499,8 +499,15 @@ export function mergeBlankRegions(rows, cols, regions, isNumbered) {
   };
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = r * cols + c;
-    if (c + 1 < cols) join(regions[i], regions[i + 1]);
-    if (r + 1 < rows) join(regions[i], regions[i + cols]);
+    if (hex) {
+      for (let d = 0; d < 3; d++) {
+        const [nr, nc] = hexStep(r, c, d);
+        if (nr >= 0 && nc >= 0 && nr < rows && nc < cols) join(regions[i], regions[nr * cols + nc]);
+      }
+    } else {
+      if (c + 1 < cols) join(regions[i], regions[i + 1]);
+      if (r + 1 < rows) join(regions[i], regions[i + cols]);
+    }
   }
   if (!merged) return { regions, merged: 0, idOf: (g) => g };
   const ids = [...new Set(Array.from(regions, (g) => find(g)))].sort((a, b) => a - b), at = new Map(ids.map((g, k) => [g, k]));
@@ -579,9 +586,18 @@ export function symmetryKey(p) {
   if (p.grid === 'hex') {
     let best = null;
     for (const t of hexSymmetries(rows, cols)) {
-      const clues = p.clues.map((c) => { const [r, cc] = t.cell(c.r, c.c); return `${r}:${cc}:${c.n < 0 ? 'V' : HEX_DIR_LETTERS[t.dir(c.d)]}:${c.n}`; }).sort().join(';');
+      const clues = p.clues.filter((c) => !c.region).map((c) => { const [r, cc] = t.cell(c.r, c.c); return `${r}:${cc}:${c.n < 0 ? 'V' : HEX_DIR_LETTERS[t.dir(c.d)]}:${c.n}`; }).sort().join(';');
       const boxes = (p.boxes || []).map((b) => t.cell(b.r, b.c).join(':')).sort().join(';');
-      const key = `hex${rows}x${cols}|${clues}|${boxes}`;
+      let regions = '';
+      if (p.regions && p.regions.length) {
+        const owner = new Array(rows * cols), number = new Map();
+        for (const c of p.clues) if (c.region) number.set(p.regions[c.r * cols + c.c], c.n);
+        for (let i = 0; i < rows * cols; i++) { const [r, c] = t.cell((i / cols) | 0, i % cols); owner[r * cols + c] = p.regions[i]; }
+        const label = new Map(), nums = [];
+        const labels = owner.map((g) => { if (!label.has(g)) { label.set(g, label.size); nums.push(number.has(g) ? number.get(g) : ''); } return label.get(g); });
+        regions = `|g${labels.join('.')}|${nums.join(',')}`;
+      }
+      const key = `hex${rows}x${cols}|${clues}|${boxes}${regions}`;
       if (best === null || key < best) best = key;
     }
     return best;

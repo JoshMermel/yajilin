@@ -21,15 +21,33 @@ ap.add_argument('--seed', type=int, default=1)
 ap.add_argument('--time', type=float, default=120)
 ap.add_argument('--workers', type=int, default=8)
 ap.add_argument('--sym-boxes', action='store_true')
+ap.add_argument('--exact-count', type=int, default=None, help='every region holds exactly this many boxes (e.g. 1 for All 1s)')
+ap.add_argument('--no-zeros', action='store_true', help='every region holds at least 1 box')
 ap.add_argument('--count', type=int, default=1, help='keep looking for this many different unique solutions (the pool step keeps the best)')
 ap.add_argument('--out', default='sol.json')
 ap.add_argument('--verbose', action='store_true')
 a = ap.parse_args()
 L = json.load(open(a.layout)); R, C, owner = L['rows'], L['cols'], L['owner']
+is_hex = L.get('grid') == 'hex'
 N = R * C; rnd = random.Random(a.seed)
 regions = {}
 for i, g in enumerate(owner): regions.setdefault(g, []).append(i)
-nb = lambda i: [j for j in ((i - C) if i >= C else -1, (i + C) if i + C < N else -1, (i - 1) if i % C else -1, (i + 1) if (i + 1) % C else -1) if j >= 0]
+def hex_step(r, c, d):
+    odd = r & 1
+    if d == 0: return (r, c + 1)
+    if d == 1: return (r + 1, c + 1 if odd else c)
+    if d == 2: return (r + 1, c if odd else c - 1)
+    if d == 3: return (r, c - 1)
+    if d == 4: return (r - 1, c if odd else c - 1)
+    return (r - 1, c + 1 if odd else c)
+if is_hex:
+    _nb = []
+    for i in range(N):
+        r, c = i // C, i % C
+        _nb.append([nr * C + nc for d in range(6) for nr, nc in [hex_step(r, c, d)] if 0 <= nr < R and 0 <= nc < C])
+    nb = lambda i: _nb[i]
+else:
+    nb = lambda i: [j for j in ((i - C) if i >= C else -1, (i + C) if i + C < N else -1, (i - 1) if i % C else -1, (i + 1) if (i + 1) % C else -1) if j >= 0]
 ekey = lambda i, j: (min(i, j), max(i, j))
 lo, hi = map(float, a.density.split(','))
 def log(*x):
@@ -52,7 +70,12 @@ def build(counts=None):
     if counts is not None:
         for g, cells in regions.items(): m.Add(sum(box[i] for i in cells) == counts[g])
     else:
-        nb_ = sum(box); m.Add(nb_ >= int(lo * N)); m.Add(nb_ <= int(hi * N))
+        if a.exact_count is not None:
+            for g, cells in regions.items(): m.Add(sum(box[i] for i in cells) == a.exact_count)
+        else:
+            nb_ = sum(box); m.Add(nb_ >= int(lo * N)); m.Add(nb_ <= int(hi * N))
+            if a.no_zeros:
+                for g, cells in regions.items(): m.Add(sum(box[i] for i in cells) >= 1)
     if a.sym_boxes:
         for i in range(N): m.Add(box[i] == box[N - 1 - i])
     return m, box, edge
@@ -112,8 +135,10 @@ while time.time() - t0 < a.time and len(found) < a.count:
     loop_only = all((i in A['box']) == (i in B['box']) for i in K)
     if loop_only:
         # the same boxes, two routings: the counts play no part, so the same neighbourhood is forbidden wherever it fits on the board
+        # (on a hex grid odd rows shift right, so only even row shifts preserve adjacency)
         rs = [i // C for i in K2]; cs = [i % C for i in K2]
         for dr in range(-min(rs), R - max(rs)):
+            if is_hex and (dr & 1): continue
             for dc in range(-min(cs), C - max(cs)):
                 sh = lambda i: (i // C + dr) * C + (i % C + dc)
                 for S in (A, B):
@@ -124,7 +149,17 @@ while time.time() - t0 < a.time and len(found) < a.count:
     log(f'round {it}: {len(K)} cells differ ({"loop only" if loop_only else "boxes move"}), boxes {len(A["box"])}, {time.time()-t0:.0f}s')
 if not found:
     print(f'no unique puzzle within {a.time:.0f}s ({clauses} clauses)', file=sys.stderr); sys.exit(1)
-# the edges in the app's numbering: 2*i = the segment to the right of cell i, 2*i+1 = the one below it
-enc = lambda A: {'boxes': sorted(A['box']), 'edges': sorted(2 * i + (0 if j == i + 1 else 1) for (i, j) in A['edge'])}
-json.dump({'rows': R, 'cols': C, 'owner': owner, 'kind': L.get('kind'), **enc(found[0]), 'solutions': [enc(A) for A in found]}, open(a.out, 'w'))
+# edge numbering: square 2*i (right) / 2*i+1 (down); hex 3*i+d for d in (0=E, 1=SE, 2=SW)
+if is_hex:
+    def hex_edge_id(i, j):
+        r, c = i // C, i % C
+        for d in range(3):
+            nr, nc = hex_step(r, c, d)
+            if nr * C + nc == j and 0 <= nr < R and 0 <= nc < C:
+                return 3 * i + d
+        raise ValueError(f'non-adjacent hex edge {i}-{j}')
+    enc = lambda A: {'boxes': sorted(A['box']), 'edges': sorted(hex_edge_id(i, j) for (i, j) in A['edge'])}
+else:
+    enc = lambda A: {'boxes': sorted(A['box']), 'edges': sorted(2 * i + (0 if j == i + 1 else 1) for (i, j) in A['edge'])}
+json.dump({'grid': 'hex' if is_hex else 'square', 'rows': R, 'cols': C, 'owner': owner, 'kind': L.get('kind'), **enc(found[0]), 'solutions': [enc(A) for A in found]}, open(a.out, 'w'))
 print(f'{len(found)} unique solution(s) with every number after {it} rounds, {clauses} clauses, {time.time()-t0:.0f}s -> {a.out}', file=sys.stderr)

@@ -51,17 +51,17 @@ test('each theme makes a Beginner puzzle inside the theme', () => {
 });
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../data/manifest.json', import.meta.url), 'utf8'));
-const chosen = manifest.books.filter((b) => !b.hidden && !b.keepOrder && b.id !== 'bonus-intro');
+const chosen = manifest.books.filter((b) => !b.hidden && !b.keepOrder && b.id !== 'bonus-intro' && b.id !== 'regional-gentle');
 
 test('every book has its size and its mix of tiers, in order, with enough work in every puzzle above Beginner', () => {
-  assert.equal(chosen.length, 41);
+  assert.equal(chosen.length, 43);
   for (const { id, count } of chosen) {
     const ps = book(id), want = tierQuotas(bookSize(id), bookShares(id));
     assert.equal(ps.length, bookSize(id), id);
     assert.equal(count, ps.length, id);
     assert.deepEqual(ps.map((p) => p.tier), Object.entries(want).flatMap(([tier, n]) => Array(n).fill(tier)), id);
     // the least puzzle of each tier by score has the work a book asks for (rating every puzzle is the audit's job: tools/audit_books.mjs --rate)
-    for (const tier of id.startsWith('hex-') ? [] : Object.keys(want).filter((t) => t !== 'Beginner')) {
+    for (const tier of id.startsWith('hex-') || id === 'regional-hex' ? [] : Object.keys(want).filter((t) => t !== 'Beginner')) {
       const p = ps.find((q) => q.tier === tier), r = rate(compile(p));
       assert.equal(r.tier, tier, p.name);
       assert.ok(r.work >= minWork(tier, p.rows * p.cols), `${p.name}: ${r.work} steps`);

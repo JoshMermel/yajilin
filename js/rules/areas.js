@@ -2,6 +2,7 @@
 // Part of the human-style solver: the rule table and the solving loop are in ../rating.js.
 import { UNKNOWN, SHADED, LOOP, CLUE, E_UNKNOWN, E_ON, E_OFF, cloneState } from '../logic.js';
 import { oddOpenGroup, validEdge, firing, setCell, setEdge } from './position.js';
+import { touchesShaded, regionPlacements } from './ranges.js';
 
 /**
  * The loop crosses the border of any rectangle of cells an even number of times: every loop cell uses exactly two segments,
@@ -87,8 +88,54 @@ function balanceState(P, st) {
   return { light: kind[0], dark: kind[1], D, lo, hi };
 }
 
+/**
+ * Per-region chessboard colour difference (regional puzzles): every region g contributes (light boxes - dark boxes) in
+ * [mn, mx] over its valid box placements (numbered or unnumbered), and the sum across all regions must equal D = light - dark
+ * cells on the board. When a region's placements are constrained by the remaining regions' bounds, some of its cells may be forced.
+ */
+function regionBalance(P, st) {
+  const { cols, N } = P;
+  const color = (i) => (((i / cols) | 0) + (i % cols)) & 1;         // 0 light, 1 dark
+  let D = 0;
+  for (let i = 0; i < N; i++) if (st.cell[i] !== CLUE) D += color(i) === 0 ? 1 : -1;
+  const clueOf = new Map(P.clues.map((cl, k) => [P.regionOf[cl.r * cols + cl.c], k]));
+  const info = [];
+  let sumMin = 0, sumMax = 0;
+  for (let g = 0; g < P.regionCells.length; g++) {
+    const cells = P.regionCells[g], k = clueOf.get(g);
+    let fixedDiff = 0;
+    for (const i of cells) if (st.cell[i] === SHADED) fixedDiff += color(i) === 0 ? 1 : -1;
+    const rs = k !== undefined ? regionPlacements(P, st, cells, P.lo[k], P.hi[k]) : regionPlacements(P, st, cells, 0, cells.length);
+    if (rs && rs.empty) return { broken: true };
+    if (!rs) {
+      let lOpen = 0, dOpen = 0;
+      for (const i of cells) if (st.cell[i] === UNKNOWN && !touchesShaded(P, st, i)) { if (color(i) === 0) lOpen++; else dOpen++; }
+      const mn = fixedDiff - dOpen, mx = fixedDiff + lOpen;
+      sumMin += mn; sumMax += mx;
+      info.push({ g, k, rs: null, mn, mx });
+      continue;
+    }
+    let mn = Infinity, mx = -Infinity;
+    const diffs = rs.sols.map((s) => {
+      let df = fixedDiff;
+      for (let q = 0; q < rs.elig.length; q++) if (s & (1 << q)) df += color(rs.elig[q]) === 0 ? 1 : -1;
+      if (df < mn) mn = df;
+      if (df > mx) mx = df;
+      return df;
+    });
+    sumMin += mn; sumMax += mx;
+    info.push({ g, k, rs, diffs, mn, mx });
+  }
+  if (D < sumMin || D > sumMax) return { broken: true };
+  return { broken: false, D, info, sumMin, sumMax };
+}
+
 /** The chessboard balance cannot be met (a regional puzzle): part of the contradiction check, so trial and error knows it too. */
-export const balanceBroken = (P, st) => { const b = balanceState(P, st); return b.lo > b.hi; };
+export const balanceBroken = (P, st) => {
+  const b = balanceState(P, st);
+  if (b.lo > b.hi) return true;
+  return !!(P.regional && regionBalance(P, st).broken);
+};
 
 export function colorBalanceFirings(P, st) {
   const { light, dark, D, lo, hi } = balanceState(P, st);
@@ -107,6 +154,29 @@ export function colorBalanceFirings(P, st) {
     if (lo + D === light.box + light.cells.length && light.cells.length) force(light.cells, SHADED);
   }
   if (sets.length) out.push(firing(sets, { cells: sets.map((x) => x[1]), light: [light.box, light.box + light.cells.length], dark: [dark.box, dark.box + dark.cells.length], diff: D, range: [lo, hi] }));
+  if (out.length || !P.regional) return out;
+  const rb = regionBalance(P, st);
+  if (rb.broken) return [];
+  for (const x of rb.info) {
+    if (!x.rs || !x.rs.elig.length) continue;
+    const reqMin = rb.D - (rb.sumMax - x.mx), reqMax = rb.D - (rb.sumMin - x.mn);
+    if (reqMin <= x.mn && reqMax >= x.mx) continue;
+    const valid = x.rs.sols.filter((_, idx) => x.diffs[idx] >= reqMin && x.diffs[idx] <= reqMax);
+    if (!valid.length) continue;
+    const rsets = [];
+    for (let q = 0; q < x.rs.elig.length; q++) {
+      const bit = 1 << q;
+      let cnt = 0;
+      for (const s of valid) if (s & bit) cnt++;
+      if (cnt === valid.length) rsets.push(setCell(x.rs.elig[q], SHADED));
+      else if (cnt === 0) rsets.push(setCell(x.rs.elig[q], LOOP));
+    }
+    if (rsets.length) out.push(firing(rsets, {
+      cells: rsets.map((s) => s[1]),
+      region: x.g, clue: x.k, req: [reqMin, reqMax],
+      light: [light.box, light.box + light.cells.length], dark: [dark.box, dark.box + dark.cells.length], diff: D, range: [lo, hi],
+    }));
+  }
   return out;
 }
 

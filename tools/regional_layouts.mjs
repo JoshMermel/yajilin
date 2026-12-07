@@ -12,6 +12,7 @@
 //   pentominoes  one of each of the twelve pentominoes (a board of 60 cells: --size 12x5, 10x6, 15x4 or 20x3)
 //   jigsaw     irregular pieces of mixed sizes (--min 3 --max 6 cells), never a rectangle or a straight bar
 import fs from 'node:fs';
+import { hexStep, hexSymmetries } from '../js/logic.js';
 
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -21,6 +22,14 @@ export function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const
 const nbrs = (rows, cols, i) => {
   const r = (i / cols) | 0, c = i % cols, out = [];
   if (r > 0) out.push(i - cols); if (r < rows - 1) out.push(i + cols); if (c > 0) out.push(i - 1); if (c < cols - 1) out.push(i + 1);
+  return out;
+};
+const hexNbrs = (rows, cols, i) => {
+  const r = (i / cols) | 0, c = i % cols, out = [];
+  for (let d = 0; d < 6; d++) {
+    const [nr, nc] = hexStep(r, c, d);
+    if (nr >= 0 && nc >= 0 && nr < rows && nc < cols) out.push(nr * cols + nc);
+  }
   return out;
 };
 
@@ -183,11 +192,149 @@ export function renumber(owner) {
   return out;
 }
 
+/** Connected hex regions grown from random seeds (sizes around avg, at most max; tiny 1-cell orphans merge into a neighbour). */
+export function hexBlobsLayout(rows, cols, rng, { avg = 4, max = 6 } = {}) {
+  const N = rows * cols, owner = new Int16Array(N).fill(-1);
+  const count = Math.max(2, Math.round(N / avg));
+  const size = new Int16Array(count);
+  const seeds = shuffle([...Array(N).keys()], rng).slice(0, count);
+  seeds.forEach((i, g) => { owner[i] = g; size[g] = 1; });
+  let active = seeds.map((_, g) => g), left = N - count;
+  while (left > 0) {
+    if (!active.length) {
+      for (let i = 0; i < N; i++) {
+        if (owner[i] >= 0) continue;
+        const near = hexNbrs(rows, cols, i).map((j) => owner[j]).filter((g) => g >= 0);
+        if (!near.length) continue;
+        const g = near.reduce((a, b) => (size[a] <= size[b] ? a : b));
+        owner[i] = g; size[g]++; left--;
+      }
+      continue;
+    }
+    const q = (rng() * active.length) | 0, g = active[q];
+    const free = [];
+    for (let i = 0; i < N; i++) if (owner[i] === g) for (const j of hexNbrs(rows, cols, i)) if (owner[j] < 0) free.push(j);
+    if (!free.length || size[g] >= max) { active.splice(q, 1); continue; }
+    const j = free[(rng() * free.length) | 0];
+    owner[j] = g; size[g]++; left--;
+  }
+  // merge any 1-cell region into its smallest neighbour
+  for (let i = 0; i < N; i++) {
+    if (size[owner[i]] > 1) continue;
+    const near = hexNbrs(rows, cols, i).map((j) => owner[j]).filter((g) => g !== owner[i]);
+    if (near.length) { const to = near.reduce((a, b) => (size[a] <= size[b] ? a : b)); size[owner[i]]--; owner[i] = to; size[to]++; }
+  }
+  return renumber(owner);
+}
+
+/** Symmetric hex regions paired under hexSymmetries(rows, cols)[1] (half-turn on even rows, vertical flip on odd rows). */
+export function hexSymmetricLayout(rows, cols, rng, { avg = 4, max = 6, middle = 0.4 } = {}) {
+  const N = rows * cols, owner = new Int16Array(N).fill(-1);
+  const sym = hexSymmetries(rows, cols)[1];
+  const img = (i) => { const [r, c] = sym.cell((i / cols) | 0, i % cols); return r * cols + c; };
+  const size = [], twin = []; let next = 0;
+  const free = (i) => owner[i] < 0;
+  const newRegion = (cells, self) => { const g = next++; size.push(0); twin.push(self ? g : g + 1); for (const i of cells) { owner[i] = g; size[g]++; } return g; };
+  if (rng() < middle) {
+    const fixed = [...Array(N).keys()].filter((i) => img(i) === i);
+    if (fixed.length) {
+      const c0 = fixed[(rng() * fixed.length) | 0];
+      const seed = [c0];
+      for (const j of shuffle(hexNbrs(rows, cols, c0), rng)) {
+        if (seed.length >= 3) break;
+        if (!seed.includes(j)) { seed.push(j); if (!seed.includes(img(j))) seed.push(img(j)); }
+      }
+      newRegion(seed, true);
+    }
+  }
+  const target = Math.max(2, Math.round(avg));
+  const seedPair = () => {
+    const cand = []; for (let i = 0; i < N; i++) if (free(i) && img(i) !== i && free(img(i))) cand.push(i);
+    if (!cand.length) return false;
+    const x = cand[(rng() * cand.length) | 0];
+    const a = newRegion([x], false), b = newRegion([img(x)], false); twin[a] = b; twin[b] = a;
+    return true;
+  };
+  const pairs = Math.max(1, Math.round(N / (2 * target)));
+  for (let k = 0; k < pairs; k++) seedPair();
+  let guard = 0;
+  while (owner.some((g) => g < 0) && guard++ < 100000) {
+    const grow = [];
+    for (let g = 0; g < next; g++) if (g <= twin[g] && size[g] < (rng() < 0.15 ? max : target + 1)) grow.push(g);
+    let moved = false;
+    for (const g of shuffle(grow, rng)) {
+      const fr = [];
+      for (let i = 0; i < N; i++) if (owner[i] === g) for (const j of hexNbrs(rows, cols, i)) if (free(j) && free(img(j)) && (twin[g] === g || j !== img(j))) fr.push(j);
+      if (!fr.length) continue;
+      const j = fr[(rng() * fr.length) | 0];
+      if (twin[g] === g) { owner[j] = g; size[g]++; if (img(j) !== j) { owner[img(j)] = g; size[g]++; } }
+      else { owner[j] = g; size[g]++; owner[img(j)] = twin[g]; size[twin[g]]++; }
+      moved = true; break;
+    }
+    if (!moved && !seedPair()) break;
+  }
+  for (let i = 0; i < N; i++) if (owner[i] < 0) { const j = hexNbrs(rows, cols, i).find((x) => owner[x] >= 0); if (j !== undefined) { owner[i] = owner[j]; owner[img(i)] = owner[img(j)] >= 0 ? owner[img(j)] : owner[j]; } }
+  return renumber(owner);
+}
+
+/** Tiling a hex board by connected k-hex polyhexes (k = 3 trihexes, k = 4 tetrahexes). */
+export function polyhexLayout(rows, cols, rng, { k = 3, maxNodes = 200000, restarts = 50 } = {}) {
+  const N = rows * cols;
+  if (N % k) throw new Error(`${rows}x${cols} hex board does not split into pieces of ${k}`);
+  for (let attempt = 0; attempt < restarts; attempt++) {
+    const owner = new Int16Array(N).fill(-1);
+    let nodes = 0, next = 0;
+    const pieces = (c) => {
+      let level = new Map([[String(c), [c]]]);
+      for (let size = 1; size < k; size++) {
+        const grown = new Map();
+        for (const cells of level.values()) for (const i of cells) for (const j of hexNbrs(rows, cols, i)) {
+          if (owner[j] >= 0 || cells.includes(j)) continue;
+          const nc = [...cells, j].sort((a, b) => a - b), key = nc.join(',');
+          if (!grown.has(key)) grown.set(key, nc);
+        }
+        level = grown;
+      }
+      return [...level.values()];
+    };
+    const pocketsOk = () => {
+      const seen = new Uint8Array(N);
+      for (let i = 0; i < N; i++) {
+        if (owner[i] >= 0 || seen[i]) continue;
+        let size = 0; const stack = [i]; seen[i] = 1;
+        while (stack.length) { const x = stack.pop(); size++; for (const j of hexNbrs(rows, cols, x)) if (owner[j] < 0 && !seen[j]) { seen[j] = 1; stack.push(j); } }
+        if (size % k) return false;
+      }
+      return true;
+    };
+    const rec = () => {
+      let c = 0; while (c < N && owner[c] >= 0) c++;
+      if (c === N) return true;
+      if (++nodes > maxNodes) return false;
+      for (const cells of shuffle(pieces(c), rng)) {
+        for (const i of cells) owner[i] = next;
+        next++;
+        if (pocketsOk() && rec()) return true;
+        next--;
+        for (const i of cells) owner[i] = -1;
+        if (nodes > maxNodes) return false;
+      }
+      return false;
+    };
+    if (rec()) return renumber(owner);
+  }
+  throw new Error('no polyhex tiling found');
+}
+
 export const LAYOUTS = {
   rooms: roomsLayout, symmetric: symmetricLayout, dominoes: dominoLayout,
   tetrominoes: (rows, cols, rng, o) => polyominoLayout(rows, cols, rng, { k: 4, ...o }),
   pentominoes: (rows, cols, rng, o) => polyominoLayout(rows, cols, rng, { k: 5, distinct: true, ...o }),   // 60 cells: one of each
   jigsaw: (rows, cols, rng, o) => polyominoLayout(rows, cols, rng, { sizes: [o.min || 3, o.max || 6], noRect: true }),   // mixed sizes, no rectangles
+  'hex-blobs': hexBlobsLayout,
+  'hex-symmetric': hexSymmetricLayout,
+  'hex-trihex': (rows, cols, rng, o) => polyhexLayout(rows, cols, rng, { k: 3, ...o }),
+  'hex-tetrahex': (rows, cols, rng, o) => polyhexLayout(rows, cols, rng, { k: 4, ...o }),
 };
 
 /** A picture of a layout for a terminal: one letter per region. */
@@ -203,6 +350,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const kind = arg('kind', 'rooms'), [cols, rows] = arg('size', '8x8').split('x').map(Number), rng = mulberry(+arg('seed', 1));
   const opts = {}; for (const k of ['min', 'max', 'avg', 'flips', 'k']) if (arg(k) !== undefined) opts[k] = +arg(k);
   const owner = LAYOUTS[kind](rows, cols, rng, opts);
-  if (arg('out')) fs.writeFileSync(arg('out'), JSON.stringify({ kind, rows, cols, owner: Array.from(owner) }));
+  const grid = kind.startsWith('hex-') ? 'hex' : 'square';
+  if (arg('out')) fs.writeFileSync(arg('out'), JSON.stringify({ grid, kind, rows, cols, owner: Array.from(owner) }));
   process.stdout.write(drawLayout(rows, cols, owner));
 }

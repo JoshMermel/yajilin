@@ -1,7 +1,7 @@
 // Rules about where a line's, a region's or two facing clues' boxes can go.
 // Part of the human-style solver: the rule table and the solving loop are in ../rating.js.
-import { UNKNOWN, SHADED, LOOP, oppositeDir } from '../logic.js';
-import { segmentCounts, exitsWith, firing, setCell } from './position.js';
+import { UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF, oppositeDir } from '../logic.js';
+import { segmentCounts, exitsWith, firing, setCell, setEdge } from './position.js';
 
 // ---- ranges of cells with a known number of shaded cells
 
@@ -176,6 +176,202 @@ export function regionDeduce(P, st, cells, kmin, kmax) {
     });
   });
   return sets;
+}
+
+/**
+ * Enumerate every valid placement (independent set) of between kmin and kmax shaded cells in `cells` (a region),
+ * returning { elig, at, sols (bitmasks over elig), lo, hi, have }, or { empty: true } when no placement exists,
+ * or null when the region has too many open cells / placements to list.
+ */
+const REGION_SOL_CELLS = 20, REGION_SOL_CAP = 4000;
+
+export function regionPlacements(P, st, cells, kmin, kmax) {
+  let have = 0;
+  const elig = [];
+  for (const i of cells) {
+    if (st.cell[i] === SHADED) have++;
+    else if (st.cell[i] === UNKNOWN && !touchesShaded(P, st, i)) elig.push(i);
+  }
+  const lo = Math.max(0, kmin - have), hi = Math.min(kmax - have, elig.length);
+  if (kmax - have < 0 || lo > hi) return { empty: true };
+  if (!elig.length) return lo === 0 ? { elig, at: new Map(), sols: [0], lo, hi, have } : { empty: true };
+  if (elig.length > REGION_SOL_CELLS) return null;
+  const at = new Map(elig.map((i, q) => [i, q]));
+  const nbMask = elig.map((i) => {
+    let m = 0;
+    for (let d = 0; d < 4; d++) { const q = at.get(P.nb[i * 4 + d]); if (q !== undefined) m |= 1 << q; }
+    return m;
+  });
+  const sols = [];
+  let over = false;
+  const rec = (x, chosen, c) => {
+    if (over || c > hi) return;
+    if (x === elig.length) {
+      if (c >= lo) {
+        if (sols.length >= REGION_SOL_CAP) { over = true; return; }
+        sols.push(chosen);
+      }
+      return;
+    }
+    if (c + (elig.length - x) < lo) return;
+    rec(x + 1, chosen, c);
+    if (!(nbMask[x] & chosen)) rec(x + 1, chosen | (1 << x), c + 1);
+  };
+  rec(0, 0, 0);
+  if (over) return null;
+  if (!sols.length) return { empty: true };
+  return { elig, at, sols, lo, hi, have };
+}
+
+/**
+ * Beginner (regional puzzles): the regional counterpart of clueTight. A small numbered region still needs at least 2 boxes
+ * and its open cells (not touching a box) have a unique non-touching placement that settles every open cell (e.g. a 3-cell
+ * tromino needing 2, a T-tetromino needing 3, a 5-cell path or Y-pentomino needing 3, an X-pentomino needing 4).
+ */
+export function regionTight(P, st) {
+  if (!P.regional) return [];
+  const out = [];
+  P.clues.forEach((cl, k) => {
+    if (cl.n < 0 || !cl.region) return;
+    const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
+    if (!rs || rs.empty || rs.lo < 2 || rs.elig.length > 12 || rs.sols.length !== 1) return;
+    const sol = rs.sols[0];
+    if (sol === (1 << rs.elig.length) - 1) return;                  // every open cell is a box: clueFull's business
+    const sets = rs.elig.map((i, q) => setCell(i, (sol & (1 << q)) ? SHADED : LOOP));
+    out.push(firing(sets, { clue: k, cells: rs.elig, need: rs.lo }));
+  });
+  return out;
+}
+
+/**
+ * Medium (regional puzzles): a cell outside a numbered region touches at least one box in every valid placement of that
+ * region (e.g. an outside cell touching both open cells of a 1-region), so it cannot be a box and must be a dot.
+ */
+export function regionBlocks(P, st) {
+  if (!P.regional) return [];
+  const out = [];
+  P.clues.forEach((cl, k) => {
+    if (cl.n < 0 || !cl.region) return;
+    const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
+    if (!rs || rs.empty || rs.lo < 1) return;
+    const { elig, at, sols } = rs;
+    const g = P.regionOf[P.rays[k][0]];
+    const cands = new Set();
+    for (const i of elig) {
+      for (let d = 0; d < 4; d++) {
+        const j = P.nb[i * 4 + d];
+        if (j >= 0 && st.cell[j] === UNKNOWN && P.regionOf[j] !== g) cands.add(j);
+      }
+    }
+    for (const j of [...cands].sort((a, b) => a - b)) {
+      let mask = 0;
+      const touch = [];
+      for (let d = 0; d < 4; d++) {
+        const v = P.nb[j * 4 + d], q = at.get(v);
+        if (q !== undefined) { mask |= 1 << q; touch.push(v); }
+      }
+      if (touch.length >= 2 && sols.every((s) => (s & mask) !== 0)) {
+        out.push(firing([setCell(j, LOOP)], { clue: k, cell: j, touch: touch.sort((a, b) => a - b), need: rs.lo }));
+      }
+    }
+  });
+  return out;
+}
+
+/**
+ * Medium (regional puzzles): inside a numbered region, if leaving an open cell u unshaded forces one or more of its
+ * region neighbours to be boxes (e.g. a 1-domino, a 2x2 with 2 boxes, a 1x4 with 2 boxes), the loop can never use those
+ * edges from u. If u is then left with fewer than two other exits, u must be a box; if exactly two, both remaining exits
+ * must be dots (whether u is a box or uses both exits).
+ */
+export function regionExit(P, st) {
+  if (!P.regional) return [];
+  const out = [];
+  const onc = segmentCounts(P, st);
+  P.clues.forEach((cl, k) => {
+    if (cl.n < 0 || !cl.region) return;
+    const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
+    if (!rs || rs.empty || rs.lo < 1 || rs.sols.length < 2) return;
+    const { elig, at, sols } = rs;
+    for (let q = 0; q < elig.length; q++) {
+      const u = elig[q], uBit = 1 << q;
+      const unshaded = sols.filter((s) => !(s & uBit));
+      if (!unshaded.length) continue;
+      const forcedNb = [];
+      for (let d = 0; d < 4; d++) {
+        const v = P.nb[u * 4 + d], q2 = at.get(v);
+        if (q2 === undefined) continue;
+        const vBit = 1 << q2;
+        if (unshaded.every((s) => (s & vBit) !== 0)) forcedNb.push(v);
+      }
+      if (!forcedNb.length) continue;
+      const rem = [];
+      for (let d = 0; d < 4; d++) {
+        const x = P.ed[u * 4 + d], v = P.nb[u * 4 + d];
+        if (x < 0 || v < 0 || forcedNb.includes(v) || st.e[x] === E_OFF || st.cell[v] === SHADED) continue;
+        if (st.e[x] !== E_ON && onc[v] >= 2) continue;
+        rem.push(v);
+      }
+      if (rem.length < 2) {
+        out.push(firing([setCell(u, SHADED)], { clue: k, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem }));
+      } else if (rem.length === 2) {
+        const sets = rem.filter((v) => st.cell[v] === UNKNOWN).map((v) => setCell(v, LOOP));
+        if (sets.length) out.push(firing(sets, { clue: k, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem: rem.sort((a, b) => a - b) }));
+      }
+    }
+  });
+  return out;
+}
+
+/**
+ * Medium (regional puzzles): a loop cell u has two or more undecided exits into a numbered region, and every valid
+ * placement of that region puts boxes on some of them so u can use at most maxInR of them. When its other undecided exits
+ * plus maxInR just equal the lines u still needs, u must use every exit outside that set.
+ */
+export function regionLoopExit(P, st) {
+  if (!P.regional) return [];
+  const out = [];
+  const onc = segmentCounts(P, st);
+  P.clues.forEach((cl, k) => {
+    if (cl.n < 0 || !cl.region) return;
+    const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
+    if (!rs || rs.empty || rs.lo < 1) return;
+    const { elig, at, sols } = rs;
+    const cands = new Set();
+    for (const i of elig) {
+      for (let d = 0; d < 4; d++) {
+        const j = P.nb[i * 4 + d];
+        if (j >= 0 && st.cell[j] === LOOP && onc[j] < 2) cands.add(j);
+      }
+    }
+    for (const u of [...cands].sort((a, b) => a - b)) {
+      const needLines = 2 - onc[u];
+      const inR = [], outR = [];
+      for (let d = 0; d < 4; d++) {
+        const x = P.ed[u * 4 + d], v = P.nb[u * 4 + d];
+        if (x < 0 || v < 0 || st.e[x] !== E_UNKNOWN || st.cell[v] === SHADED || onc[v] >= 2) continue;
+        const q = at.get(v);
+        if (q !== undefined) inR.push({ x, v, bit: 1 << q });
+        else outR.push({ x, v });
+      }
+      if (inR.length < 2 || !outR.length) continue;
+      let maxInR = 0;
+      for (const s of sols) {
+        let avail = 0;
+        for (const e of inR) if (!(s & e.bit)) avail++;
+        if (avail > maxInR) maxInR = avail;
+      }
+      if (maxInR < inR.length && outR.length + maxInR === needLines) {
+        out.push(firing(outR.map((e) => setEdge(e.x, E_ON)), {
+          clue: k, cell: u,
+          inR: inR.map((e) => e.v).sort((a, b) => a - b),
+          outR: outR.map((e) => e.v).sort((a, b) => a - b),
+          maxInR,
+        }));
+      }
+    }
+  });
+  return out;
 }
 
 /**

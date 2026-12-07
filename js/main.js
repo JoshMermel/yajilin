@@ -27,6 +27,7 @@ const state = {
   pending: null,    // snapshot at the start of the current gesture
   drawMode: 1,
   solved: false,
+  lastCell: -1,     // cell most recently drawn into, so the solve wave starts where the loop closed
   hint: null,       // { sig, kind: 'wrong'|'stuck'|'step', visible, ... } for the Hint button
 };
 
@@ -132,6 +133,7 @@ function dragStep(a, b, first) {
   if (x < 0 || m.cells[a] === 1 || m.cells[b] === 1) return; // clue cells and shaded cells carry no loop
   if (first) state.drawMode = m.edges[x] ? 0 : 1;
   m.edges[x] = state.drawMode;
+  state.lastCell = b;
   refresh();
 }
 
@@ -201,9 +203,10 @@ window.addEventListener('resize', fitBoard);
 
 function refresh() {
   state.hint = null; hintUI.cancel(); hideHintToast(); // any change to the board clears the hint, and stops one being looked for
-  board.render(state.marks, analyse());
   const solved = isSolved();
-  if (solved && !state.solved) markSolved();
+  if (!solved) board.clearSolveWave();
+  board.render(state.marks, analyse());
+  if (solved && !state.solved) { markSolved(); board.playSolveWave(state.lastCell); }
   state.solved = solved;
   $('board').classList.toggle('solved', solved);
   $('status').textContent = solved ? 'Solved!' : '';
@@ -370,6 +373,7 @@ function openPuzzle(idx) {
   keepHistory();
   state.idx = idx;
   state.flip = false;
+  state.lastCell = -1;
   const orig = state.orig = book.puzzles[idx];
   const P = state.P = shownPuzzle(orig);
   state.marks = load(P);

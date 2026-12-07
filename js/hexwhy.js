@@ -114,6 +114,8 @@ export function explainImagine(P, base, assume, name) {
 
   const roles = { clue: [], range: [], problem: [], focus: [] }, chain = [], imagined = { shaded: [], loop: [] };   // imagined: the boxes and dots the move forces (drawn as a what-if)
   const arrowCell = (k) => P.clues[k].r * P.cols + P.clues[k].c;
+  const clueLabel = (k) => (P.clues[k].region ? `region numbered ${P.clues[k].n} (at ${name(arrowCell(k))})` : `clue at ${name(arrowCell(k))}`);
+  const placeOf = (k) => (P.clues[k].region ? 'in its region' : 'on its line');
   const cellsOf = (g) => g.facts.filter((f) => f.kind === 'c').map((f) => f.idx);
   const pieces = groups.map((g) => {
     const cs = cellsOf(g).map(name);
@@ -121,12 +123,12 @@ export function explainImagine(P, base, assume, name) {
       case 'box-neighbor': imagined.loop.push(...cellsOf(g)); return `${list(cs)} would be ${plural(cs.length, 'a dot', 'dots')}, since boxes never touch`;
       case 'arrow-done': {
         const n = P.clues[g.ref].n; roles.clue.push(arrowCell(g.ref)); roles.range.push(...P.rays[g.ref]); imagined.loop.push(...cellsOf(g));
-        return n === 0 ? `the clue at ${name(arrowCell(g.ref))} says 0, so ${list(cs)} on its line would ${plural(cs.length, 'be a dot', 'be dots')}`
-          : `the clue at ${name(arrowCell(g.ref))} would have all its ${n} ${plural(n, 'box', 'boxes')}, so ${list(cs)} on its line would ${plural(cs.length, 'be a dot', 'be dots')}`;
+        return n === 0 ? `the ${clueLabel(g.ref)} says 0, so ${list(cs)} ${placeOf(g.ref)} would ${plural(cs.length, 'be a dot', 'be dots')}`
+          : `the ${clueLabel(g.ref)} would have all its ${n} ${plural(n, 'box', 'boxes')}, so ${list(cs)} ${placeOf(g.ref)} would ${plural(cs.length, 'be a dot', 'be dots')}`;
       }
       case 'arrow-full': {
         const n = P.clues[g.ref].n; roles.clue.push(arrowCell(g.ref)); roles.range.push(...P.rays[g.ref]); imagined.shaded.push(...cellsOf(g));
-        return `the clue at ${name(arrowCell(g.ref))} could only get its ${n} ${plural(n, 'box', 'boxes')} by using ${list(cs)}, so ${cs.length === 1 ? `${cs[0]} would be a box` : 'they would all be boxes'}`;
+        return `the ${clueLabel(g.ref)} could only get its ${n} ${plural(n, 'box', 'boxes')} by using ${list(cs)}, so ${cs.length === 1 ? `${cs[0]} would be a box` : 'they would all be boxes'}`;
       }
       case 'no-room': {
         imagined.shaded.push(...cellsOf(g));
@@ -149,8 +151,8 @@ export function explainImagine(P, base, assume, name) {
     'box-touch': () => `the boxes at ${list(cs)} would touch`,
     'loop-few': () => `${cs[0]} would be on the loop with ${c.ways.length ? `only one way out (${c.ways.map(name)[0]})` : 'no way out'}, and a loop cell needs two`,
     'loop-many': () => `${cs[0]} would have more than two lines`,
-    'arrow-over': () => `the clue at ${name(arrowCell(c.arrows[0]))} would have ${c.count} ${plural(c.count, 'box', 'boxes')} on its line, more than the ${P.clues[c.arrows[0]].n} it asks for`,
-    'arrow-short': () => `the clue at ${name(arrowCell(c.arrows[0]))} asks for ${P.clues[c.arrows[0]].n} ${plural(P.clues[c.arrows[0]].n, 'box', 'boxes')} but its line would have room for only ${c.count}`,
+    'arrow-over': () => `the ${clueLabel(c.arrows[0])} would have ${c.count} ${plural(c.count, 'box', 'boxes')} ${placeOf(c.arrows[0])}, more than the ${P.clues[c.arrows[0]].n} it asks for`,
+    'arrow-short': () => `the ${clueLabel(c.arrows[0])} asks for ${P.clues[c.arrows[0]].n} ${plural(P.clues[c.arrows[0]].n, 'box', 'boxes')} but ${P.clues[c.arrows[0]].region ? 'its region' : 'its line'} would have room for only ${c.count}`,
     'early-close': () => `the lines would close a loop (${list(cs)}) that leaves out other loop cells`,
   }[c.rule]();
 

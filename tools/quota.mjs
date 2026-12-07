@@ -35,7 +35,7 @@ export const sizesArg = (argv) => { const i = argv.indexOf('--sizes'); return i 
 export const TIER_SHARES = { Beginner: 0.1, Medium: 0.4, Hard: 0.4, Expert: 0.1 };
 /** ... and in the books whose kind of board has almost no Beginner puzzles. */
 export const NO_BEGINNER_SHARES = { Medium: 0.45, Hard: 0.45, Expert: 0.1 };
-const NO_BEGINNERS = new Set(['regional-pentominoes', 'regional-mixed', 'hex-8x8', 'hex-10x10']);
+const NO_BEGINNERS = new Set(['regional-pentominoes', 'regional-mixed', 'regional-ones', 'hex-8x8', 'hex-10x10']);
 export const bookShares = (id) => (NO_BEGINNERS.has(id) ? NO_BEGINNER_SHARES : TIER_SHARES);
 /** How many puzzles a book has: the five Default board sizes 400, every other book 100. */
 export const bookSize = (id) => (/^\d+x\d+$/.test(id) ? 400 : 100);

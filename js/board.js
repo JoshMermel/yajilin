@@ -9,7 +9,7 @@ import { colName, hexStep, hexDistance } from './logic.js';
 import { hexClueLayout, arrowPathData } from './hexarrow.js';
 import { makeColorKeeper, assignPathColors } from './pathcolors.js';
 import { makeGrace } from './grace.js';
-import { otherEnd } from './lineends.js';
+import { otherEnd, loopOrder } from './lineends.js';
 
 const S = 44;     // cell size in SVG units
 const PAD = 4;    // room for the frame
@@ -42,6 +42,7 @@ export class Board {
     this.pinned = -1;                                  // an arrow tapped or clicked: its line stays tinted (see pinArrow())
     this.opts = { colorLines: false, pathColors: null, pathAlike: null };
     this.grace = makeGrace(); this._badTimer = 0; this._graceNow = true;
+    this._wave = null;                                 // active post-solve loop wave: { d, start, dur }
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     el.addEventListener('pointerup', (e) => this.up(e));
@@ -51,7 +52,31 @@ export class Board {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  setPuzzle(P) { this.P = P; this.pinned = -1; this.colors = null; this.grace.reset(); clearTimeout(this._badTimer); this._graceNow = true; }   // the first render of a puzzle shows its red at once
+  setPuzzle(P) { this.P = P; this.pinned = -1; this.colors = null; this._wave = null; this.grace.reset(); clearTimeout(this._badTimer); this._graceNow = true; }   // the first render of a puzzle shows its red at once
+
+  /** Trigger a one-shot highlight pulse that sweeps once around the completed loop (square or hex). */
+  playSolveWave(startCell = -1) {
+    const P = this.P;
+    if (!P || !this.marks) return;
+    const order = loopOrder(P, this.marks.edges, startCell);
+    if (!order.length) { this._wave = null; return; }
+    const pt = P.hex
+      ? (i) => this.hexCenter((i / P.cols) | 0, i % P.cols).map((v) => +v.toFixed(1))
+      : (i) => [PAD + (i % P.cols) * S + S / 2, PAD + ((i / P.cols) | 0) * S + S / 2];
+    const d = 'M' + order.map((i) => pt(i).join(' ')).join('L') + 'Z';
+    const dur = Math.min(1400, Math.max(550, order.length * 12));
+    this._wave = { d, start: performance.now(), dur };
+    this.render(this.marks, this.info, this.hint);
+  }
+
+  clearSolveWave() { this._wave = null; }
+
+  _waveMarkup() {
+    if (!this._wave) return '';
+    const elapsed = performance.now() - this._wave.start;
+    if (elapsed >= this._wave.dur) { this._wave = null; return ''; }
+    return `<path class="solve-wave" pathLength="1" stroke-width="${S * 0.19}" style="animation-duration:${this._wave.dur}ms;animation-delay:${-Math.round(elapsed)}ms" d="${this._wave.d}"/>`;
+  }
 
   /**
    * Display options: { colorLines: color each separate path differently, pathColors: the colors to use for that (a list of '#rrggbb', see
@@ -202,6 +227,7 @@ export class Board {
       const style = this.opts.colorLines && pc ? ` style="stroke:${pc[colorOf.get(find(a)) % pc.length]}"` : '';
       g += `<line class="seg"${style} stroke-width="${S * 0.13}" x1="${cx(a % P.cols)}" y1="${cy((a / P.cols) | 0)}" x2="${cx(b % P.cols)}" y2="${cy((b / P.cols) | 0)}"/>`;
     }
+    g += this._waveMarkup();
     if (hint) {
       const seg = (x) => { const a = x >> 1, b = (x & 1) ? a + P.cols : a + 1; return [cx(a % P.cols), cy((a / P.cols) | 0), cx(b % P.cols), cy((b / P.cols) | 0)]; };
       const roles = hint.roles || {};
@@ -282,6 +308,7 @@ export class Board {
     g += `<path class="cell-bg" d="${bg}"/><path class="grid-line" fill="none" d="${bg}"/>`;
     for (let k = 0; k < P.clues.length; k++) {
       const cl = P.clues[k], i = cl.r * P.cols + cl.c, [x, y] = ctr(i);
+      if (cl.region) continue;                              // regional: the cell is ordinary; the number is drawn on top below
       if (cl.n < 0) { g += `<polygon class="void-bg" points="${points(i)}"/>`; continue; }
       const st = info.clueState[k] === 'bad' ? (show.has(`c${k}`) ? 'bad' : '') : info.clueState[k] || '';
       const lay = hexClueLayout(cl.d);                      // the arrow is drawn at its true angle (see js/hexarrow.js), the number beside it
@@ -302,17 +329,23 @@ export class Board {
       const k = at >= 0 ? P.clueAt[at] : -1;
       if (k >= 0 && P.clues[k].n >= 0) for (const i of P.rays[k]) g += `<polygon class="hover-ray${marks.cells[i] === 0 && deg[i] === 0 ? '' : ' decided'}" points="${points(i)}"/>`;
     }
-    // the board's outline: every side of a cell that has no neighbour
-    let wall = '';
+    // the board's outline: every side of a cell that has no neighbour (and for hex regional, thick borders between regions)
+    let wall = '', regWall = '';
     for (let i = 0; i < P.N; i++) {
       const v = verts(i), r = (i / P.cols) | 0, c = i % P.cols;
+      const sides = [[v[1], v[2]], [v[2], v[3]], [v[3], v[4]], [v[4], v[5]], [v[5], v[0]], [v[0], v[1]]];       // the side facing direction d
       for (let d = 0; d < 6; d++) {
         const [nr, nc] = hexStep(r, c, d);
-        if (nr >= 0 && nc >= 0 && nr < P.rows && nc < P.cols) continue;
-        const [a, b] = [[v[1], v[2]], [v[2], v[3]], [v[3], v[4]], [v[4], v[5]], [v[5], v[0]], [v[0], v[1]]][d];       // the side facing direction d
-        wall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+        if (nr < 0 || nc < 0 || nr >= P.rows || nc >= P.cols) {
+          const [a, b] = sides[d];
+          wall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+        } else if (P.regional && d < 3 && P.regionOf[i] !== P.regionOf[nr * P.cols + nc]) {
+          const [a, b] = sides[d];
+          regWall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+        }
       }
     }
+    if (regWall) g += `<path class="region-line" stroke-linejoin="round" stroke-linecap="round" d="${regWall}"/>`;
     g += `<path class="frame" stroke-linejoin="round" d="${wall}"/>`;
     for (let i = 0; i < P.N; i++) if (deg[i] > 2) g += `<polygon class="over" points="${points(i, 0.85)}"/>`;
     for (let i = 0; i < P.N; i++) {
@@ -326,6 +359,7 @@ export class Board {
       const style = this.opts.colorLines && pc ? ` style="stroke:${pc[colorOf.get(find(a)) % pc.length]}"` : '';
       g += `<line class="seg"${style} stroke-width="${S * 0.13}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
     }
+    g += this._waveMarkup();
     if (hint) {
       const seg = (x) => { const [x1, y1] = ctr(P.edgeA[x]), [x2, y2] = ctr(P.edgeB[x]); return [x1, y1, x2, y2]; };
       for (const i of roles.focus || []) g += `<polygon class="hint-focus-ring" stroke-linejoin="round" points="${points(i, 0.94)}"/>`;
@@ -340,6 +374,13 @@ export class Board {
       }
       for (const i of hint.wrongCells || []) g += `<polygon class="wrong" stroke-linejoin="round" points="${points(i, 0.92)}"/>`;
       for (const x of hint.wrongEdges || []) { const [x1, y1, x2, y2] = seg(x); g += `<line class="wrong-seg" stroke-width="${S * 0.2}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }
+    }
+    if (P.regional) {
+      P.clues.forEach((cl, k) => {
+        if (!cl.region) return;
+        const [x, y] = this.hexCenter(cl.r, cl.c), st = info.clueState[k];
+        g += `<text class="region-num ${st === 'bad' ? (show.has(`c${k}`) ? 'bad' : '') : st || ''}" text-anchor="middle" x="${x.toFixed(1)}" y="${(y - HR * 0.34).toFixed(1)}" font-size="14">${cl.n}</text>`;
+      });
     }
     const over = this.gesture ? -1 : this.hoverCell;
     if (over >= 0) {
