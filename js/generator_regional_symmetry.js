@@ -11,9 +11,10 @@
 //
 // Also exports full-board symmetry maps (`fullSymOps`, `regionOrbits`) so exact-symmetry regional
 // generation (symmetric regions + symmetric numbers/boxes/loop) can plug straight in later.
-import { solve, encodeSolution, decodeSolution, checkSolved, SHADED, LOOP, UNKNOWN } from './logic.js';
+import { compile, initialState, solve, encodeSolution, decodeSolution, checkSolved, SHADED, LOOP, UNKNOWN, E_ON } from './logic.js';
 import { solvedByRules, solvedByBeginnerRules, solvedByGeneratorRules, BEGINNER_UPTO } from './rating.js';
 import { buildRegionalPuzzle, tightLoop, randomLoop, loopIsUnique, _internals } from './generator.js';
+import { symmetryOf } from './generator_symmetry.js';
 
 const { gridNeighbours, undecidedScore, shuffle } = _internals;
 
@@ -78,9 +79,9 @@ export function fullSymOps(rows, cols, sym) {
   return pointSymOps(rows, cols, sym);
 }
 
-/** Group regions of `owner` into orbits under full-board point symmetry `sym` (each orbit is an array of region ids). */
-export function regionOrbits(rows, cols, owner, sym) {
-  const ops = pointSymOps(rows, cols, sym);
+/** Group regions of `owner` into orbits under (sym, tile): every region mapped together across ops and translation copies. */
+export function regionOrbits(rows, cols, owner, sym, tile = 'none') {
+  const { subR, subC, copies, ops } = symmetrySpec(rows, cols, sym, tile);
   const nReg = Math.max(...owner) + 1;
   const firstCell = new Int32Array(nReg).fill(-1);
   for (let i = 0; i < owner.length; i++) if (firstCell[owner[i]] < 0) firstCell[owner[i]] = i;
@@ -88,11 +89,129 @@ export function regionOrbits(rows, cols, owner, sym) {
   const orbits = [];
   for (let g = 0; g < nReg; g++) {
     if (seen[g] || firstCell[g] < 0) continue;
-    const orb = [...new Set(ops.map((op) => owner[op[firstCell[g]]]))].sort((a, b) => a - b);
+    const f = firstCell[g];
+    const sr = ((f / cols) | 0) % subR, sc = (f % cols) % subC, subI = sr * subC + sc;
+    const set = new Set();
+    for (const [dr, dc] of copies) {
+      for (const op of ops) {
+        const j = op[subI];
+        const jr = ((j / subC) | 0) + dr, jc = (j % subC) + dc;
+        set.add(owner[jr * cols + jc]);
+      }
+    }
+    const orb = [...set].sort((a, b) => a - b);
     for (const h of orb) seen[h] = 1;
     orbits.push(orb);
   }
   return orbits;
+}
+
+/** Verify both layout symmetry AND exact clue symmetry: every region in an orbit has the same shown number (or all blank). */
+export function verifyExactClueSymmetry(puzzle, sym, tile = 'none') {
+  const { rows, cols, regions, clues } = puzzle;
+  if (!regions || !verifyLayoutSymmetry(rows, cols, regions, sym, tile)) return false;
+  const clueByReg = new Map();
+  for (const cl of clues) clueByReg.set(regions[cl.r * cols + cl.c], cl.n);
+  for (const orb of regionOrbits(rows, cols, regions, sym, tile)) {
+    const has = clueByReg.has(orb[0]);
+    const val = clueByReg.get(orb[0]);
+    for (const g of orb) {
+      if (clueByReg.has(g) !== has) return false;
+      if (has && clueByReg.get(g) !== val) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Generate a unique independent-box loop whose boxes are invariant under `(sym, tile)`.
+ * Supports:
+ *   - Point symmetries: rot180 (any size), mirror / hmirror (even side), rot90 (even >= 10 or odd >= 7)
+ *   - Translation clones: vsplit / hsplit (even side; periodic box positions, single non-periodic loop!)
+ * Note: exact diagonal / double_diagonal independent-box loops are mathematically impossible for N >= 6
+ * (the N - 2 forced diagonal boxes create a degree-2 staircase wall that disconnects the loop).
+ */
+export function exactSymmetricLoop(rows, cols, sym, tile, rng, { budgetMs = 4000 } = {}) {
+  const t0 = Date.now(), N = rows * cols;
+  const { subR, subC, copies, ops } = symmetrySpec(rows, cols, sym, tile);
+
+  // Fast path via tightLoop for 2-fold point symmetries without translation (rot180, mirror, hmirror)
+  if (tile === 'none' && (sym === 'rot180' || sym === 'mirror' || sym === 'hmirror')) {
+    const symObj = sym === 'hmirror'
+      ? { name: 'hmirror', order: 2, map: pointSymOps(rows, cols, 'hmirror')[1] }
+      : symmetryOf(sym, rows, cols);
+    while (Date.now() - t0 < budgetMs) {
+      const loop = tightLoop(rows, cols, rng, {
+        startDensity: 0.18 + rng() * 0.06, clump: 0.6, independent: true, symmetric: symObj,
+        maxIters: 600, budgetMs: Math.min(800, budgetMs - (Date.now() - t0)),
+      });
+      if (loop && [...Array(N).keys()].every((i) => loop.holes[i] === loop.holes[symObj.map[i]])) return loop;
+    }
+    return null;
+  }
+
+  // Orbit-sampling + exact loop oracle for 4-fold (rot90) and periodic twin halves (vsplit / hsplit)
+  const fullOrb = (i) => {
+    const sr = ((i / cols) | 0) % subR, sc = (i % cols) % subC, subI = sr * subC + sc;
+    const out = new Set();
+    for (const [dr, dc] of copies) {
+      for (const op of ops) {
+        const j = op[subI];
+        out.add((((j / subC) | 0) + dr) * cols + ((j % subC) + dc));
+      }
+    }
+    return [...out];
+  };
+  const seen = new Uint8Array(N), orbits = [];
+  for (let i = 0; i < N; i++) {
+    if (seen[i]) continue;
+    const orb = fullOrb(i);
+    for (const j of orb) seen[j] = 1;
+    // Skip any orbit containing two orthogonally adjacent cells (boxes cannot touch!)
+    if (orb.some((a) => orb.some((b) => a !== b && gridNeighbours(rows, cols, a).includes(b)))) continue;
+    orbits.push(orb);
+  }
+  const color = (i) => (((i / cols) | 0) + (i % cols)) & 1;
+  const totalDiff = Array.from({ length: N }, (_, i) => (color(i) === 0 ? 1 : -1)).reduce((a, b) => a + b, 0);
+  const loopOracle = (holes) => {
+    const clues = [];
+    for (let i = 0; i < N; i++) if (holes[i]) clues.push({ r: (i / cols) | 0, c: i % cols, d: 1, n: -1 });
+    const P = compile({ name: 'loop', rows, cols, clues });
+    const st = initialState(P);
+    for (let i = 0; i < N; i++) if (!holes[i]) st.cell[i] = LOOP;
+    return solve(P, { limit: 2, maxNodes: 15000, state: st });
+  };
+  const goalMin = sym === 'rot90' ? (rows >= 10 ? 16 : 12) : Math.round(N * 0.16);
+  const goalMax = sym === 'rot90' ? (rows >= 10 ? 20 : 17) : Math.round(N * 0.28);
+
+  while (Date.now() - t0 < budgetMs) {
+    const holes = new Uint8Array(N);
+    let cnt = 0;
+    if (tile === 'none' && (sym === 'rot90' || sym === 'rot180') && rows % 2 && cols % 2) {
+      holes[((rows - 1) / 2) * cols + ((cols - 1) / 2)] = 1;
+      cnt = 1;
+    }
+    for (const orb of shuffle(orbits.slice(), rng)) {
+      if (cnt + orb.length > goalMax) continue;
+      if (orb.some((j) => holes[j] || gridNeighbours(rows, cols, j).some((nb) => holes[nb]))) continue;
+      for (const j of orb) holes[j] = 1;
+      cnt += orb.length;
+      if (cnt >= goalMin && rng() < 0.4) break;
+    }
+    if (cnt < goalMin) continue;
+    let bal = 0;
+    for (let i = 0; i < N; i++) if (holes[i]) bal += color(i) === 0 ? 1 : -1;
+    if (bal !== totalDiff) continue;
+    let dead = false;
+    for (let i = 0; i < N && !dead; i++) if (!holes[i] && gridNeighbours(rows, cols, i).filter((j) => !holes[j]).length < 2) dead = true;
+    if (dead) continue;
+    const r = loopOracle(holes);
+    if (!r.exceeded && r.count === 1) {
+      const e = Int8Array.from({ length: 2 * N }, (_, x) => (r.solutions[0].e[x] === E_ON ? 1 : 0));
+      return { holes, edges: e };
+    }
+  }
+  return null;
 }
 
 const subNbrs = (R, C, i) => {
@@ -523,7 +642,7 @@ const checkRules = (P, upto) => (upto === BEGINNER_UPTO ? solvedByBeginnerRules(
  */
 export function generateSymmetricRegional(rows, cols, rng, {
   sym = 'rot180', tile = 'none', density = 0.22, avgSize = 4.5, maxSize = 8,
-  minNumbered = 0.25, symNumbers = false, loop: presetLoop = null,
+  minNumbered = 0.25, symNumbers = false, exactSym = false, loop: presetLoop = null,
   upto, maxIter = 2500, stallLimit = null, restarts = 40, name = 'gen', budgetMs = 30000, verbose = false,
 } = {}) {
   const t0 = Date.now();
@@ -532,6 +651,7 @@ export function generateSymmetricRegional(rows, cols, rng, {
   const { subR, subC, copies, ops } = spec;
   const G = ops.length;
   const groupOrder = G * copies.length;
+  const keepSymNumbers = symNumbers || exactSym;
   // Higher-symmetry layouts have fewer independent degrees of freedom per loop, so restart sooner on a stall
   const maxStall = stallLimit ?? Math.max(60, Math.round(420 / Math.max(1, groupOrder / 2)));
 
@@ -556,7 +676,9 @@ export function generateSymmetricRegional(rows, cols, rng, {
   for (let restart = 0; restart < restarts && Date.now() - t0 < budgetMs; restart++) {
     let loop = presetLoop;
     if (!loop) {
-      if (N >= 64) {
+      if (exactSym) {
+        loop = exactSymmetricLoop(rows, cols, sym, tile, rng, { budgetMs: Math.min(2500, budgetMs - (Date.now() - t0)) });
+      } else if (N >= 64) {
         for (let tries = 0; tries < 20 && !loop && Date.now() - t0 < budgetMs; tries++) {
           loop = tightLoop(rows, cols, rng, {
             startDensity: Math.min(density, 0.24), clump: 1, independent: true,
@@ -673,7 +795,7 @@ export function generateSymmetricRegional(rows, cols, rng, {
     let puzzle = buildRegionalPuzzle(rows, cols, loop, owner, finalNumbered, name);
     if (!checkRules(puzzle, upto).solved) continue;
 
-    const groups = symNumbers ? regionOrbits(rows, cols, owner, sym) : Array.from({ length: finalNReg }, (_, g) => [g]);
+    const groups = keepSymNumbers ? regionOrbits(rows, cols, owner, sym, tile) : Array.from({ length: finalNReg }, (_, g) => [g]);
     let left = finalNReg;
     for (const grp of shuffle(groups, rng)) {
       if (Date.now() - t0 > budgetMs) break;
@@ -685,6 +807,7 @@ export function generateSymmetricRegional(rows, cols, rng, {
     }
 
     if (!verifyLayoutSymmetry(rows, cols, puzzle.regions, sym, tile)) continue;
+    if (exactSym && !verifyExactClueSymmetry(puzzle, sym, tile)) continue;
     const sol = decodeSolution(puzzle, puzzle.solution);
     const shaded = Uint8Array.from(sol.cell, (v) => (v === SHADED ? 1 : 0));
     if (!checkSolved(puzzle, shaded, sol.e)) continue;

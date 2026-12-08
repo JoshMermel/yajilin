@@ -1,8 +1,10 @@
-// Multi-threaded generator for the Regional: Symmetric books (symmetric region layouts with
-// asymmetric clues/boxes/loop: rot180, mirror, diagonal-mirror, translations, and hybrids).
+// Multi-threaded generator for the Regional: Symmetric books:
+//   - Default (layout symmetry): symmetric region layouts with free clues/boxes/loop
+//   - --exact (exact clue symmetry): symmetric region layouts AND identical clue numbers/boxes across orbits
 //
-//   node tools/generate_regional_symmetry.mjs --size 8x8  --count 100 --jobs 8 --out data/regional-symmetric-8x8.csv
-//   node tools/generate_regional_symmetry.mjs --size 10x10 --count 100 --jobs 8 --out data/regional-symmetric-10x10.csv
+//   node tools/generate_regional_symmetry.mjs --size 8x8  --count 100 --jobs 8
+//   node tools/generate_regional_symmetry.mjs --size 8x8  --count 100 --jobs 8 --exact
+//   node tools/generate_regional_symmetry.mjs --size 10x10 --count 100 --jobs 8 --exact
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,22 +39,34 @@ const FAMILIES = [
   { id: 'double_mirror', sym: 'double_mirror', tile: 'none', weight: 0.5 },
 ];
 
+// Exact-clue symmetry families (rot180, mirror, hmirror, twin halves vsplit/hsplit, plus 4-fold rot90 on 10x10+).
+// (Exact diagonal without voids is mathematically infeasible for N >= 6.)
+const EXACT_FAMILIES = [
+  { id: 'rot180', sym: 'rot180', tile: 'none', weight: 2.8, minDim: 6 },
+  { id: 'mirror', sym: 'mirror', tile: 'none', weight: 2.4, minDim: 6 },
+  { id: 'hmirror', sym: 'hmirror', tile: 'none', weight: 1.4, minDim: 6 },
+  { id: 'rot90', sym: 'rot90', tile: 'none', weight: 1.8, minDim: 10 },
+  { id: 'vsplit', sym: 'none', tile: 'vsplit', weight: 1.4, minDim: 6 },
+  { id: 'hsplit', sym: 'none', tile: 'hsplit', weight: 1.4, minDim: 6 },
+];
+
 function makeOne(task) {
-  const { rows, cols, fam, seed, mode, minNumbered } = task;
+  const { rows, cols, fam, seed, mode, minNumbered, exact } = task;
   const rng = makeRng(seed);
   const avgSize = fam.tile === 'quadrants'
     ? (rows <= 8 ? 3.2 : 3.8)
     : (rows <= 8 ? 4.0 : 4.5);
   const maxSize = fam.tile === 'quadrants' && rows <= 8 ? 6 : 8;
   const density = mode === 'easy' ? 0.23 : (0.19 + (seed % 5) * 0.015);
-  const budgetMs = rows <= 8 ? 10000 : 18000;
+  const budgetMs = exact ? (rows <= 8 ? 14000 : 24000) : (rows <= 8 ? 10000 : 18000);
   const upto = mode === 'easy' ? BEGINNER_UPTO : mode === 'medium' ? MEDIUM_UPTO : undefined;
   const res = generateSymmetricRegional(rows, cols, rng, {
     sym: fam.sym, tile: fam.tile,
+    exactSym: !!exact,
     density, avgSize, maxSize,
     minNumbered,
     upto,
-    name: `REGL-SYM-${rows}x${cols}-${seed}`,
+    name: `REGL-${exact ? 'XSYM' : 'SYM'}-${rows}x${cols}-${seed}`,
     budgetMs,
     restarts: mode === 'easy' ? 24 : 30,
   });
@@ -79,8 +93,11 @@ if (!isMainThread) {
   const target = Number(arg('count', 100));
   const jobs = Math.max(1, Number(arg('jobs', Math.min(8, Math.max(1, os.availableParallelism() - 1)))));
   const seed0 = Number(arg('seed', 1));
-  const outPath = arg('out', path.join(root, `data/regional-symmetric-${sizeStr}.csv`));
-  const poolPath = arg('pool', path.join(root, `tools/library/regl_sym_${sizeStr}.csv`));
+  const exact = process.argv.includes('--exact');
+  const bookId = exact ? `regional-exact-sym-${sizeStr}` : `regional-symmetric-${sizeStr}`;
+  const outPath = arg('out', path.join(root, `data/${bookId}.csv`));
+  const poolPath = arg('pool', path.join(root, `tools/library/regl_${exact ? 'xsym' : 'sym'}_${sizeStr}.csv`));
+  const activeFamilies = exact ? EXACT_FAMILIES.filter((f) => rows >= f.minDim) : FAMILIES;
 
   // Exact standard book tier quotas from tools/quota.mjs (10 Beginner / 40 Medium / 40 Hard / 10 Expert for 100)
   const want = tierQuotas(target, TIER_SHARES);
@@ -89,7 +106,7 @@ if (!isMainThread) {
   const seen = new Set();
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/manifest.json'), 'utf8'));
   for (const b of manifest.books) {
-    if (b.hidden || b.id === `regional-symmetric-${sizeStr}`) continue;
+    if (b.hidden || b.id === bookId) continue;
     const fp = path.join(root, b.file);
     if (fs.existsSync(fp)) {
       for (const p of parseCsv(fs.readFileSync(fp, 'utf8'))) seen.add(symmetryKey(p));
@@ -120,8 +137,8 @@ if (!isMainThread) {
 
   const pickFamily = (needBeginnerOnly) => {
     const elig = needBeginnerOnly
-      ? FAMILIES.filter((f) => f.tile !== 'quadrants' || rows >= 10 || f.sym === 'none')
-      : FAMILIES;
+      ? activeFamilies.filter((f) => f.tile !== 'quadrants' || rows >= 10 || f.sym === 'none')
+      : activeFamilies;
     const weights = elig.map((f) => f.weight / (1 + (famCount.get(f.id) || 0) * 0.5));
     const total = weights.reduce((a, b) => a + b, 0);
     let r = rng() * total;
@@ -147,7 +164,7 @@ if (!isMainThread) {
       : 'full';
     const fam = pickFamily(mode === 'easy');
     const minNumbered = mode === 'easy' ? 0.65 : mode === 'medium' ? 0.45 : (needHardOrExp && !needMed ? 0.20 : 0.35);
-    return { rows, cols, fam, seed: ++nextSeed, mode, minNumbered };
+    return { rows, cols, fam, seed: ++nextSeed, mode, minNumbered, exact };
   }
 
   const workers = Array.from({ length: jobs }, () => new Worker(new URL(import.meta.url)));
@@ -158,7 +175,8 @@ if (!isMainThread) {
     done = true;
     for (const w of workers) w.terminate();
     const chosen = TIERS.flatMap((t) => buckets[t]).sort(byTierScore);
-    chosen.forEach((p, i) => { p.name = `REGL-SYM-${sizeStr}-${String(i + 1).padStart(3, '0')}`; });
+    const prefix = exact ? 'REGL-XSYM' : 'REGL-SYM';
+    chosen.forEach((p, i) => { p.name = `${prefix}-${sizeStr}-${String(i + 1).padStart(3, '0')}`; });
     const csv = toCsv(chosen);
     fs.writeFileSync(outPath, csv);
     fs.writeFileSync(poolPath, csv);

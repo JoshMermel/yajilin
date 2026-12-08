@@ -54,7 +54,7 @@ const manifest = JSON.parse(fs.readFileSync(new URL('../data/manifest.json', imp
 const chosen = manifest.books.filter((b) => !b.hidden && !b.keepOrder && b.id !== 'bonus-intro' && b.id !== 'regional-gentle');
 
 test('every book has its size and its mix of tiers, in order, with enough work in every puzzle above Beginner', () => {
-  assert.equal(chosen.length, 45);
+  assert.equal(chosen.length, 47);
   for (const { id, count } of chosen) {
     const ps = book(id), want = tierQuotas(bookSize(id), bookShares(id));
     assert.equal(ps.length, bookSize(id), id);

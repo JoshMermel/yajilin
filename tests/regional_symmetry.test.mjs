@@ -5,8 +5,8 @@ import { solve, parseCsv, decodeSolution, checkSolved, SHADED } from '../js/logi
 import { rate, solvedByRules } from '../js/rating.js';
 import { makeRng } from '../js/generator.js';
 import {
-  symmetrySpec, pointSymOps, fullSymOps, regionOrbits, verifyLayoutSymmetry,
-  symmetricRegionalLayout, generateSymmetricRegional,
+  symmetrySpec, pointSymOps, fullSymOps, regionOrbits, verifyLayoutSymmetry, verifyExactClueSymmetry,
+  symmetricRegionalLayout, exactSymmetricLoop, generateSymmetricRegional,
 } from '../js/generator_regional_symmetry.js';
 
 test('symmetrySpec validates dimensions and computes group orders', () => {
@@ -137,5 +137,64 @@ test('shipped Regional: Symmetric books (8x8 and 10x10) strictly preserve layout
       if (matched.some(([s, t]) => s !== 'none' && t !== 'none')) hasHybrid = true;
     }
     assert.ok(hasPoint && hasTrans && hasHybrid, `${id}: mixes point, translation, and hybrid symmetries`);
+  }
+
+  // Exact-clue symmetric books: every puzzle satisfies BOTH layout symmetry AND identical clues across orbits
+  const exactSpecs = [
+    ['rot180', 'none'], ['mirror', 'none'], ['hmirror', 'none'], ['rot90', 'none'],
+    ['none', 'vsplit'], ['none', 'hsplit'],
+  ];
+  for (const [id, dim] of [['regional-exact-sym-8x8', 8], ['regional-exact-sym-10x10', 10]]) {
+    const ps = parseCsv(fs.readFileSync(new URL(`../data/${id}.csv`, import.meta.url), 'utf8'));
+    assert.equal(ps.length, 100, `${id} has 100 puzzles`);
+    const found = new Set();
+    for (const p of ps) {
+      assert.equal(p.rows, dim); assert.equal(p.cols, dim);
+      const matched = exactSpecs.filter(([sym, tile]) => verifyExactClueSymmetry(p, sym, tile));
+      assert.ok(matched.length > 0, `${p.name}: must satisfy exact layout + clue symmetry`);
+      for (const [sym, tile] of matched) found.add(`${sym}:${tile}`);
+    }
+    assert.ok(found.has('rot180:none') && found.has('mirror:none'), `${id}: includes rot180 and mirror`);
+    assert.ok(found.has('none:vsplit') || found.has('none:hsplit'), `${id}: includes twin halves`);
+    if (dim >= 10) assert.ok(found.has('rot90:none'), `${id}: includes 4-fold rot90`);
+  }
+});
+
+test('generateSymmetricRegional with exactSym: true produces symmetric regions AND symmetric clues across rot180, mirror, vsplit, hsplit and 10x10 rot90', () => {
+  const cases = [
+    [8, 8, 'rot180', 'none', 1],
+    [8, 8, 'mirror', 'none', 2],
+    [8, 8, 'hmirror', 'none', 3],
+    [8, 8, 'none', 'vsplit', 4],
+    [8, 8, 'none', 'hsplit', 5],
+    [10, 10, 'rot90', 'none', 6],
+  ];
+  for (const [rows, cols, sym, tile, seed] of cases) {
+    const res = generateSymmetricRegional(rows, cols, makeRng(seed * 73), {
+      sym, tile, exactSym: true, avgSize: 4, maxSize: 8, minNumbered: 0.35, budgetMs: 30000, restarts: 30,
+    });
+    assert.ok(res, `failed exactSym ${rows}x${cols} (${sym}, ${tile})`);
+    const P = res.puzzle;
+    assert.ok(verifyExactClueSymmetry(P, sym, tile), `${rows}x${cols} (${sym}, ${tile}) has exact layout + clue symmetry`);
+    const br = solvedByRules(P);
+    assert.ok(br.solved, 'rules solve it without assuming symmetry');
+    const sol = decodeSolution(P, P.solution);
+    for (let i = 0; i < P.N; i++) assert.equal(br.state.cell[i], sol.cell[i], 'sound rules match stored solution');
+    const shaded = Uint8Array.from(sol.cell, (v) => (v === SHADED ? 1 : 0));
+    assert.ok(checkSolved(P, shaded, sol.e), 'valid solution');
+    // Verify boxes are also invariant under (sym, tile)!
+    const { subR, subC, copies, ops } = symmetrySpec(rows, cols, sym, tile);
+    for (let r = 0; r < subR; r++) {
+      for (let c = 0; c < subC; c++) {
+        const b0 = shaded[r * cols + c];
+        for (const [dr, dc] of copies) {
+          for (const op of ops) {
+            const j = op[r * subC + c];
+            const jr = ((j / subC) | 0) + dr, jc = (j % subC) + dc;
+            assert.equal(shaded[jr * cols + jc], b0, `${rows}x${cols} (${sym}, ${tile}) boxes invariant`);
+          }
+        }
+      }
+    }
   }
 });

@@ -6,14 +6,14 @@
       "blurb": "Small Beginner puzzles that need only the easiest rules."
     },
     {
-      "name": "Default",
+      "name": "Classic",
       "icon": "📚",
-      "blurb": "The plain board sizes: four hundred puzzles each, easiest first."
+      "blurb": "Standard orthogonal arrows across five board sizes, four hundred puzzles each."
     },
     {
       "name": "Diagonal",
       "icon": "↗️",
-      "blurb": "Arrows that point along diagonals and count the boxes on them.",
+      "blurb": "Arrows that point along diagonals, either all diagonal or mixed with orthogonal.",
       "subs": {
         "8×8": {
           "icon": "↗️"
@@ -33,11 +33,6 @@
       }
     },
     {
-      "name": "Sparse",
-      "icon": "🔹",
-      "blurb": "As few arrows as a search could find: about one cell in ten or fewer, against one in six in the main books. An experiment."
-    },
-    {
       "name": "Regional",
       "icon": "🗺️",
       "blurb": "No arrows: thick lines cut the board into regions, and a number says how many boxes its region holds.",
@@ -45,6 +40,10 @@
         "Gentle": {
           "icon": "🌱",
           "blurb": "Small Beginner regional puzzles that need only the easiest rules."
+        },
+        "Mixed": {
+          "icon": "🎲",
+          "blurb": "Regions that are dominoes, rectangles, or in half-turn pairs."
         },
         "All 1s": {
           "icon": "1️⃣",
@@ -54,13 +53,9 @@
           "icon": "🧩",
           "blurb": "The board is cut into the twelve pentominoes, one of each."
         },
-        "Mixed": {
-          "icon": "🎲",
-          "blurb": "Regions that are dominoes, rectangles, or in half-turn pairs."
-        },
-        "Symmetric": {
+        "Symmetry": {
           "icon": "🪞",
-          "blurb": "Symmetric region layouts (rot180, mirror, diagonal-mirror, halves, quadrants and hybrids); numbers and boxes are free."
+          "blurb": "Symmetric region layouts (with free numbers) and exact-symmetry puzzles (where both regions and numbers match)."
         },
         "Hex": {
           "icon": "⬡",
@@ -71,13 +66,17 @@
     {
       "name": "Hex",
       "icon": "⬡",
-      "blurb": "Hexagonal boards: every cell has six neighbours, and an arrow points along any of six directions. Same rules. An experiment."
+      "blurb": "Hexagonal boards: every cell has six neighbours, and an arrow points along any of six directions."
     },
     {
       "name": "Bonus",
       "icon": "🎁",
-      "blurb": "Variations on the usual puzzle: the same rules, a different feel.",
+      "blurb": "Themed variations on classic arrow Yajilin: same rules, a different feel.",
       "subs": {
+        "Sparse": {
+          "icon": "🔹",
+          "blurb": "As few arrows as a search could find: about one cell in ten or fewer."
+        },
         "The long way round": {
           "icon": "🔭",
           "blurb": "Arrows point away from the nearest edge: long lines of sight."
@@ -98,13 +97,13 @@
           "icon": "🏙️",
           "blurb": "Tall, narrow boards, up to 36 cells high. One book per width."
         },
-        "Exact symmetry": {
-          "icon": "🪞",
-          "blurb": "The whole puzzle is its own image: every clue has twins, pointing the matching way and saying the same number. Left to right, across the diagonal, turned a quarter or turned a half."
-        },
         "Symmetric layout": {
           "icon": "🧩",
-          "blurb": "The clue cells sit in matching pairs (or fours): reflect or turn the board and every clue lands on a clue. The arrows point any way and the numbers are free; the boxes are not symmetric."
+          "blurb": "The clue cells sit in matching pairs (or fours): reflect or turn the board and every clue lands on a clue. Arrows and numbers are free."
+        },
+        "Exact symmetry": {
+          "icon": "🪞",
+          "blurb": "The whole puzzle is its own image: every clue has twins pointing the matching way with the same number."
         }
       }
     }
@@ -125,7 +124,7 @@
       "file": "data/8x8.csv",
       "count": 400,
       "label": "8×8",
-      "group": "Default",
+      "group": "Classic",
       "blurb": "The smallest board: quick puzzles. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
@@ -134,7 +133,7 @@
       "file": "data/12x12.csv",
       "count": 400,
       "label": "12×12",
-      "group": "Default",
+      "group": "Classic",
       "blurb": "Mid-size boards. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
@@ -143,7 +142,7 @@
       "file": "data/16x16.csv",
       "count": 400,
       "label": "16×16",
-      "group": "Default",
+      "group": "Classic",
       "blurb": "Large boards. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
@@ -152,7 +151,7 @@
       "file": "data/20x20.csv",
       "count": 400,
       "label": "20×20",
-      "group": "Default",
+      "group": "Classic",
       "blurb": "Big boards. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
@@ -161,7 +160,7 @@
       "file": "data/20x36.csv",
       "count": 400,
       "label": "20×36",
-      "group": "Default",
+      "group": "Classic",
       "blurb": "The biggest board. Long solves. Mostly Medium and Hard, with a few Beginner and Expert."
     },
     {
@@ -270,8 +269,9 @@
       "file": "data/sparse.csv",
       "count": 100,
       "label": "Sparse",
-      "group": "Sparse",
-      "blurb": "As few arrows as a search could find, about one cell in ten or fewer, on 8×8 and 12×12 boards: arrows along rows and columns, along diagonals, or both. Beginner to Expert."
+      "group": "Bonus",
+      "sub": "Sparse",
+      "blurb": "As few arrows as a search could find, about one cell in ten or fewer, on 8×8 and 12×12 boards: orthogonal, diagonal, or mixed. Beginner to Expert."
     },
     {
       "id": "bonus-longway-8x8",
@@ -495,23 +495,43 @@
     },
     {
       "id": "regional-symmetric-8x8",
-      "name": "Regional: symmetric 8×8",
+      "name": "Regional: symmetric layout 8×8",
       "file": "data/regional-symmetric-8x8.csv",
       "count": 100,
-      "label": "Symmetric 8×8",
+      "label": "Symmetric layout 8×8",
       "group": "Regional",
-      "sub": "Symmetric",
-      "blurb": "8×8 boards with symmetric layouts (rot180, mirror, diagonal, halves, quadrants and hybrids). Beginner to Expert."
+      "sub": "Symmetry",
+      "blurb": "8×8 symmetric layouts (rot180, mirror, diagonal, halves, quadrants & hybrids); free numbers. Beginner to Expert."
     },
     {
       "id": "regional-symmetric-10x10",
-      "name": "Regional: symmetric 10×10",
+      "name": "Regional: symmetric layout 10×10",
       "file": "data/regional-symmetric-10x10.csv",
       "count": 100,
-      "label": "Symmetric 10×10",
+      "label": "Symmetric layout 10×10",
       "group": "Regional",
-      "sub": "Symmetric",
-      "blurb": "10×10 boards with symmetric layouts (rot180, mirror, diagonal, halves, quadrants and hybrids). Beginner to Expert."
+      "sub": "Symmetry",
+      "blurb": "10×10 symmetric layouts (rot180, mirror, diagonal, halves, quadrants & hybrids); free numbers. Beginner to Expert."
+    },
+    {
+      "id": "regional-exact-sym-8x8",
+      "name": "Regional: exact symmetry 8×8",
+      "file": "data/regional-exact-sym-8x8.csv",
+      "count": 100,
+      "label": "Exact symmetry 8×8",
+      "group": "Regional",
+      "sub": "Symmetry",
+      "blurb": "8×8 puzzles where both regions and numbers match (rot180, mirror, hmirror & twin halves). Beginner to Expert."
+    },
+    {
+      "id": "regional-exact-sym-10x10",
+      "name": "Regional: exact symmetry 10×10",
+      "file": "data/regional-exact-sym-10x10.csv",
+      "count": 100,
+      "label": "Exact symmetry 10×10",
+      "group": "Regional",
+      "sub": "Symmetry",
+      "blurb": "10×10 puzzles where both regions and numbers match (rot180, mirror, hmirror, rot90 & twin halves). Beginner to Expert."
     },
     {
       "id": "regional-hex",
@@ -530,7 +550,7 @@
       "count": 100,
       "label": "5×5",
       "group": "Hex",
-      "blurb": "5×5 hex boards, 100 puzzles from easy to hard. An experiment."
+      "blurb": "5×5 hex boards, 100 puzzles from easy to hard."
     },
     {
       "id": "hex-6x6",
@@ -539,7 +559,7 @@
       "count": 100,
       "label": "6×6",
       "group": "Hex",
-      "blurb": "6×6 hex boards, 100 puzzles from easy to hard. An experiment."
+      "blurb": "6×6 hex boards, 100 puzzles from easy to hard."
     },
     {
       "id": "hex-7x7",
@@ -548,7 +568,7 @@
       "count": 100,
       "label": "7×7",
       "group": "Hex",
-      "blurb": "7×7 hex boards, 100 puzzles from easy to hard. An experiment."
+      "blurb": "7×7 hex boards, 100 puzzles from easy to hard."
     },
     {
       "id": "hex-8x8",
@@ -557,7 +577,7 @@
       "count": 100,
       "label": "8×8",
       "group": "Hex",
-      "blurb": "8×8 hex boards, 100 puzzles from easy to hard. An experiment."
+      "blurb": "8×8 hex boards, 100 puzzles from easy to hard."
     },
     {
       "id": "hex-10x10",
@@ -566,7 +586,7 @@
       "count": 100,
       "label": "10×10",
       "group": "Hex",
-      "blurb": "10×10 hex boards, 100 puzzles from easy to hard. An experiment."
+      "blurb": "10×10 hex boards, 100 puzzles from easy to hard."
     },
     {
       "id": "armory",
