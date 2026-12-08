@@ -66,11 +66,13 @@ function makeOne(task) {
     : (sym === 'octo' || sym === 'double_diagonal' || sym === 'rot90' ? (rows <= 8 ? 3.6 : 4.2) : (rows <= 8 ? 4.0 : 4.5));
   const maxSize = isQuad && rows <= 8 ? 6 : 8;
   const density = targetTier === 'Beginner' ? 0.23 : (0.18 + (seed % 5) * 0.015);
-  const budgetMs = exact ? (rows <= 8 ? 14000 : 24000) : (rows <= 8 ? 10000 : 18000);
+  const budgetMs = exact
+    ? (rows <= 8 ? 12000 : 18000)
+    : (rows <= 8 ? 8000 : (targetTier === 'Beginner' ? 10000 : 13000));
   const upto = targetTier === 'Beginner' ? BEGINNER_UPTO : targetTier === 'Medium' ? MEDIUM_UPTO : undefined;
   const minNumbered = targetTier === 'Beginner' ? 0.65
     : targetTier === 'Medium' ? 0.45
-    : targetTier === 'Expert' ? 0.18
+    : targetTier === 'Expert' ? 0.10
     : 0.30;
   const res = generateSymmetricRegional(rows, cols, rng, {
     sym, tile,
@@ -142,6 +144,7 @@ if (!isMainThread) {
   const poolSeen = new Set();
   const poolByTier = Object.fromEntries(TIERS.map((t) => [t, []]));
   const haveTB = Object.fromEntries(TIERS.map((t) => [t, Object.fromEntries(bucketList.map((b) => [b, 0]))]));
+  const hitsTB = Object.fromEntries(TIERS.map((t) => [t, Object.fromEntries(bucketList.map((b) => [b, 0]))]));
   const failsTB = Object.fromEntries(TIERS.map((t) => [t, Object.fromEntries(bucketList.map((b) => [b, 0]))]));
   const inflightTB = Object.fromEntries(TIERS.map((t) => [t, Object.fromEntries(bucketList.map((b) => [b, 0]))]));
   let poolTotal = 0;
@@ -188,11 +191,15 @@ if (!isMainThread) {
   }
 
   const rng = makeRng(seed0 * 7919 + rows * 37 + (exact ? 113 : 0));
-  // Cap consecutive fruitless tries per (tier, bucket) so naturally infeasible cells (e.g. 10x10 exact rot90 Beginner) stop and backfill cleanly
-  const maxFailsFor = (t, b) => (exact && b === 'rot90' && (t === 'Beginner' || t === 'Medium') ? 8
-    : t === 'Expert' ? 18
-    : t === 'Beginner' ? 18
-    : 22);
+  // Cap consecutive fruitless tries per (tier, bucket) tightly when a cell has 0 direct hits so infeasible/ultra-rare combos
+  // (e.g. 10x10 exact rot90 Beginner/Medium or 10x10 double-hybrid Beginners) stop quickly and let proportional backfill take over.
+  const maxFailsFor = (t, b) => {
+    if (exact && b === 'rot90' && (t === 'Beginner' || t === 'Medium')) return 6;
+    const proven = hitsTB[t][b] > 0 || haveTB[t][b] >= 2;
+    if (!proven) return shares[b] <= 1 ? 8 : (t === 'Beginner' || t === 'Expert' ? 12 : 14);
+    // Proven viable cells can have ~5-15% hit rate (especially Expert), so don't abandon them prematurely
+    return t === 'Expert' ? 60 : (shares[b] <= 1 ? 25 : 40);
+  };
 
   const cellNeedsMore = (t, b) => haveTB[t][b] < targetTB[t][b] && failsTB[t][b] < maxFailsFor(t, b);
   const tierNeedsMore = (t) => poolByTier[t].length < wantTier[t];
@@ -219,7 +226,7 @@ if (!isMainThread) {
     for (const t of TIERS) {
       if (!tierNeedsMore(t)) continue;
       for (const b of bucketList) {
-        if (failsTB[t][b] >= maxFailsFor(t, b)) continue;
+        if (shares[b] < 4 && failsTB[t][b] >= maxFailsFor(t, b)) continue;
         // Favor buckets under their proportional share of the tier's current total
         const w = shares[b] / (1 + (haveTB[t][b] + inflightTB[t][b]) * 0.5);
         backfill.push({ t, b, score: w * (0.7 + rng() * 0.6) });
@@ -232,10 +239,15 @@ if (!isMainThread) {
     return null;
   };
 
-  let attempts = 0, nextSeed = seed0 * 100000;
+  let attempts = 0, newAdded = 0, nextSeed = seed0 * 100000;
   const maxAttempts = target * 20;
   const start = Date.now();
   const tierSummary = () => TIERS.map((t) => `${t}:${poolByTier[t].length}/${wantTier[t]}`).join(' ');
+  const savePool = () => {
+    const allPool = TIERS.flatMap((t) => poolByTier[t].map((x) => x.puzzle)).sort(byTierScore);
+    fs.writeFileSync(poolPath, toCsv(allPool));
+    return allPool;
+  };
 
   function nextTask() {
     if (attempts >= maxAttempts) return null;
@@ -257,8 +269,7 @@ if (!isMainThread) {
     for (const w of workers) w.terminate();
 
     // Save the full tagged pool
-    const allPool = TIERS.flatMap((t) => poolByTier[t].map((x) => x.puzzle)).sort(byTierScore);
-    fs.writeFileSync(poolPath, toCsv(allPool));
+    const allPool = savePool();
 
     // Select final book per tier using exact weighted proportional water-filling + proportional backfill
     const chosen = [];
@@ -277,7 +288,8 @@ if (!isMainThread) {
     }
     chosen.sort(byTierScore);
     const prefix = exact ? 'REGL-XSYM' : 'REGL-SYM';
-    chosen.forEach((p, i) => { p.name = `${prefix}-${sizeStr}-${String(i + 1).padStart(3, '0')}`; });
+    const pad = target >= 1000 ? 4 : 3;
+    chosen.forEach((p, i) => { p.name = `${prefix}-${sizeStr}-${String(i + 1).padStart(pad, '0')}`; });
     fs.writeFileSync(outPath, toCsv(chosen));
 
     const sec = ((Date.now() - start) / 1000).toFixed(1);
@@ -306,12 +318,15 @@ if (!isMainThread) {
       inflightTB[res.askedTier][res.askedBucket] = Math.max(0, inflightTB[res.askedTier][res.askedBucket] - 1);
       if (res.puzzle) {
         const added = addToPool(res.puzzle, { verifyRate: false });
+        if (added) newAdded++;
         if (added && res.puzzle.tier === res.askedTier && res.bucket === res.askedBucket) {
+          hitsTB[res.askedTier][res.askedBucket]++;
           failsTB[res.askedTier][res.askedBucket] = 0;
         } else {
           failsTB[res.askedTier][res.askedBucket]++;
         }
-        if (added && poolTotal % 20 === 0) {
+        if (added && newAdded % 50 === 0) savePool();
+        if (added && poolTotal % 40 === 0) {
           const sec = ((Date.now() - start) / 1000).toFixed(1);
           console.log(`[${sec}s] pool=${poolTotal} (${attempts} tries)  ${tierSummary()}`);
         }

@@ -132,7 +132,7 @@ test('shipped Regional: Symmetric books (8x8 and 10x10) strictly preserve layout
   ];
   for (const [id, dim] of [['regional-symmetric-8x8', 8], ['regional-symmetric-10x10', 10]]) {
     const ps = parseCsv(fs.readFileSync(new URL(`../data/${id}.csv`, import.meta.url), 'utf8'));
-    assert.equal(ps.length, 200, `${id} has 200 puzzles`);
+    assert.equal(ps.length, 1000, `${id} has 1000 puzzles`);
     const buckets = new Set();
     let hasPoint = false, hasTrans = false, hasHybrid = false;
     for (const p of ps) {
@@ -158,7 +158,7 @@ test('shipped Regional: Symmetric books (8x8 and 10x10) strictly preserve layout
   ];
   for (const [id, dim] of [['regional-exact-sym-8x8', 8], ['regional-exact-sym-10x10', 10]]) {
     const ps = parseCsv(fs.readFileSync(new URL(`../data/${id}.csv`, import.meta.url), 'utf8'));
-    assert.equal(ps.length, 100, `${id} has 100 puzzles`);
+    assert.equal(ps.length, 500, `${id} has 500 puzzles`);
     const found = new Set();
     for (const p of ps) {
       assert.equal(p.rows, dim); assert.equal(p.cols, dim);

@@ -37,8 +37,13 @@ export const TIER_SHARES = { Beginner: 0.1, Medium: 0.4, Hard: 0.4, Expert: 0.1 
 export const NO_BEGINNER_SHARES = { Medium: 0.45, Hard: 0.45, Expert: 0.1 };
 const NO_BEGINNERS = new Set(['regional-pentominoes', 'regional-mixed', 'regional-ones', 'hex-8x8', 'hex-10x10']);
 export const bookShares = (id) => (NO_BEGINNERS.has(id) ? NO_BEGINNER_SHARES : TIER_SHARES);
-/** How many puzzles a book has: Classic sizes 400, Regional symmetric layout (14 buckets) 200, every other book 100. */
-export const bookSize = (id) => (/^\d+x\d+$/.test(id) ? 400 : /^regional-symmetric-\d+x\d+$/.test(id) ? 200 : 100);
+/** How many puzzles a book has: Classic 400, Regional symmetric layout 1000, Regional exact symmetry 500, every other book 100. */
+export const bookSize = (id) => (
+  /^\d+x\d+$/.test(id) ? 400
+    : /^regional-symmetric-\d+x\d+$/.test(id) ? 1000
+    : /^regional-exact-sym-\d+x\d+$/.test(id) ? 500
+    : 100
+);
 
 /** Integer symmetry bucket shares (Pure = 4, Hybrid = 2, Double-hybrid = 1), used per tier with proportional backfill. */
 export const REGIONAL_SYM_SHARES = {
