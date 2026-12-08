@@ -497,21 +497,21 @@
       "id": "regional-symmetric-8x8",
       "name": "Regional: symmetric layout 8×8",
       "file": "data/regional-symmetric-8x8.csv",
-      "count": 100,
+      "count": 200,
       "label": "Symmetric layout 8×8",
       "group": "Regional",
       "sub": "Symmetry",
-      "blurb": "8×8 symmetric layouts (rot180, mirror, diagonal, halves, quadrants & hybrids); free numbers. Beginner to Expert."
+      "blurb": "8×8 symmetric layouts across 14 families (rot180, mirror, diagonal, halves, quadrants, rot90, octo & hybrids); free numbers. Beginner to Expert."
     },
     {
       "id": "regional-symmetric-10x10",
       "name": "Regional: symmetric layout 10×10",
       "file": "data/regional-symmetric-10x10.csv",
-      "count": 100,
+      "count": 200,
       "label": "Symmetric layout 10×10",
       "group": "Regional",
       "sub": "Symmetry",
-      "blurb": "10×10 symmetric layouts (rot180, mirror, diagonal, halves, quadrants & hybrids); free numbers. Beginner to Expert."
+      "blurb": "10×10 symmetric layouts across 14 families (rot180, mirror, diagonal, halves, quadrants, rot90, octo & hybrids); free numbers. Beginner to Expert."
     },
     {
       "id": "regional-exact-sym-8x8",

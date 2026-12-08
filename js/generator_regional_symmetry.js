@@ -20,10 +20,10 @@ const { gridNeighbours, undecidedScore, shuffle } = _internals;
 
 export const POINT_SYMMETRIES = [
   'none', 'rot180', 'mirror', 'hmirror', 'diagonal', 'antidiagonal',
-  'double_mirror', 'double_diagonal', 'rot90',
+  'double_mirror', 'double_diagonal', 'rot90', 'octo',
 ];
 export const TRANSLATIONS = ['none', 'vsplit', 'hsplit', 'quadrants'];
-const SQUARE_ONLY = new Set(['diagonal', 'antidiagonal', 'double_diagonal', 'rot90']);
+const SQUARE_ONLY = new Set(['diagonal', 'antidiagonal', 'double_diagonal', 'rot90', 'octo']);
 
 /** Sub-board geometry, point-symmetry index maps on the sub-board, and translation copy offsets. */
 export function symmetrySpec(rows, cols, sym = 'rot180', tile = 'none') {
@@ -70,6 +70,16 @@ export function pointSymOps(R, C, sym) {
     mk((r, c) => [c, R - 1 - r]),
     mk((r, c) => [R - 1 - r, C - 1 - c]),
     mk((r, c) => [C - 1 - c, r]),
+  ];
+  if (sym === 'octo') return [
+    id,
+    mk((r, c) => [c, R - 1 - r]),
+    mk((r, c) => [R - 1 - r, C - 1 - c]),
+    mk((r, c) => [C - 1 - c, r]),
+    mk((r, c) => [r, C - 1 - c]),
+    mk((r, c) => [R - 1 - r, c]),
+    mk((r, c) => [c, r]),
+    mk((r, c) => [C - 1 - c, R - 1 - r]),
   ];
   throw new Error(`unknown symmetry "${sym}"`);
 }
@@ -298,6 +308,75 @@ export function verifyLayoutSymmetry(rows, cols, owner, sym = 'rot180', tile = '
 }
 
 /**
+ * Reject rot90 layouts whose center forms a swastika or mirror-swastika (chiral 4-armed pinwheel):
+ *  - Even N: central '+' wall spokes turning asymmetrically at step 1 or 2 from center, OR a chiral shared central region.
+ *  - Odd N: a chiral shared central region (not equal to its own left-right reflection).
+ */
+export function isSwastikaCenter(rows, cols, owner) {
+  if (rows !== cols || rows < 4) return false;
+  const N = rows;
+  const at = (r, c) => owner[r * cols + c];
+  const vWall = (r, c) => at(r, c - 1) !== at(r, c);
+  const hWall = (r, c) => at(r - 1, c) !== at(r, c);
+  if (N % 2 === 0) {
+    const m = N / 2;
+    const g0 = at(m - 1, m - 1);
+    const sharedCenter = at(m - 1, m) === g0 && at(m, m - 1) === g0 && at(m, m) === g0;
+    if (!sharedCenter) {
+      if (vWall(m - 1, m) && hWall(m - 1, m - 1) !== hWall(m - 1, m)) return true;
+      if (m >= 3 && vWall(m - 1, m) && vWall(m - 2, m) && hWall(m - 2, m - 1) !== hWall(m - 2, m)) return true;
+    } else {
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (at(r, c) === g0 && at(r, N - 1 - c) !== g0) return true;
+        }
+      }
+      if (m >= 3 && vWall(m - 2, m) && hWall(m - 2, m - 1) !== hWall(m - 2, m)) return true;
+    }
+    return false;
+  }
+  const mid = (N - 1) / 2;
+  const g0 = at(mid, mid);
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (at(r, c) === g0 && at(r, N - 1 - c) !== g0) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Classify a regional puzzle's layout into its canonical symmetry bucket (merging orientation
+ * equivalents: vmirror/hmirror -> mirror, vsplit/hsplit -> halves, main/anti diagonal -> diagonal).
+ */
+export function classifyRegionalSymmetry(rows, cols, owner) {
+  const ok = (sym, tile) => {
+    try { return verifyLayoutSymmetry(rows, cols, owner, sym, tile); }
+    catch { return false; }
+  };
+  if (ok('none', 'quadrants')) {
+    if (ok('diagonal', 'quadrants') || ok('antidiagonal', 'quadrants') || ok('double_diagonal', 'quadrants') || ok('octo', 'quadrants')) return 'diagonal+quadrants';
+    if (ok('mirror', 'quadrants') || ok('hmirror', 'quadrants') || ok('double_mirror', 'quadrants')) return 'mirror+quadrants';
+    if (ok('rot180', 'quadrants') || ok('rot90', 'quadrants')) return 'rot180+quadrants';
+    return 'quadrants';
+  }
+  for (const tile of ['vsplit', 'hsplit']) {
+    if (!ok('none', tile)) continue;
+    if (ok('mirror', tile) || ok('hmirror', tile) || ok('double_mirror', tile)) return 'mirror+halves';
+    if (ok('rot180', tile)) return 'rot180+halves';
+    return 'halves';
+  }
+  if (ok('octo', 'none')) return 'octo';
+  if (ok('rot90', 'none')) return 'rot90';
+  if (ok('double_mirror', 'none')) return 'double_mirror';
+  if (ok('double_diagonal', 'none')) return 'double_diagonal';
+  if (ok('diagonal', 'none') || ok('antidiagonal', 'none')) return 'diagonal';
+  if (ok('mirror', 'none') || ok('hmirror', 'none')) return 'mirror';
+  if (ok('rot180', 'none')) return 'rot180';
+  return 'other';
+}
+
+/**
  * Generate a connected symmetric layout on a single (R x C) sub-board under point symmetry `sym`.
  * Every fixed point (cell mapped to itself by any non-identity op) is pre-assigned to a self-symmetric
  * straddle seed before simultaneous orbit flood-fill runs, preventing fixed-point collisions.
@@ -413,14 +492,23 @@ function buildSubBoardLayout(R, C, sym, rng, { avg = 4.5, min = 2, max = 8, stra
       const left = Array.from({ length: half }, (_, c) => ((R - 1) / 2) * C + c);
       if (left.length) seedAxisRun(left, Math.max(1, Math.round(left.length / 2.5)));
     }
-  } else if (sym === 'diagonal' || sym === 'antidiagonal' || sym === 'double_diagonal') {
+  } else if (sym === 'diagonal' || sym === 'antidiagonal' || sym === 'double_diagonal' || sym === 'octo') {
     // Diagonal cells (k, k) don't touch orthogonally: pair adjacent diagonal cells into connected
     // self-symmetric 2x2 blocks {(k,k),(k,k+1),(k+1,k),(k+1,k+1)} often so the diagonal takes fewer
     // regions and leaves room for off-diagonal twin pairs!
+    if (sym === 'octo' && R % 2 === 1) {
+      const half = Math.floor(R / 2);
+      const top = Array.from({ length: half }, (_, r) => r * C + ((C - 1) / 2));
+      if (top.length) seedAxisRun(top, Math.max(1, Math.round(top.length / 2.5)));
+    }
+    if (sym === 'octo' && R % 2 === 0 && rng() < 0.6 && max >= 4) {
+      const m = R / 2;
+      addSeedOrbit([(m - 1) * C + (m - 1), (m - 1) * C + m, m * C + (m - 1), m * C + m]);
+    }
     const diagCells = sym === 'antidiagonal'
       ? Array.from({ length: R }, (_, k) => k * C + (C - 1 - k))
       : Array.from({ length: R }, (_, k) => k * C + k);
-    const limit = sym === 'double_diagonal' ? Math.floor(R / 2) : R;
+    const limit = (sym === 'double_diagonal' || sym === 'octo') ? Math.floor(R / 2) : R;
     for (let k = 0; k < limit; k++) {
       const cell = diagCells[k];
       if (!free(cell)) continue;
@@ -594,7 +682,7 @@ function buildSubBoardLayout(R, C, sym, rng, { avg = 4.5, min = 2, max = 8, stra
  * for any compatible (sym, tile) pair. Guarantees connectivity, symmetry, and no 1-cell orphans.
  */
 export function symmetricRegionalLayout(rows, cols, rng, {
-  sym = 'rot180', tile = 'none', avg = 4.5, min = 2, max = 8, straddleProb = 0.65, retries = 40,
+  sym = 'rot180', tile = 'none', avg = 4.5, min = 2, max = 8, straddleProb = 0.65, retries = 80, allowSwastika = false,
 } = {}) {
   const spec = symmetrySpec(rows, cols, sym, tile);
   const { subR, subC, copies } = spec;
@@ -612,10 +700,11 @@ export function symmetricRegionalLayout(rows, cols, rng, {
       }
     });
     const final = renumberRegions(owner);
-    // Reject layouts with 1-cell orphans or broken symmetry
+    // Reject layouts with 1-cell orphans, swastika rot90 centers, or broken symmetry
     const counts = new Int16Array(Math.max(...final) + 1);
     for (const g of final) counts[g]++;
     if (counts.some((n) => n < Math.min(2, min))) continue;
+    if (sym === 'rot90' && tile === 'none' && !allowSwastika && isSwastikaCenter(rows, cols, final)) continue;
     if (verifyLayoutSymmetry(rows, cols, final, sym, tile)) return final;
   }
   throw new Error(`failed to build valid (${sym}, ${tile}) layout on ${rows}x${cols}`);
@@ -776,6 +865,11 @@ export function generateSymmetricRegional(rows, cols, rng, {
         prev.push([cx, fromG, toG]);
         owner[cx] = toG; size[fromG]--; size[toG]++;
       }
+      if (sym === 'rot90' && tile === 'none' && isSwastikaCenter(rows, cols, owner)) {
+        for (const [cx, fromG, toG] of prev) { owner[cx] = fromG; size[fromG]++; size[toG]--; }
+        stalled++;
+        continue;
+      }
       const next = evaluate();
       if (next.u <= cur.u || rng() < Math.exp(-(next.u - cur.u) / temp)) {
         cur = next;
@@ -807,6 +901,7 @@ export function generateSymmetricRegional(rows, cols, rng, {
     }
 
     if (!verifyLayoutSymmetry(rows, cols, puzzle.regions, sym, tile)) continue;
+    if (sym === 'rot90' && tile === 'none' && isSwastikaCenter(rows, cols, puzzle.regions)) continue;
     if (exactSym && !verifyExactClueSymmetry(puzzle, sym, tile)) continue;
     const sol = decodeSolution(puzzle, puzzle.solution);
     const shaded = Uint8Array.from(sol.cell, (v) => (v === SHADED ? 1 : 0));

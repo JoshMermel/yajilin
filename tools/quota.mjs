@@ -37,8 +37,17 @@ export const TIER_SHARES = { Beginner: 0.1, Medium: 0.4, Hard: 0.4, Expert: 0.1 
 export const NO_BEGINNER_SHARES = { Medium: 0.45, Hard: 0.45, Expert: 0.1 };
 const NO_BEGINNERS = new Set(['regional-pentominoes', 'regional-mixed', 'regional-ones', 'hex-8x8', 'hex-10x10']);
 export const bookShares = (id) => (NO_BEGINNERS.has(id) ? NO_BEGINNER_SHARES : TIER_SHARES);
-/** How many puzzles a book has: the five Default board sizes 400, every other book 100. */
-export const bookSize = (id) => (/^\d+x\d+$/.test(id) ? 400 : 100);
+/** How many puzzles a book has: Classic sizes 400, Regional symmetric layout (14 buckets) 200, every other book 100. */
+export const bookSize = (id) => (/^\d+x\d+$/.test(id) ? 400 : /^regional-symmetric-\d+x\d+$/.test(id) ? 200 : 100);
+
+/** Integer symmetry bucket shares (Pure = 4, Hybrid = 2, Double-hybrid = 1), used per tier with proportional backfill. */
+export const REGIONAL_SYM_SHARES = {
+  rot180: 4, mirror: 4, diagonal: 4, halves: 4,
+  quadrants: 2, double_mirror: 2, double_diagonal: 2, rot90: 2, 'mirror+halves': 2, 'rot180+halves': 2,
+  octo: 1, 'mirror+quadrants': 1, 'rot180+quadrants': 1, 'diagonal+quadrants': 1,
+};
+export const REGIONAL_EXACT_SHARES_8 = { rot180: 4, mirror: 4, halves: 4 };
+export const REGIONAL_EXACT_SHARES_10 = { rot180: 4, mirror: 4, halves: 4, rot90: 2 };
 
 /** How many puzzles of each tier a book of n puzzles wants (Hard takes the rounding). */
 export function tierQuotas(n, shares = TIER_SHARES) {
@@ -54,18 +63,61 @@ export function tierQuotas(n, shares = TIER_SHARES) {
 export const minWork = (tier, cells) => (tier === 'Beginner' ? 0 : tier === 'Medium' ? 2 : Math.max(3, Math.round(cells / 25)));
 
 /**
- * k of the puzzles, spread evenly: the same number from each group (a short group's part goes to the others), and within a group evenly
- * along the scores. `cheapestBy` replaces the even spread by "the k lowest" of that measure.
+ * Water-filling proportional allocation of `k` slots across buckets `{ key, avail, weight }`.
+ * Any bucket whose available count is below its proportional target takes all it has and hands
+ * its shortfall proportionally to the remaining healthy buckets (largest remainder breaks ties,
+ * rotated by `tieShift` so split remainders balance across tiers).
  */
-export function pickSpread(list, k, { group = () => '', cheapestBy = null } = {}) {
+export function proportionalAlloc(entries, k, tieShift = 0) {
+  const take = entries.map(() => 0);
+  let active = entries.map((e, i) => ({ ...e, i })).filter((e) => e.avail > 0 && e.weight > 0);
+  let rem = Math.min(k, active.reduce((s, e) => s + e.avail, 0));
+  while (rem > 0 && active.length) {
+    const totalW = active.reduce((s, e) => s + e.weight, 0);
+    if (totalW <= 0) break;
+    const scarce = active.filter((e) => e.avail <= (rem * e.weight) / totalW);
+    if (scarce.length) {
+      const scarceSet = new Set(scarce.map((e) => e.i));
+      for (const e of scarce) { take[e.i] = e.avail; rem -= e.avail; }
+      active = active.filter((e) => !scarceSet.has(e.i));
+      continue;
+    }
+    const parts = active.map((e, pos) => {
+      const exact = (rem * e.weight) / totalW;
+      const base = Math.floor(exact);
+      return { ...e, base, frac: exact - base, tie: (pos + tieShift) % active.length };
+    });
+    for (const p of parts) { take[p.i] = p.base; rem -= p.base; }
+    parts.sort((a, b) => (b.frac - a.frac) || (a.tie - b.tie));
+    for (let j = 0; j < rem && j < parts.length; j++) take[parts[j].i]++;
+    rem = 0;
+  }
+  return take;
+}
+
+/**
+ * k of the puzzles, spread evenly: the same (or weighted proportional) share from each group (a short group's
+ * shortfall goes proportionally to the others), and within a group evenly along the scores.
+ * `cheapestBy` replaces the even spread by "the k lowest" of that measure.
+ */
+export function pickSpread(list, k, { group = () => '', weights = null, cheapestBy = null, tieShift = 0 } = {}) {
   if (k >= list.length) return list.slice();
   if (k <= 0) return [];
   if (cheapestBy) return list.slice().sort((a, b) => cheapestBy(a) - cheapestBy(b) || (a.score ?? 0) - (b.score ?? 0)).slice(0, k);
   const groups = new Map();
   for (const p of list) { const g = group(p); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
-  const all = [...groups.values()], take = all.map(() => 0);
-  for (let left = k; left > 0;) for (let j = 0; j < all.length && left > 0; j++) if (take[j] < all[j].length) { take[j]++; left--; }
+  const keys = [...groups.keys()];
+  const all = keys.map((key) => groups.get(key));
+  const weightOf = (key) => (!weights ? 1 : typeof weights === 'function' ? (weights(key) ?? 0) : (weights[key] ?? 0));
+  const take = weights
+    ? proportionalAlloc(keys.map((key, j) => ({ key, avail: all[j].length, weight: weightOf(key) })), k, tieShift)
+    : (() => {
+      const t = all.map(() => 0);
+      for (let left = k; left > 0;) for (let j = 0; j < all.length && left > 0; j++) if (t[j] < all[j].length) { t[j]++; left--; }
+      return t;
+    })();
   return all.flatMap((g, j) => {
+    if (!take[j]) return [];
     const sorted = g.slice().sort((a, b) => (a.score ?? 0) - (b.score ?? 0));
     return Array.from({ length: take[j] }, (_, i) => sorted[Math.floor(((i + 0.5) * sorted.length) / take[j])]);
   });
@@ -96,8 +148,9 @@ export function chooseBooks(books, { used = new Set(), key = (p) => p } = {}) {
   const out = new Map(books.map((b) => [b.id, { chosen: [], want: tierQuotas(b.size, b.shares), got: {} }]));
   const jobs = books.flatMap((b) => Object.entries(out.get(b.id).want).map(([tier, n]) => ({ b, tier, n, levels: b.levels.map((l) => l.filter((p) => p.tier === tier)) })));
   const supply = (j) => new Set(j.levels.flat().map(key)).size / (j.n || 1);
+  const TIER_IDX = { Beginner: 0, Medium: 1, Hard: 2, Expert: 3 };
   for (const j of jobs.sort((x, y) => supply(x) - supply(y))) {
-    const got = pickFrom(j.levels, j.n, { used, key, group: j.b.group, cheapestBy: j.b.cheapestBy });
+    const got = pickFrom(j.levels, j.n, { used, key, group: j.b.group, weights: j.b.weights, cheapestBy: j.b.cheapestBy, tieShift: TIER_IDX[j.tier] || 0 });
     out.get(j.b.id).chosen.push(...got);
     out.get(j.b.id).got[j.tier] = got.length;
   }
@@ -105,7 +158,7 @@ export function chooseBooks(books, { used = new Set(), key = (p) => p } = {}) {
     const r = out.get(b.id);
     for (const tier of STAND_INS.filter((t) => t in r.want)) {
       if (r.chosen.length >= b.size) break;
-      const more = pickFrom(b.levels.map((l) => l.filter((p) => p.tier === tier)), b.size - r.chosen.length, { used, key, group: b.group, cheapestBy: b.cheapestBy });
+      const more = pickFrom(b.levels.map((l) => l.filter((p) => p.tier === tier)), b.size - r.chosen.length, { used, key, group: b.group, weights: b.weights, cheapestBy: b.cheapestBy, tieShift: TIER_IDX[tier] || 0 });
       r.chosen.push(...more);
       r.got[tier] += more.length;
     }

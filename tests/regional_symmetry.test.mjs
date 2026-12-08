@@ -7,7 +7,9 @@ import { makeRng } from '../js/generator.js';
 import {
   symmetrySpec, pointSymOps, fullSymOps, regionOrbits, verifyLayoutSymmetry, verifyExactClueSymmetry,
   symmetricRegionalLayout, exactSymmetricLoop, generateSymmetricRegional,
+  isSwastikaCenter, classifyRegionalSymmetry,
 } from '../js/generator_regional_symmetry.js';
+import { proportionalAlloc, pickSpread } from '../tools/quota.mjs';
 
 test('symmetrySpec validates dimensions and computes group orders', () => {
   assert.equal(symmetrySpec(8, 8, 'rot180', 'none').ops.length, 2);
@@ -16,6 +18,7 @@ test('symmetrySpec validates dimensions and computes group orders', () => {
   assert.equal(symmetrySpec(8, 8, 'double_mirror', 'none').ops.length, 4);
   assert.equal(symmetrySpec(8, 8, 'double_diagonal', 'none').ops.length, 4);
   assert.equal(symmetrySpec(8, 8, 'rot90', 'none').ops.length, 4);
+  assert.equal(symmetrySpec(8, 8, 'octo', 'none').ops.length, 8);
   assert.equal(symmetrySpec(8, 8, 'diagonal', 'quadrants').copies.length, 4);
   assert.throws(() => symmetrySpec(7, 8, 'none', 'vsplit'), /even rows/);
   assert.throws(() => symmetrySpec(8, 8, 'diagonal', 'vsplit'), /square sub-board/);
@@ -39,6 +42,9 @@ test('symmetricRegionalLayout produces connected, orphan-free symmetric layouts 
     [9, 9, 'double_diagonal', 'none'],
     [8, 8, 'rot90', 'none'],
     [9, 9, 'rot90', 'none'],
+    [8, 8, 'octo', 'none'],
+    [9, 9, 'octo', 'none'],
+    [10, 10, 'octo', 'none'],
     // Pure translations
     [8, 8, 'none', 'vsplit'],
     [8, 8, 'none', 'hsplit'],
@@ -126,10 +132,15 @@ test('shipped Regional: Symmetric books (8x8 and 10x10) strictly preserve layout
   ];
   for (const [id, dim] of [['regional-symmetric-8x8', 8], ['regional-symmetric-10x10', 10]]) {
     const ps = parseCsv(fs.readFileSync(new URL(`../data/${id}.csv`, import.meta.url), 'utf8'));
-    assert.equal(ps.length, 100, `${id} has 100 puzzles`);
+    assert.equal(ps.length, 200, `${id} has 200 puzzles`);
+    const buckets = new Set();
     let hasPoint = false, hasTrans = false, hasHybrid = false;
     for (const p of ps) {
       assert.equal(p.rows, dim); assert.equal(p.cols, dim);
+      const b = classifyRegionalSymmetry(p.rows, p.cols, p.regions);
+      assert.notEqual(b, 'other', `${p.name}: layout must classify into a known symmetry bucket`);
+      if (b === 'rot90') assert.equal(isSwastikaCenter(p.rows, p.cols, p.regions), false, `${p.name}: rot90 must pass swastika filter`);
+      buckets.add(b);
       const matched = specs.filter(([sym, tile]) => verifyLayoutSymmetry(p.rows, p.cols, p.regions, sym, tile));
       assert.ok(matched.length > 0, `${p.name}: layout must satisfy at least one symmetry`);
       if (matched.some(([s, t]) => s !== 'none' && t === 'none')) hasPoint = true;
@@ -137,6 +148,7 @@ test('shipped Regional: Symmetric books (8x8 and 10x10) strictly preserve layout
       if (matched.some(([s, t]) => s !== 'none' && t !== 'none')) hasHybrid = true;
     }
     assert.ok(hasPoint && hasTrans && hasHybrid, `${id}: mixes point, translation, and hybrid symmetries`);
+    assert.equal(buckets.size, 14, `${id}: covers all 14 canonical symmetry buckets`);
   }
 
   // Exact-clue symmetric books: every puzzle satisfies BOTH layout symmetry AND identical clues across orbits
@@ -150,6 +162,8 @@ test('shipped Regional: Symmetric books (8x8 and 10x10) strictly preserve layout
     const found = new Set();
     for (const p of ps) {
       assert.equal(p.rows, dim); assert.equal(p.cols, dim);
+      const b = classifyRegionalSymmetry(p.rows, p.cols, p.regions);
+      if (b === 'rot90') assert.equal(isSwastikaCenter(p.rows, p.cols, p.regions), false, `${p.name}: exact rot90 must pass swastika filter`);
       const matched = exactSpecs.filter(([sym, tile]) => verifyExactClueSymmetry(p, sym, tile));
       assert.ok(matched.length > 0, `${p.name}: must satisfy exact layout + clue symmetry`);
       for (const [sym, tile] of matched) found.add(`${sym}:${tile}`);
@@ -158,6 +172,62 @@ test('shipped Regional: Symmetric books (8x8 and 10x10) strictly preserve layout
     assert.ok(found.has('none:vsplit') || found.has('none:hsplit'), `${id}: includes twin halves`);
     if (dim >= 10) assert.ok(found.has('rot90:none'), `${id}: includes 4-fold rot90`);
   }
+});
+
+test('isSwastikaCenter catches chiral rot90 center pinwheels and allows symmetric centers', () => {
+  // 4x4 chiral rot90 swastika (top spoke turns right, not left)
+  const swastika = Int16Array.from([
+    3, 0, 0, 1,
+    3, 0, 1, 1,
+    3, 3, 2, 1,
+    3, 2, 2, 1,
+  ]);
+  assert.equal(isSwastikaCenter(4, 4, swastika), true, 'detects chiral 4-arm swastika center');
+  // Mirror swastika (left-right flip of swastika)
+  const mirrorSwastika = Int16Array.from([
+    1, 0, 0, 3,
+    1, 1, 0, 3,
+    1, 2, 3, 3,
+    1, 2, 2, 3,
+  ]);
+  assert.equal(isSwastikaCenter(4, 4, mirrorSwastika), true, 'detects mirror swastika center');
+  // Clean 4x4 quadrants (symmetric '+' cross at center)
+  const cleanCross = Int16Array.from([
+    0, 0, 1, 1,
+    0, 0, 1, 1,
+    3, 3, 2, 2,
+    3, 3, 2, 2,
+  ]);
+  assert.equal(isSwastikaCenter(4, 4, cleanCross), false, 'allows symmetric center cross');
+  // Clean 4x4 with symmetric 2x2 central region
+  const cleanCenter2x2 = Int16Array.from([
+    1, 1, 1, 2,
+    4, 0, 0, 2,
+    4, 0, 0, 2,
+    4, 3, 3, 3,
+  ]);
+  assert.equal(isSwastikaCenter(4, 4, cleanCenter2x2), false, 'allows symmetric 2x2 center with rot90 outer ring');
+});
+
+test('proportionalAlloc and weighted pickSpread backfill shortfalls proportionally by weight', () => {
+  // 3 buckets with weights 4, 2, 1; bucket 2 is scarce (only 2 available out of target 5)
+  const alloc = proportionalAlloc([
+    { key: 'pure', avail: 100, weight: 4 },
+    { key: 'hybrid', avail: 2, weight: 2 },
+    { key: 'dhybrid', avail: 100, weight: 1 },
+  ], 17, 0);
+  // After hybrid caps at 2, remaining 15 splits 4:1 -> 12 pure, 3 dhybrid!
+  assert.deepEqual(alloc, [12, 2, 3]);
+
+  const items = [
+    ...Array.from({ length: 20 }, (_, i) => ({ g: 'pure', score: i })),
+    ...Array.from({ length: 2 }, (_, i) => ({ g: 'hybrid', score: i })),
+    ...Array.from({ length: 20 }, (_, i) => ({ g: 'dhybrid', score: i })),
+  ];
+  const picked = pickSpread(items, 17, { group: (x) => x.g, weights: { pure: 4, hybrid: 2, dhybrid: 1 } });
+  assert.equal(picked.filter((x) => x.g === 'pure').length, 12);
+  assert.equal(picked.filter((x) => x.g === 'hybrid').length, 2);
+  assert.equal(picked.filter((x) => x.g === 'dhybrid').length, 3);
 });
 
 test('generateSymmetricRegional with exactSym: true produces symmetric regions AND symmetric clues across rot180, mirror, vsplit, hsplit and 10x10 rot90', () => {

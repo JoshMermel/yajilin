@@ -13,7 +13,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseCsv, toCsv, symmetryKey, compile, emptyLineArrows } from '../js/logic.js';
-import { chooseBooks, sizeKey, bookSize, bookShares, minWork, BEGINNER_ARROW_LIMIT, SPARSE_ARROW_LIMIT } from './quota.mjs';
+import { classifyRegionalSymmetry, isSwastikaCenter } from '../js/generator_regional_symmetry.js';
+import {
+  chooseBooks, sizeKey, bookSize, bookShares, minWork, BEGINNER_ARROW_LIMIT, SPARSE_ARROW_LIMIT,
+  REGIONAL_SYM_SHARES, REGIONAL_EXACT_SHARES_8, REGIONAL_EXACT_SHARES_10,
+} from './quota.mjs';
 import { rateAll } from './ratings.mjs';
 import { sizeBlurb } from './bonus_manifest.mjs';
 
@@ -65,6 +69,18 @@ function sources(id) {
   if (id === 'regional-mixed') return { files: /^regl_(dominoes|rooms|symmetric)_(8x8|10x10)\.csv$/, group: (p) => `${sizeKey(p)} ${regionKind(p)}` };
   if (id === 'regional-ones') return { files: /^regl_ones_\d+x\d+\.csv$/, keep: (p) => p.clues.every((c) => c.n === 1), group: (p) => sizeKey(p) };
   if (id === 'regional-hex') return { files: /^regl_hex_\d+x\d+\.csv$/, group: (p) => sizeKey(p) };
+  if ((m = id.match(/^regional-(symmetric|exact-sym)-(\d+x\d+)$/))) {
+    const exact = m[1] === 'exact-sym', size = m[2], dim = +size.split('x')[0];
+    const weights = exact ? (dim >= 10 ? REGIONAL_EXACT_SHARES_10 : REGIONAL_EXACT_SHARES_8) : REGIONAL_SYM_SHARES;
+    const prefix = exact ? 'regl_xsym' : 'regl_sym';
+    const bucket = (p) => classifyRegionalSymmetry(p.rows, p.cols, p.regions);
+    return {
+      files: new RegExp(`^${prefix}_${size}(_.*)?\\.csv$`),
+      keep: (p) => { const b = bucket(p); return (weights[b] || 0) > 0 && !(b === 'rot90' && isSwastikaCenter(p.rows, p.cols, p.regions)); },
+      group: bucket,
+      weights,
+    };
+  }
   if ((m = id.match(/^regional-([a-z]+)$/))) return { files: new RegExp(`^regl_${m[1]}_\\d+x\\d+\\.csv$`) };
   if ((m = id.match(/^hex-(\d+x\d+)$/))) return { files: new RegExp(`^hex/hex-${m[1]}-`) };
   return null;
@@ -111,7 +127,7 @@ const all = books.flatMap((b) => b.levels.flat());
 const ratings = await rateAll(all, { jobs, cache });
 all.forEach((p, i) => Object.assign(p, ratings[i] || { tier: 'Unsolved', work: 0 }));
 const fits = (id) => (p) => p.tier in bookShares(id) && p.work >= minWork(p.tier, p.rows * p.cols) && !(p.tier === 'Beginner' && p.clues.length > (BEGINNER_ARROW_LIMIT[id] ?? Infinity));
-const result = chooseBooks(books.map(({ entry, from, levels }) => ({ id: entry.id, size: bookSize(entry.id), shares: bookShares(entry.id), levels: levels.map((l) => l.filter(fits(entry.id))), group: from.group, cheapestBy: from.cheapestBy })), { used, key: print });
+const result = chooseBooks(books.map(({ entry, from, levels }) => ({ id: entry.id, size: bookSize(entry.id), shares: bookShares(entry.id), levels: levels.map((l) => l.filter(fits(entry.id))), group: from.group, weights: from.weights, cheapestBy: from.cheapestBy })), { used, key: print });
 
 const tally = (c) => ['Beginner', 'Medium', 'Hard', 'Expert'].map((t) => c[t] || 0).join('/');
 const off = [];
