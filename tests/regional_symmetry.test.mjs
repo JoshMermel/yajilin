@@ -1,0 +1,141 @@
+import fs from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { solve, parseCsv, decodeSolution, checkSolved, SHADED } from '../js/logic.js';
+import { rate, solvedByRules } from '../js/rating.js';
+import { makeRng } from '../js/generator.js';
+import {
+  symmetrySpec, pointSymOps, fullSymOps, regionOrbits, verifyLayoutSymmetry,
+  symmetricRegionalLayout, generateSymmetricRegional,
+} from '../js/generator_regional_symmetry.js';
+
+test('symmetrySpec validates dimensions and computes group orders', () => {
+  assert.equal(symmetrySpec(8, 8, 'rot180', 'none').ops.length, 2);
+  assert.equal(symmetrySpec(8, 8, 'mirror', 'none').ops.length, 2);
+  assert.equal(symmetrySpec(8, 8, 'diagonal', 'none').ops.length, 2);
+  assert.equal(symmetrySpec(8, 8, 'double_mirror', 'none').ops.length, 4);
+  assert.equal(symmetrySpec(8, 8, 'double_diagonal', 'none').ops.length, 4);
+  assert.equal(symmetrySpec(8, 8, 'rot90', 'none').ops.length, 4);
+  assert.equal(symmetrySpec(8, 8, 'diagonal', 'quadrants').copies.length, 4);
+  assert.throws(() => symmetrySpec(7, 8, 'none', 'vsplit'), /even rows/);
+  assert.throws(() => symmetrySpec(8, 8, 'diagonal', 'vsplit'), /square sub-board/);
+});
+
+test('symmetricRegionalLayout produces connected, orphan-free symmetric layouts for all symmetries, translations and hybrids', () => {
+  const cases = [
+    // Point symmetries (even and odd sizes)
+    [8, 8, 'rot180', 'none'],
+    [7, 7, 'rot180', 'none'],
+    [8, 8, 'mirror', 'none'],
+    [7, 7, 'mirror', 'none'],
+    [8, 8, 'hmirror', 'none'],
+    [7, 7, 'hmirror', 'none'],
+    [8, 8, 'diagonal', 'none'],
+    [7, 7, 'diagonal', 'none'],
+    [8, 8, 'antidiagonal', 'none'],
+    [8, 8, 'double_mirror', 'none'],
+    [9, 9, 'double_mirror', 'none'],
+    [8, 8, 'double_diagonal', 'none'],
+    [9, 9, 'double_diagonal', 'none'],
+    [8, 8, 'rot90', 'none'],
+    [9, 9, 'rot90', 'none'],
+    // Pure translations
+    [8, 8, 'none', 'vsplit'],
+    [8, 8, 'none', 'hsplit'],
+    [8, 8, 'none', 'quadrants'],
+    [10, 10, 'none', 'quadrants'],
+    // Hybrids (point symmetry x translation)
+    [8, 8, 'mirror', 'vsplit'],
+    [8, 8, 'rot180', 'vsplit'],
+    [8, 8, 'rot180', 'hsplit'],
+    [8, 8, 'hmirror', 'hsplit'],
+    [8, 8, 'mirror', 'quadrants'],
+    [8, 8, 'rot180', 'quadrants'],
+    [8, 8, 'diagonal', 'quadrants'],
+    [10, 10, 'diagonal', 'quadrants'],
+    [8, 8, 'double_mirror', 'quadrants'],
+    [10, 10, 'mirror', 'vsplit'],
+  ];
+  for (const [rows, cols, sym, tile] of cases) {
+    for (let seed = 1; seed <= 3; seed++) {
+      const owner = symmetricRegionalLayout(rows, cols, makeRng(seed * 97 + rows * 13), { sym, tile, avg: 4.5, max: 8 });
+      assert.equal(owner.length, rows * cols);
+      assert.ok(verifyLayoutSymmetry(rows, cols, owner, sym, tile), `${rows}x${cols} (${sym}, ${tile}) seed ${seed} must verify`);
+      const counts = new Map();
+      for (const g of owner) counts.set(g, (counts.get(g) || 0) + 1);
+      for (const [g, n] of counts) assert.ok(n >= 2, `${rows}x${cols} (${sym}, ${tile}) region ${g} has ${n} cell(s)`);
+    }
+  }
+});
+
+test('regionOrbits partitions regions cleanly under fullSymOps (ready for exact regional symmetry)', () => {
+  for (const sym of ['rot180', 'mirror', 'diagonal', 'double_mirror', 'rot90']) {
+    const owner = symmetricRegionalLayout(8, 8, makeRng(11), { sym, tile: 'none', avg: 4.5, max: 8 });
+    const ops = fullSymOps(8, 8, sym);
+    const orbits = regionOrbits(8, 8, owner, sym);
+    const flat = orbits.flat().sort((a, b) => a - b);
+    const nReg = Math.max(...owner) + 1;
+    assert.deepEqual(flat, Array.from({ length: nReg }, (_, i) => i), `${sym}: orbits partition all regions`);
+    for (const orb of orbits) assert.ok(ops.length % orb.length === 0, `${sym}: orbit size ${orb.length} divides ${ops.length}`);
+  }
+});
+
+test('generateSymmetricRegional produces unique, rule-solvable puzzles that preserve exact layout symmetry', () => {
+  const cases = [
+    [6, 6, 'rot180', 'none', 1],
+    [6, 6, 'mirror', 'none', 2],
+    [6, 6, 'diagonal', 'none', 3],
+    [6, 6, 'none', 'vsplit', 4],
+    [6, 6, 'mirror', 'vsplit', 5],
+    [8, 8, 'rot180', 'none', 6],
+    [8, 8, 'mirror', 'none', 7],
+    [8, 8, 'diagonal', 'none', 8],
+    [8, 8, 'none', 'quadrants', 9],
+    [8, 8, 'diagonal', 'quadrants', 10],
+    [6, 6, 'rot180', 'hsplit', 11],
+  ];
+  for (const [rows, cols, sym, tile, seed] of cases) {
+    const res = generateSymmetricRegional(rows, cols, makeRng(seed * 31), {
+      sym, tile, density: 0.22, avgSize: tile === 'quadrants' ? 3.2 : 4, maxSize: 8, minNumbered: 0.3, budgetMs: 45000,
+    });
+    assert.ok(res, `failed to generate ${rows}x${cols} (${sym}, ${tile})`);
+    const P = res.puzzle;
+    assert.ok(P.regional && P.clues.every((c) => c.region));
+    assert.ok(verifyLayoutSymmetry(rows, cols, P.regions, sym, tile), `${rows}x${cols} (${sym}, ${tile}) kept exact layout symmetry after pruning`);
+    assert.ok(solvedByRules(P).solved, 'rules solve it');
+    const all = solve(P, { limit: 2 });
+    assert.equal(all.count, 1, 'exhaustive solver proves uniqueness');
+    const r = rate(P);
+    assert.equal(r.solved, true);
+    const sol = decodeSolution(P, P.solution);
+    const shaded = Uint8Array.from(sol.cell, (v) => (v === SHADED ? 1 : 0));
+    assert.ok(checkSolved(P, shaded, sol.e), 'stored solution is valid');
+    for (let k = 0; k < P.clues.length; k++) {
+      assert.equal([...P.rays[k]].filter((i) => shaded[i]).length, P.clues[k].n, 'clue matches box count');
+    }
+  }
+});
+
+test('shipped Regional: Symmetric books (8x8 and 10x10) strictly preserve layout symmetry and cover point, translation, and hybrid families', () => {
+  const specs = [
+    ['rot180', 'none'], ['mirror', 'none'], ['hmirror', 'none'], ['diagonal', 'none'],
+    ['antidiagonal', 'none'], ['double_mirror', 'none'], ['double_diagonal', 'none'], ['rot90', 'none'],
+    ['none', 'vsplit'], ['none', 'hsplit'], ['none', 'quadrants'],
+    ['mirror', 'vsplit'], ['rot180', 'hsplit'], ['hmirror', 'hsplit'],
+    ['mirror', 'quadrants'], ['rot180', 'quadrants'], ['diagonal', 'quadrants'],
+  ];
+  for (const [id, dim] of [['regional-symmetric-8x8', 8], ['regional-symmetric-10x10', 10]]) {
+    const ps = parseCsv(fs.readFileSync(new URL(`../data/${id}.csv`, import.meta.url), 'utf8'));
+    assert.equal(ps.length, 100, `${id} has 100 puzzles`);
+    let hasPoint = false, hasTrans = false, hasHybrid = false;
+    for (const p of ps) {
+      assert.equal(p.rows, dim); assert.equal(p.cols, dim);
+      const matched = specs.filter(([sym, tile]) => verifyLayoutSymmetry(p.rows, p.cols, p.regions, sym, tile));
+      assert.ok(matched.length > 0, `${p.name}: layout must satisfy at least one symmetry`);
+      if (matched.some(([s, t]) => s !== 'none' && t === 'none')) hasPoint = true;
+      if (matched.some(([s, t]) => s === 'none' && t !== 'none')) hasTrans = true;
+      if (matched.some(([s, t]) => s !== 'none' && t !== 'none')) hasHybrid = true;
+    }
+    assert.ok(hasPoint && hasTrans && hasHybrid, `${id}: mixes point, translation, and hybrid symmetries`);
+  }
+});

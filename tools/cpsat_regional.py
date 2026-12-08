@@ -20,7 +20,8 @@ ap.add_argument('--density', default='0.16,0.26')
 ap.add_argument('--seed', type=int, default=1)
 ap.add_argument('--time', type=float, default=120)
 ap.add_argument('--workers', type=int, default=8)
-ap.add_argument('--sym-boxes', action='store_true')
+ap.add_argument('--sym-boxes', action='store_true', help='alias for --sym rot180')
+ap.add_argument('--sym', default=None, choices=['rot180', 'mirror', 'hmirror', 'diagonal', 'antidiagonal', 'double_mirror', 'double_diagonal', 'rot90'], help='force boxes (and thus region counts) to be invariant under this full-board symmetry')
 ap.add_argument('--exact-count', type=int, default=None, help='every region holds exactly this many boxes (e.g. 1 for All 1s)')
 ap.add_argument('--no-zeros', action='store_true', help='every region holds at least 1 box')
 ap.add_argument('--count', type=int, default=1, help='keep looking for this many different unique solutions (the pool step keeps the best)')
@@ -76,8 +77,22 @@ def build(counts=None):
             nb_ = sum(box); m.Add(nb_ >= int(lo * N)); m.Add(nb_ <= int(hi * N))
             if a.no_zeros:
                 for g, cells in regions.items(): m.Add(sum(box[i] for i in cells) >= 1)
-    if a.sym_boxes:
-        for i in range(N): m.Add(box[i] == box[N - 1 - i])
+    sym_mode = a.sym or ('rot180' if a.sym_boxes else None)
+    if sym_mode:
+        def sym_imgs(i):
+            r, c = i // C, i % C
+            if sym_mode == 'rot180': return [(R - 1 - r) * C + (C - 1 - c)]
+            if sym_mode == 'mirror': return [r * C + (C - 1 - c)]
+            if sym_mode == 'hmirror': return [(R - 1 - r) * C + c]
+            if sym_mode == 'diagonal': return [c * C + r]
+            if sym_mode == 'antidiagonal': return [(C - 1 - c) * C + (R - 1 - r)]
+            if sym_mode == 'double_mirror': return [r * C + (C - 1 - c), (R - 1 - r) * C + c]
+            if sym_mode == 'double_diagonal': return [c * C + r, (C - 1 - c) * C + (R - 1 - r)]
+            if sym_mode == 'rot90': return [c * C + (R - 1 - r)]
+            return []
+        for i in range(N):
+            for j in sym_imgs(i):
+                if j != i: m.Add(box[i] == box[j])
     return m, box, edge
 
 def solution(s, box, edge):

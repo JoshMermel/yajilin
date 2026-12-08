@@ -13,6 +13,7 @@
 //   jigsaw     irregular pieces of mixed sizes (--min 3 --max 6 cells), never a rectangle or a straight bar
 import fs from 'node:fs';
 import { hexStep, hexSymmetries } from '../js/logic.js';
+import { symmetricRegionalLayout, POINT_SYMMETRIES, TRANSLATIONS } from '../js/generator_regional_symmetry.js';
 
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -331,6 +332,19 @@ export const LAYOUTS = {
   tetrominoes: (rows, cols, rng, o) => polyominoLayout(rows, cols, rng, { k: 4, ...o }),
   pentominoes: (rows, cols, rng, o) => polyominoLayout(rows, cols, rng, { k: 5, distinct: true, ...o }),   // 60 cells: one of each
   jigsaw: (rows, cols, rng, o) => polyominoLayout(rows, cols, rng, { sizes: [o.min || 3, o.max || 6], noRect: true }),   // mixed sizes, no rectangles
+  // Symmetric layouts (point symmetries, translation tilings, and hybrids)
+  rot180: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'rot180', tile: 'none', ...o }),
+  mirror: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'mirror', tile: 'none', ...o }),
+  hmirror: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'hmirror', tile: 'none', ...o }),
+  diagonal: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'diagonal', tile: 'none', ...o }),
+  antidiagonal: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'antidiagonal', tile: 'none', ...o }),
+  double_mirror: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'double_mirror', tile: 'none', ...o }),
+  double_diagonal: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'double_diagonal', tile: 'none', ...o }),
+  rot90: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'rot90', tile: 'none', ...o }),
+  vsplit: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'none', tile: 'vsplit', ...o }),
+  hsplit: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'none', tile: 'hsplit', ...o }),
+  quadrants: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, { sym: 'none', tile: 'quadrants', ...o }),
+  hybrid: (rows, cols, rng, o) => symmetricRegionalLayout(rows, cols, rng, o),
   'hex-blobs': hexBlobsLayout,
   'hex-symmetric': hexSymmetricLayout,
   'hex-trihex': (rows, cols, rng, o) => polyhexLayout(rows, cols, rng, { k: 3, ...o }),
@@ -348,9 +362,15 @@ export function drawLayout(rows, cols, owner) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
   const kind = arg('kind', 'rooms'), [cols, rows] = arg('size', '8x8').split('x').map(Number), rng = mulberry(+arg('seed', 1));
-  const opts = {}; for (const k of ['min', 'max', 'avg', 'flips', 'k']) if (arg(k) !== undefined) opts[k] = +arg(k);
+  const opts = {};
+  for (const k of ['min', 'max', 'avg', 'flips', 'k']) if (arg(k) !== undefined) opts[k] = +arg(k);
+  if (arg('sym') !== undefined) opts.sym = arg('sym');
+  if (arg('tile') !== undefined) opts.tile = arg('tile');
   const owner = LAYOUTS[kind](rows, cols, rng, opts);
   const grid = kind.startsWith('hex-') ? 'hex' : 'square';
-  if (arg('out')) fs.writeFileSync(arg('out'), JSON.stringify({ grid, kind, rows, cols, owner: Array.from(owner) }));
+  const meta = { grid, kind, rows, cols, owner: Array.from(owner) };
+  if (POINT_SYMMETRIES.includes(opts.sym)) meta.sym = opts.sym;
+  if (TRANSLATIONS.includes(opts.tile)) meta.tile = opts.tile;
+  if (arg('out')) fs.writeFileSync(arg('out'), JSON.stringify(meta));
   process.stdout.write(drawLayout(rows, cols, owner));
 }

@@ -58,6 +58,10 @@
           "icon": "🎲",
           "blurb": "Regions that are dominoes, rectangles, or in half-turn pairs."
         },
+        "Symmetric": {
+          "icon": "🪞",
+          "blurb": "Symmetric region layouts (rot180, mirror, diagonal-mirror, halves, quadrants and hybrids); numbers and boxes are free."
+        },
         "Hex": {
           "icon": "⬡",
           "blurb": "Hexagonal boards cut into regions: trihexes, tetrahexes, symmetric clusters and blobs."
@@ -488,6 +492,26 @@
       "group": "Regional",
       "sub": "Mixed",
       "blurb": "8×8 and 10×10 boards. Medium to Expert."
+    },
+    {
+      "id": "regional-symmetric-8x8",
+      "name": "Regional: symmetric 8×8",
+      "file": "data/regional-symmetric-8x8.csv",
+      "count": 100,
+      "label": "Symmetric 8×8",
+      "group": "Regional",
+      "sub": "Symmetric",
+      "blurb": "8×8 boards with symmetric layouts (rot180, mirror, diagonal, halves, quadrants and hybrids). Beginner to Expert."
+    },
+    {
+      "id": "regional-symmetric-10x10",
+      "name": "Regional: symmetric 10×10",
+      "file": "data/regional-symmetric-10x10.csv",
+      "count": 100,
+      "label": "Symmetric 10×10",
+      "group": "Regional",
+      "sub": "Symmetric",
+      "blurb": "10×10 boards with symmetric layouts (rot180, mirror, diagonal, halves, quadrants and hybrids). Beginner to Expert."
     },
     {
       "id": "regional-hex",
