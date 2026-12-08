@@ -31,9 +31,9 @@ test('a step worked out on copies explains the same as one worked out in place',
       const firing = there.res.firings[0];
       assert.deepEqual(explain(P, there.res, firing, there.st), explain(P, here.res, here.res.firings[0], here.st), `${P.name} step ${n}`);
       if (there.background.length) {
-        const texts = viaWorker({ kind: 'relies', P, st: there.st, rule: there.res.rule, firing, background: there.background });
-        assert.deepEqual(texts, reliesOn(P, here.st, here.res.rule, here.res.firings[0], here.background).map((b) => b.text));
-        relied += texts.length;
+        const used = viaWorker({ kind: 'relies', P, st: there.st, rule: there.res.rule, firing, background: there.background });
+        assert.deepEqual(used, structuredClone(reliesOn(P, here.st, here.res.rule, here.res.firings[0], here.background)));
+        relied += used.length;
       }
       Object.assign(st, there.st);
       applySets(st, firing.sets);

@@ -3,6 +3,7 @@ import { colName, initialState, E_ON, SHADED, LOOP } from './logic.js';
 import { describeHexStep } from './hexhint.js';
 import { runHintTask } from './hintwork.js';
 import { makeHintRunner } from './hintrunner.js';
+import { promoteHint } from './hintstep.js';
 import { explainStep, ROLES, KEYED_ROLES, ruleName } from './explain.js';
 import { $ } from './dom.js';
 import { toast, retireToast, holdToast } from './toast.js';
@@ -138,9 +139,9 @@ export function setupHint({ state, board, analyse, solutionOf }) {
   function askWhatItReliesOn(h, idx) {
     if (h.asking === idx && runner.busy) return;
     h.asking = idx;
-    runner.run({ kind: 'relies', P: state.P, st: h.st, rule: h.res.rule, firing: h.res.firings[idx], background: h.background }, (err, texts) => {
+    runner.run({ kind: 'relies', P: state.P, st: h.st, rule: h.res.rule, firing: h.res.firings[idx], background: h.background }, (err, used) => {
       if (err) console.error(err);
-      h.relies[idx] = texts || [];
+      h.relies[idx] = used || [];
       if (state.hint === h && h.visible && h.idx === idx && h.relies[idx].length) showHint({ scroll: false });
     });
   }
@@ -191,9 +192,10 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       } else {
         const f = h.res.firings[h.idx];
         const e = explainStep(P, { rule: h.res.rule, tier: h.res.tier, weight: h.res.weight, sets: f.sets, info: f.info }, h.st);
-        roles = e.roles;
+        const p = promoteHint(e, h.relies[h.idx] || []);
+        roles = p.nudgeRoles;
         marks = [...e.targets.shaded, ...e.targets.loop, ...e.targets.segOn.flatMap((x) => [P.edgeA[x], P.edgeB[x]])];
-        title = `${ruleName(e.rule)} · ${e.tier}`;
+        title = p.nudgeTitle;
       }
       const n = nudgeOf(roles, marks);
       overlay = { roles: n.roles };
@@ -215,16 +217,16 @@ export function setupHint({ state, board, analyse, solutionOf }) {
     } else {
       const f = h.res.firings[h.idx];
       const e = explainStep(P, { rule: h.res.rule, tier: h.res.tier, weight: h.res.weight, sets: f.sets, info: f.info }, h.st);
-      overlay = { roles: e.roles, shaded: e.targets.shaded, loop: e.targets.loop, segOn: e.targets.segOn, segOff: e.targets.segOff, chain: e.chain, imagined: e.imagined };
-      line('hint-meta', `${ruleName(e.rule)} · ${e.tier}`);
-      line('', e.text);
-      const used = h.relies[h.idx];          // the skipped "no segment here" facts this step needs (not the ones merely passed on the way): see reliesOn
-      if (used?.length) {
-        const shown = used.slice(-2);
-        line('hint-more', `Relies on: ${shown.join(' ')}${used.length > shown.length ? ` (and ${used.length - shown.length} more)` : ''}`);
+      const p = promoteHint(e, h.relies[h.idx] || []);
+      overlay = { roles: p.roles, shaded: e.targets.shaded, loop: e.targets.loop, segOn: e.targets.segOn, segOff: p.segOff, chain: p.chain, imagined: p.imagined };
+      line('hint-meta', p.title);
+      line('', p.text);
+      if (p.reliesTexts.length) {
+        const shown = p.reliesTexts.slice(-2);
+        line('hint-more', `Relies on: ${shown.join(' ')}${p.reliesTexts.length > shown.length ? ` (and ${p.reliesTexts.length - shown.length} more)` : ''}`);
       }
-      legend(e.roles, e.chain, e.imagined);
-      if (h.res.firings.length > 1) line('hint-more', `${h.idx + 1} of ${h.res.firings.length} steps of this rule; press Hint for the next.`);
+      legend(p.roles, p.chain, p.imagined);
+      if (h.res.firings.length > 1) line('hint-more', `${h.idx + 1} of ${h.res.firings.length} steps${p.promoted ? '' : ' of this rule'}; press Hint for the next.`);
     }
     t.hidden = false;
     makeRoom(t);

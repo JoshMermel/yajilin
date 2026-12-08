@@ -5,8 +5,8 @@
 // it, the hint would show it again and again. So a step whose results are all of that kind is applied silently to the hint's own
 // working position and the search goes on, until it reaches a step that tells the player something to mark (a box, a dot, a
 // segment). The facts skipped on the way are returned; reliesOn then picks the ones a shown step really needs, so the toast can say so.
-import { nextSteps, applySets, RULES } from './rating.js';
-import { explainStep } from './explain.js';
+import { nextSteps, applySets, RULES, TIERS } from './rating.js';
+import { explainStep, ruleName } from './explain.js';
 import { E_ON, E_UNKNOWN, cloneState } from './logic.js';
 
 /** Does this firing give the player something to mark? A box, a dot or a segment; not only "there is no segment here". */
@@ -54,4 +54,79 @@ export function reliesOn(P, st, rule, firing, background) {
     for (const f of find(P, s2, { upto })) for (const [kind, idx, v] of f.sets) found.add(`${kind}${idx}:${v}`);
     return !firing.sets.every(([kind, idx, v]) => found.has(`${kind}${idx}:${v}`));
   });
+}
+
+const CHAIN_PREREQ_RULES = new Set(['segmentForcesLines', 'segmentClosesLoop', 'segmentStarvesClue']);
+const tierRank = (tier) => TIERS.indexOf(tier);
+const uniq = (...lists) => [...new Set(lists.flat().filter((x) => x !== undefined && x !== null))];
+const lowerStart = (s) => (/^(?:The|A|An|In|Every|Some|Without|Boxes|Colour|With) /.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+const stripDashed = (s) => s.replace(/ \(dashed\)/g, '');
+
+/**
+ * Does a silent prerequisite outrank the markable step that follows it?
+ * True when the prerequisite is a harder tier (e.g. Medium segmentForcesLines feeding Beginner deadEnd),
+ * or a heavier Beginner rule (e.g. noEarlyClose) feeding a simpler Beginner step.
+ */
+export function isHarderPrereq(prereq, step) {
+  const dp = tierRank(prereq.tier) - tierRank(step.tier);
+  return dp > 0 || (dp === 0 && step.tier === 'Beginner' && prereq.weight > step.weight);
+}
+
+/**
+ * Combines a markable step's explanation `e` with the silent `reliesOn` facts `used` it depends on.
+ * When a silent prerequisite is harder than `e`, promotes it to the lead explanation and merges its
+ * visual overlay (dashed forced lines, problem highlight, etc.) so the player sees the real reason first
+ * and never reads "(dashed)" without dashed lines on the board.
+ */
+export function promoteHint(e, used = []) {
+  let lead = null;
+  for (const b of used) {
+    if (!isHarderPrereq(b, e)) continue;
+    if (!lead || tierRank(b.tier) > tierRank(lead.tier) || (tierRank(b.tier) === tierRank(lead.tier) && b.weight >= lead.weight)) lead = b;
+  }
+  const baseTitle = `${ruleName(e.rule)} · ${e.tier}`;
+  if (!lead) {
+    return {
+      promoted: false,
+      title: baseTitle,
+      nudgeTitle: baseTitle,
+      nudgeRoles: e.roles,
+      text: e.text,
+      roles: e.roles,
+      chain: e.chain || [],
+      segOff: e.targets.segOff || [],
+      imagined: e.imagined,
+      reliesTexts: used.map((b) => stripDashed(b.text)),
+    };
+  }
+  const chainRule = CHAIN_PREREQ_RULES.has(lead.rule);
+  const leadText = lead.text.replace(/\. So (there is no line[^.]*\.)$/, ', so $1');
+  const title = lead.rule === e.rule ? `${ruleName(e.rule)} · ${lead.tier}` : `${ruleName(lead.rule)} → ${ruleName(e.rule)} · ${lead.tier}`;
+  const roles = {
+    clue: uniq(lead.roles?.clue, e.roles?.clue),
+    range: uniq(lead.roles?.range, e.roles?.range),
+    path: uniq(lead.roles?.path, e.roles?.path),
+    problem: uniq(lead.roles?.problem, e.roles?.problem),
+    focus: e.roles?.focus?.length ? [...e.roles.focus] : [...(lead.roles?.focus || [])],
+  };
+  const chain = chainRule ? uniq(lead.targets?.segOff, lead.chain, e.chain) : uniq(lead.chain, e.chain);
+  const segOff = chainRule ? [...(e.targets?.segOff || [])] : uniq(lead.targets?.segOff, e.targets?.segOff);
+  const imagined = {
+    shaded: uniq(lead.imagined?.shaded, e.imagined?.shaded),
+    loop: uniq(lead.imagined?.loop, e.imagined?.loop),
+  };
+  const others = used.filter((b) => b !== lead);
+  return {
+    promoted: true,
+    lead,
+    title,
+    nudgeTitle: `${ruleName(lead.rule)} · ${lead.tier}`,
+    nudgeRoles: lead.roles || {},
+    text: `${leadText} Then ${lowerStart(e.text)}`,
+    roles,
+    chain,
+    segOff,
+    imagined,
+    reliesTexts: others.map((b) => stripDashed(b.text)),
+  };
 }

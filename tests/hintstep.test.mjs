@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseCsv, compile, initialState, decodeSolution, checkSolved, SHADED, LOOP, E_ON } from '../js/logic.js';
 import { nextSteps, applySets } from '../js/rating.js';
-import { nextMarkableStep, isMarkable } from '../js/hintstep.js';
+import { nextMarkableStep, isMarkable, promoteHint } from '../js/hintstep.js';
+import { runHintTask } from '../js/hintwork.js';
+import { explainStep } from '../js/explain.js';
+import { nudgeOf } from '../js/hintui.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const load = (id) => parseCsv(fs.readFileSync(`${root}data/${id}.csv`, 'utf8')).map(compile);
@@ -108,4 +111,89 @@ test('reliesOn names only the skipped facts a step needs, not every fact passed 
   }
   assert.ok(withBackground > 0, 'met steps that come after skipped facts');
   assert.ok(dropped > 0, `some skipped facts are not needed by the step shown (kept ${kept}, dropped ${dropped} over ${total} steps)`);
+});
+
+test('promoteHint: promotes a harder silent segment lookahead feeding a Beginner dead end (BONUS-SYMMETRIC-LAYOUT-8X8-052)', () => {
+  const P = load('bonus-symmetric-layout-8x8').find((p) => p.name === 'BONUS-SYMMETRIC-LAYOUT-8X8-052');
+  assert.ok(P);
+  const idx = (s) => (parseInt(s.slice(1), 10) - 1) * P.cols + (s.charCodeAt(0) - 65);
+  const edge = (a, b) => {
+    const i = idx(a), j = idx(b);
+    for (let d = 0; d < 4; d++) if (P.nb[i * 4 + d] === j) return P.ed[i * 4 + d];
+    throw new Error(`not adjacent: ${a}-${b}`);
+  };
+  const m = blank(P);
+  m.cells[idx('G8')] = 1;
+  m.cells[idx('A5')] = 2;
+  const chains = [
+    ['A4', 'A3', 'B3', 'B2', 'B1', 'C1', 'C2', 'D2', 'D1', 'E1', 'F1', 'F2', 'E2', 'E3', 'E4'],
+    ['B4', 'C4', 'D4'],
+    ['B5', 'B6'],
+    ['D5', 'D6', 'D7'],
+    ['A6', 'A7', 'B7'],
+    ['C7', 'C8', 'D8'],
+    ['E5', 'F5', 'G5', 'G4', 'G3', 'G2', 'H2', 'H3', 'H4', 'H5', 'H6', 'G6', 'G7', 'F7', 'F8', 'E8'],
+  ];
+  for (const path of chains) for (let k = 0; k + 1 < path.length; k++) m.edges[edge(path[k], path[k + 1])] = 1;
+
+  const taskRes = runHintTask({ kind: 'step', P, st: marksToState(P, m) });
+  assert.equal(taskRes.kind, 'step');
+  assert.equal(taskRes.res.rule, 'deadEnd');
+  assert.ok(taskRes.relies[0]?.length === 1, 'harder silent prerequisite is resolved eagerly for first-press nudge');
+
+  const f = taskRes.res.firings[0];
+  const e = explainStep(P, { rule: taskRes.res.rule, tier: taskRes.res.tier, weight: taskRes.res.weight, sets: f.sets, info: f.info }, taskRes.st);
+  const p = promoteHint(e, taskRes.relies[0]);
+
+  assert.equal(p.promoted, true);
+  assert.equal(p.nudgeTitle, 'A line would force lines · Medium');
+  assert.equal(p.title, 'A line would force lines → Dead end · Medium');
+  assert.deepEqual(nudgeOf(p.nudgeRoles, [idx('E7')]).roles.focus.slice().sort((a, b) => a - b), [idx('E7'), idx('E8')].sort((a, b) => a - b));
+  assert.equal(nudgeOf(p.nudgeRoles, [idx('E7')]).roles.problem, undefined, 'nudge does not spoil where it breaks');
+  assert.deepEqual(p.roles.focus, [idx('E7')]);
+  assert.deepEqual(p.roles.problem, [idx('D8')]);
+  assert.ok(p.chain.includes(edge('E7', 'E8')), 'hypothetical edge is drawn dashed');
+  assert.ok(p.chain.includes(edge('D7', 'E7')), 'forced edge is drawn dashed');
+  assert.deepEqual(p.segOff, [], 'no red X drawn on top of the dashed hypothetical line');
+  assert.match(p.text, /^A line between E7 and E8 would force lines \(dashed\) that leave D8 with just one way out, so there is no line between them\. Then E7 has fewer than two ways out/);
+  assert.deepEqual(p.reliesTexts, []);
+});
+
+test('promoteHint: non-chain prerequisite draws segOff X, and non-promoted footnotes strip "(dashed)"', () => {
+  const main = {
+    rule: 'forcedExits', tier: 'Beginner', weight: 4,
+    text: 'C3 has a line and one way left to go: the line continues there.',
+    roles: { focus: [18] }, chain: [], imagined: { shaded: [], loop: [] },
+    targets: { shaded: [], loop: [], segOn: [37], segOff: [] },
+  };
+  const noClose = {
+    rule: 'noEarlyClose', tier: 'Beginner', weight: 6,
+    text: 'C3 and C4 are the two ends of one path. A line between them would close the loop early, so there is none.',
+    roles: { path: [18, 26] }, chain: [], imagined: { shaded: [], loop: [] },
+    targets: { shaded: [], loop: [], segOn: [], segOff: [39] },
+  };
+  const p1 = promoteHint(main, [noClose]);
+  assert.equal(p1.promoted, true);
+  assert.equal(p1.title, 'No early close → Only two ways out · Beginner');
+  assert.deepEqual(p1.segOff, [39]);
+  assert.deepEqual(p1.roles.path, [18, 26]);
+  assert.deepEqual(p1.chain, []);
+
+  // Harder main step relying on an easier segment lookahead: not promoted, and "(dashed)" is stripped from the plain-text footnote
+  const harderMain = {
+    rule: 'imagineLong', tier: 'Hard', weight: 20,
+    text: 'Imagine a box at A1, and then something breaks. So A1 is a dot.',
+    roles: { focus: [0] }, chain: [5], imagined: { shaded: [], loop: [] },
+    targets: { shaded: [], loop: [0], segOn: [], segOff: [] },
+  };
+  const easierSeg = {
+    rule: 'segmentForcesLines', tier: 'Medium', weight: 14,
+    text: 'A line between E7 and E8 would force lines (dashed) that leave D8 with just one way out. So there is no line between them.',
+    roles: { focus: [52, 60], problem: [59] }, chain: [103], imagined: { shaded: [], loop: [] },
+    targets: { shaded: [], loop: [], segOn: [], segOff: [105] },
+  };
+  const p2 = promoteHint(harderMain, [easierSeg]);
+  assert.equal(p2.promoted, false);
+  assert.equal(p2.title, 'Imagine a move (long) · Hard');
+  assert.doesNotMatch(p2.reliesTexts[0], /\(dashed\)/);
 });
