@@ -61,7 +61,7 @@ test('every book has its size and its mix of tiers, in order, with enough work i
     assert.equal(count, ps.length, id);
     assert.deepEqual(ps.map((p) => p.tier), Object.entries(want).flatMap(([tier, n]) => Array(n).fill(tier)), id);
     // the least puzzle of each tier by score has the work a book asks for (rating every puzzle is the audit's job: tools/audit_books.mjs --rate)
-    for (const tier of id.startsWith('hex-') || id === 'regional-hex' ? [] : Object.keys(want).filter((t) => t !== 'Beginner')) {
+    for (const tier of id.startsWith('hex-') || id.startsWith('regional-hex') ? [] : Object.keys(want).filter((t) => t !== 'Beginner')) {
       const p = ps.find((q) => q.tier === tier), r = rate(compile(p));
       assert.equal(r.tier, tier, p.name);
       assert.ok(r.work >= minWork(tier, p.rows * p.cols), `${p.name}: ${r.work} steps`);

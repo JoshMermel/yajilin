@@ -66,9 +66,9 @@ function sources(id) {
     const name = (p) => `${sizeKey(p)} ${kindOf(p)}`;
     return { files: /^sp(t|q|d|m)?_/, keep: (p) => p.clues.length <= SPARSE_ARROW_LIMIT[name(p)], group: name };
   }
-  if (id === 'regional-mixed') return { files: /^regl_(dominoes|rooms|symmetric)_(8x8|10x10)\.csv$/, group: (p) => `${sizeKey(p)} ${regionKind(p)}` };
   if (id === 'regional-ones') return { files: /^regl_ones_\d+x\d+\.csv$/, keep: (p) => p.clues.every((c) => c.n === 1), group: (p) => sizeKey(p) };
-  if (id === 'regional-hex') return { files: /^regl_hex_\d+x\d+\.csv$/, group: (p) => sizeKey(p) };
+  if (id === 'regional-pentominoes') return { files: /^regl_pentominoes_\d+x\d+\.csv$/, group: (p) => sizeKey(p) };
+  if ((m = id.match(/^regional-hex-(\d+x\d+)$/))) return { files: new RegExp(`^regl_hex_${m[1]}\\.csv$`) };
   if ((m = id.match(/^regional-(symmetric|exact-sym)-(\d+x\d+)$/))) {
     const exact = m[1] === 'exact-sym', size = m[2], dim = +size.split('x')[0];
     const weights = exact ? (dim >= 10 ? REGIONAL_EXACT_SHARES_10 : REGIONAL_EXACT_SHARES_8) : REGIONAL_SYM_SHARES;

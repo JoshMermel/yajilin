@@ -425,13 +425,18 @@ export function tilePolyhex(rows, cols, rng, k = 3, maxNodes = 80000) {
   return null;
 }
 
+const HEX_TIER_ORDER = { Beginner: 0, Medium: 1, Hard: 2, Expert: 3 };
+
 /**
  * Generate one Hex Regional puzzle: find a unique-routing hex loop (findHoles), lay regions over it until hexDifficulty solves it
- * (proving uniqueness and human/hint solvability), then prune region numbers while it stays solvable.
+ * (proving uniqueness and human/hint solvability), then prune region numbers while it stays solvable (and <= maxTier if set).
  * kind: 'blobs' | 'symmetric' | 'trihex' | 'tetrahex'. Returns { puzzle, difficulty, stats } or null.
  */
-export function generateHexRegional(rows, cols, rng, { name = 'hex-reg', kind = 'blobs', avgSize = 3.5, maxSize = 6, minHoleShare = 0.24, keep = 0, mergeBlanks = true, budgetMs = 30000, layoutTries = 24 } = {}) {
+export function generateHexRegional(rows, cols, rng, { name = 'hex-reg', kind = 'blobs', avgSize = 3.5, maxSize = 6, minHoleShare = 0.24, keep = 0, minTier = null, maxTier = null, mergeBlanks = true, budgetMs = 30000, layoutTries = 24 } = {}) {
   const t0 = Date.now(), deadline = t0 + budgetMs;
+  const minRank = minTier ? (HEX_TIER_ORDER[minTier] ?? 0) : 0;
+  const maxRank = maxTier ? (HEX_TIER_ORDER[maxTier] ?? 3) : 3;
+  const tierOk = (d) => !!d && (HEX_TIER_ORDER[d.tier] ?? 99) <= maxRank;
   const makeLayout = () => (kind === 'trihex' ? tilePolyhex(rows, cols, rng, 3) : kind === 'tetrahex' ? tilePolyhex(rows, cols, rng, 4) : kind === 'symmetric' ? growHexSymmetric(rows, cols, rng, { avgSize, maxSize }) : growHexRegions(rows, cols, rng, { avgSize, maxSize }));
   while (Date.now() < deadline) {
     const holes = findHoles(rows, cols, rng, { minHoleShare, deadline: Math.min(deadline, Date.now() + 8000) });
@@ -446,15 +451,15 @@ export function generateHexRegional(rows, cols, rng, { name = 'hex-reg', kind = 
       const numbered = new Uint8Array(nReg).fill(1);
       let P = buildHexRegionalPuzzle(rows, cols, holes, loopState, owner, numbered, name);
       let diff = hexDifficulty(P);
-      if (!diff) continue;
-      // prune region numbers while hexDifficulty still solves it
+      if (!tierOk(diff)) continue;
+      // prune region numbers while hexDifficulty still solves it within maxTier
       let left = nReg;
       for (const g of shuffle([...Array(nReg).keys()], rng)) {
         if (Date.now() > deadline || left - 1 < keep * nReg) break;
         numbered[g] = 0;
         const Q = buildHexRegionalPuzzle(rows, cols, holes, loopState, owner, numbered, name);
         const dq = hexDifficulty(Q);
-        if (dq) { P = Q; diff = dq; left--; } else numbered[g] = 1;
+        if (tierOk(dq)) { P = Q; diff = dq; left--; } else numbered[g] = 1;
       }
       if (mergeBlanks && kind === 'blobs') {
         const m = mergeBlankRegions(rows, cols, owner, (g) => !!numbered[g], true);
@@ -463,9 +468,10 @@ export function generateHexRegional(rows, cols, rng, { name = 'hex-reg', kind = 
           numbered.forEach((v, g) => { if (v) num2[m.idOf(g)] = 1; });
           const Q = buildHexRegionalPuzzle(rows, cols, holes, loopState, owner2, num2, name);
           const dq = hexDifficulty(Q);
-          if (dq) { P = Q; diff = dq; }
+          if (tierOk(dq)) { P = Q; diff = dq; }
         }
       }
+      if ((HEX_TIER_ORDER[diff.tier] ?? 0) < minRank) continue;
       P.rules = 'hex-regional'; P.tier = diff.tier; P.score = diff.score;
       return { puzzle: P, difficulty: diff, stats: { kind, regions: P.regionCells.length, numbered: P.clues.length, boxes: holes.size, ms: Date.now() - t0 } };
     }

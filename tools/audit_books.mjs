@@ -12,10 +12,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { parseCsv, compile, solve, decodeSolution, checkSolved, symmetryKey, emptyLineArrows, SHADED, E_ON } from '../js/logic.js';
+import { parseCsv, compile, initialState, solve, decodeSolution, checkSolved, symmetryKey, emptyLineArrows, hexStep, SHADED, LOOP, UNKNOWN, E_ON } from '../js/logic.js';
 import { RULES, solvedByRules, rate } from '../js/rating.js';
 import { probe } from '../js/generator_hex.js';
-import { hexDifficulty } from '../js/hexhint.js';
+import { hexDifficulty, hexNextStep, applyHexStep } from '../js/hexhint.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
@@ -50,7 +50,13 @@ if (process.argv.includes('--worker')) {
       for (const [g, cells] of P.regionCells.entries()) {
         if (!cells.length) return fail(`region ${g} is empty`);
         const seenCells = new Set([cells[0]]), stack = [cells[0]];
-        while (stack.length) { const i = stack.pop(); for (const j of [i - P.cols, i + P.cols, i % P.cols ? i - 1 : -1, (i + 1) % P.cols ? i + 1 : -1]) if (j >= 0 && j < P.N && P.regionOf[j] === g && !seenCells.has(j)) { seenCells.add(j); stack.push(j); } }
+        while (stack.length) {
+          const i = stack.pop();
+          const nbrs = P.hex
+            ? [0, 1, 2, 3, 4, 5].map((d) => { const [nr, nc] = hexStep((i / P.cols) | 0, i % P.cols, d); return nr >= 0 && nc >= 0 && nr < P.rows && nc < P.cols ? nr * P.cols + nc : -1; })
+            : [i - P.cols, i + P.cols, i % P.cols ? i - 1 : -1, (i + 1) % P.cols ? i + 1 : -1];
+          for (const j of nbrs) if (j >= 0 && j < P.N && P.regionOf[j] === g && !seenCells.has(j)) { seenCells.add(j); stack.push(j); }
+        }
         if (seenCells.size !== cells.length) return fail(`region ${g} is not in one piece`);
       }
     }
@@ -63,8 +69,23 @@ if (process.argv.includes('--worker')) {
     // (the rules of rating.js are written for square boards: a hex puzzle is proved by exhaustive search, and must fall to propagation plus a one-step lookahead)
     // (the deductions are sound, so a lookahead that finishes the puzzle proves it has exactly one solution: no exhaustive search, which at 10x10 can hit any cap)
     const byProbe = P.hex ? probe(P) : null;
-    if (P.hex && byProbe.level < 0) return fail('not solvable by propagation and a one-step lookahead');
-    const byRules = P.hex ? { solved: true, state: byProbe.state } : solvedByRules(P, upto);
+    let byRules;
+    if (P.hex && byProbe.level >= 0) {
+      byRules = { solved: true, state: byProbe.state };
+    } else if (P.hex && P.regional) {
+      // Regional hex puzzles may use regional rules (region-placements / region-blocks / region-exit) that arrow-only probe() lacks;
+      // hexNextStep is sound, so finishing the board with it proves uniqueness AND hint solvability.
+      const st = initialState(P);
+      for (let k = 0; k < 4 * P.N; k++) { const s = hexNextStep(P, st); if (!s) break; applyHexStep(st, s); }
+      for (let x = 0; x < P.numEdges; x++) if (st.e[x] === E_ON) { if (st.cell[P.edgeA[x]] === UNKNOWN) st.cell[P.edgeA[x]] = LOOP; if (st.cell[P.edgeB[x]] === UNKNOWN) st.cell[P.edgeB[x]] = LOOP; }
+      const solved = !Array.from(st.cell).some((v, i) => P.clueAt[i] < 0 && v === UNKNOWN);
+      if (!solved) return fail('not solvable by hex regional hints');
+      byRules = { solved: true, state: st };
+    } else if (P.hex) {
+      return fail('not solvable by propagation and a one-step lookahead');
+    } else {
+      byRules = solvedByRules(P, upto);
+    }
     if (byRules.solved) { if (!same(byRules.state)) return fail('the rules solve it to a DIFFERENT answer than the stored one'); }
     else {
       out.exhaustive++;

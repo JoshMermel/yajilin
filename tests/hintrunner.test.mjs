@@ -19,7 +19,7 @@ const explain = (P, res, firing, st) => explainStep(P, { rule: res.rule, tier: r
 
 test('a step worked out on copies explains the same as one worked out in place', () => {
   const eight = book('8x8'), wide = book('20x36')[0];
-  const puzzles = [eight[0], eight[280], eight[399], book('bonus-zeros-8x8')[5], book('regional-mixed')[5], rotated(wide, 'x')].map(compile);
+  const puzzles = [eight[0], eight[280], eight[399], book('bonus-zeros-8x8')[5], book('regional-symmetric-8x8')[200], rotated(wide, 'x')].map(compile);
   let relied = 0;
   for (const P of puzzles) {
     const st = initialState(P);

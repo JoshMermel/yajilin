@@ -173,7 +173,7 @@ test('a starved clue says what would fit, and a colour step names the cells it s
   const { RULES, nextStep, applySets } = await import('../js/rating.js');
   const rules = RULES.filter((r) => ['colorBalance', 'segmentStarvesClue', 'boxStarvesClueByPlacements'].includes(r.id));
   const seen = new Set();
-  for (const book of ['8x8', 'regional-mixed']) {
+  for (const book of ['8x8', 'regional-symmetric-8x8']) {
     for (const raw of parseCsv(fs.readFileSync(new URL(`../data/${book}.csv`, import.meta.url), 'utf8')).filter((_, i) => i % 12 === 0)) {
       const P = compile(raw), st = initialState(P);
       for (let k = 0; k < 120; k++) {

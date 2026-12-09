@@ -111,7 +111,7 @@ import { nextSteps } from '../js/rating.js';
 // the Regional books (data/regional-*.csv): `per` puzzles from the start of each, so the tests stay quick as the books grow
 const manifest = JSON.parse(fs.readFileSync(new URL('../data/manifest.json', import.meta.url), 'utf8'));
 const regionalBooks = manifest.books.filter((b) => b.group === 'Regional');
-const squareRegionalBooks = regionalBooks.filter((b) => b.id !== 'regional-hex');
+const squareRegionalBooks = regionalBooks.filter((b) => !b.id.startsWith('regional-hex'));
 const book = (per = Infinity) => squareRegionalBooks.flatMap((b) => parseCsv(fs.readFileSync(new URL(`../${b.file}`, import.meta.url), 'utf8')).slice(0, per).map((p) => compile(p)));
 
 test('a quarter turn keeps a regional puzzle the same puzzle: regions turn with the board, and the rotated board is solved by the same rules', () => {
@@ -398,23 +398,27 @@ test('new Regional books (Gentle, All 1s, Hex) meet their book invariants', () =
   }
 
   const ones = load('regional-ones');
-  assert.equal(ones.length, 100);
+  assert.equal(ones.length, 500);
   for (const p of ones) {
     assert.ok(p.regions && p.clues.length > 0 && p.clues.every((c) => c.region && c.n === 1), `${p.name}: every clue must be a 1`);
   }
 
-  const hex = load('regional-hex');
-  assert.equal(hex.length, 100);
-  for (const p of hex) {
-    assert.equal(p.grid, 'hex');
-    assert.ok(p.regions && p.clues.every((c) => c.region));
-  }
-  for (const p of hex.slice(0, 3)) {
-    const P = compile(p);
-    const d = hexDifficulty(P);
-    assert.ok(d, `${p.name} solved by hexDifficulty`);
-    assert.equal(d.tier, p.tier, `${p.name} tier matches stored`);
-    const svg = boardSvg(P, decodeSolution(P, p.solution));
-    assert.match(svg, /class="region-line"/);
+  for (const [id, dim] of [['regional-hex-6x6', 6], ['regional-hex-7x7', 7]]) {
+    const hex = load(id);
+    assert.equal(hex.length, 500, `${id} has 500 puzzles`);
+    for (const p of hex) {
+      assert.equal(p.grid, 'hex');
+      assert.equal(p.rows, dim);
+      assert.equal(p.cols, dim);
+      assert.ok(p.regions && p.clues.every((c) => c.region));
+    }
+    for (const p of hex.slice(0, 3)) {
+      const P = compile(p);
+      const d = hexDifficulty(P);
+      assert.ok(d, `${p.name} solved by hexDifficulty`);
+      assert.equal(d.tier, p.tier, `${p.name} tier matches stored`);
+      const svg = boardSvg(P, decodeSolution(P, p.solution));
+      assert.match(svg, /class="region-line"/);
+    }
   }
 });
