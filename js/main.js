@@ -14,6 +14,7 @@ import { setupOffline } from './offlineui.js';
 import { setupPaletteUI, paletteOptions } from './paletteui.js';
 import { nextMark, reconcile as reconcileDots, applyAutoDots } from './marks.js';
 import { sanitizeCustom, validId } from './palettes.js';
+import { helpContent } from './help.js';
 
 const state = {
   books: [],        // [{ id, name, label, group, blurb, file | puzzles }]
@@ -385,6 +386,7 @@ function openPuzzle(idx) {
   $('prev-puz').disabled = idx === 0;
   $('next-puz').disabled = idx === book.puzzles.length - 1;
   showInfo();
+  renderHelp();
   store.set('yj_last', JSON.stringify({ book: book.id, idx }));
   const url = new URL(location.href);
   url.searchParams.set('book', book.id); url.searchParams.set('puzzle', idx + 1);
@@ -426,6 +428,7 @@ function reorient() {
   board.setPuzzle(P);
   fitBoard();
   showInfo();
+  renderHelp();
   refresh();
 }
 let resizeTimer = 0;
@@ -496,7 +499,13 @@ const settingsModal = setupModal('settings-modal', 'settings-btn', () => {
   $('setting-dark-mode').checked = document.documentElement.dataset.theme === 'dark';
   disarmClear();
 });
-const helpModal = setupModal('help-modal', 'help-btn');
+function renderHelp() {
+  const { title, goal, rules } = helpContent(state.P);
+  $('help-modal-title').textContent = title;
+  $('help-goal').innerHTML = goal;
+  $('help-rules').innerHTML = rules.map((r) => `<li>${r}</li>`).join('');
+}
+const helpModal = setupModal('help-modal', 'help-btn', renderHelp);
 // the very first visit opens the rules, then remembers it was seen (like polyomino-panel and star battle)
 if (!store.get('yj_seenHelp')) { store.set('yj_seenHelp', '1'); helpModal.open(); }
 setupPrint({ state, settingsModal });

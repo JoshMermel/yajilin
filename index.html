@@ -112,39 +112,33 @@
   </div>
 
   <div id="help-modal" class="modal-overlay modal-hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
-    <div class="modal-box modal-box--wide">
+    <div class="modal-box">
       <div class="modal-header">
         <h2 id="help-modal-title">How to play</h2>
         <button data-close aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
-        <p>New here? Start with the <b>Gentle intro</b> book: small puzzles that teach the ideas one at a time. Tap the book name above the board to change books.</p>
-        <p>Draw <b>one closed loop</b> through every cell that is not a clue cell and not shaded.</p>
-        <ul>
-          <li>A clue cell's number says how many cells are <b>shaded</b> in the direction of its arrow, to the edge of the board.</li>
-          <li>Shaded cells never share a side. On a square board that means none above, below, left or right of each other; touching at a corner is fine.</li>
-          <li>Every cell is a clue, shaded, or on the loop. No empty cells at the end.</li>
-          <li>Some puzzles have <b>void</b> cells (a square crossed-out block): nothing goes there, the loop avoids them, and arrows skip over them when they count. A shaded cell may touch a void.</li>
-          <li>A <b>diagonal arrow</b> counts the shaded cells along that diagonal, to the edge of the board. Cells in a row along a diagonal only touch at their corners, so neighbours on it may both be shaded. The loop still runs only up, down, left and right.</li>
-          <li>On a <b>hex</b> board every cell is a hexagon with up to six neighbours. An arrow points left, right or along one of the four slanted directions, and counts the shaded cells in the straight line of cells that way, to the edge of the board. Shaded cells never share a side (a shaded cell has no shaded cell among its six neighbours), and the loop can step to any of the six.</li>
-          <li>In a <b>regional</b> puzzle there are no arrows and no clue cells: the thick lines cut the board into regions, and a number in a region says how many cells of that region are shaded (a region with no number may hold any amount). Numbered cells are ordinary cells.</li>
+        <p id="help-goal">Draw <b>one closed loop</b> through every cell that is not a clue cell and not shaded.</p>
+        <ul id="help-rules">
+          <li>Each clue cell's number tells how many cells are <b>shaded</b> in the direction of its arrow, to the edge of the board.</li>
+          <li><b>Shaded cells never share a side</b> (touching at a corner is fine), and the loop runs horizontally and vertically.</li>
+          <li>Every cell is a clue, shaded, or on the loop — no empty cells at the end.</li>
         </ul>
-        <h3>Difficulty</h3>
-        <p><b>Beginner</b> puzzles need one rule at a time. <b>Medium</b> ones ask you to put two things together, or to imagine a move and follow it for at most one forced line. <b>Hard</b> ones need arguments about whole areas of the board, or looking two or three forced lines ahead. <b>Expert</b> ones look further ahead still. Most books are mostly Medium and Hard.</p>
         <h3>Controls</h3>
         <ul>
-          <li><b>Tap a cell</b> to cycle: empty → dot (known to be on the loop) → shaded → empty. A cell with a segment through it is already on the loop, so a tap makes it shaded at once (its segments are erased; undo brings them back).</li>
-          <li><b>Right-click a cell</b> to put a box on it (or take it off).</li>
-          <li><b>Drag across cells</b> to draw (or, starting on an existing segment, erase) loop segments.</li>
-          <li><b>Hint</b> first says where to look: the name of the rule the draft solver would use next, and the cells to look at. Press it again to see the step (a sentence, the cells it looks at in blue, and the move as dashed ghost marks), and again for the next step of the same rule; click anywhere or change the board to dismiss it. If the solver has no step, it says it is stuck and tints the cells it still cannot decide.</li>
-          <li><b>←</b> / <b>→</b> move between puzzles. Ctrl/⌘-Z undo, Ctrl/⌘-Shift-Z redo. Esc cancels a drag. In <b>Browse</b>, the arrow keys, Home and End move between puzzles and Enter opens one.</li>
-          <li>A cell with three lines going into it is outlined in red. Pre-placed boxes (when a puzzle has them) are marked with an inner ring and cannot be changed.</li>
-          <li>A clue turns <span class="ok-text">green</span> when satisfied and <span class="bad-text">red</span> when it has too many shaded cells.</li>
+          <li><b>Tap / click</b> — cycle empty → dot (on the loop) → shaded → empty (tapping a lined cell shades it directly).</li>
+          <li><b>Right-click</b> — toggle shaded directly.</li>
+          <li><b>Drag</b> — draw (or erase) loop segments across cells.</li>
+          <li><b>Hint</b> — first press shows where to look; second press reveals the step.</li>
+          <li><b>Clues</b> turn <span class="ok-text">green</span> when satisfied and <span class="bad-text">red</span> when over-filled or impossible.</li>
+          <li><b>Keys</b> — <b>←</b> / <b>→</b> switch puzzles · Ctrl/⌘-Z undo · Ctrl/⌘-Shift-Z redo · Esc cancel drag.</li>
         </ul>
-        <p>
-          <a id="feedback-link" href="https://joshmermelstein.com" target="_blank" rel="noopener">Send feedback</a>
-          (my email is on my site; please say which puzzle, shown above the board, and what device you were using). No analytics, no accounts: your progress lives only in this browser.
-          Yajilin is a puzzle genre published by Nikoli; every puzzle here was generated by this program, each with exactly one solution.
+        <h3>Difficulty</h3>
+        <p><b>Beginner</b> uses one rule at a time; <b>Medium</b> combines ideas or looks one forced line ahead; <b>Hard</b> uses area arguments or two–three forced lines; <b>Expert</b> looks further ahead still.</p>
+        <p class="modal-footer-note">
+          Tap the book name above the board to switch books (<b>Gentle intro</b> is a good place to start).
+          <a id="feedback-link" href="https://joshmermelstein.com" target="_blank" rel="noopener">Send feedback</a> · no analytics or accounts (progress stays in this browser).
+          Yajilin is a Nikoli genre; every puzzle here is generated with a unique solution.
         </p>
       </div>
     </div>

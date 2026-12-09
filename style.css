@@ -229,6 +229,7 @@ button.ghost { background: transparent; }
 .modal-body p { margin: 0 0 8px; }
 .modal-body ul { margin: 4px 0 8px; padding-left: 1.25em; }
 .modal-body li { margin: 6px 0; }
+.modal-footer-note { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border-subtle); font-size: 0.82rem; color: var(--text-secondary); line-height: 1.45; }
 
 .settings-list { display: flex; flex-direction: column; }
 .settings-section { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--border-light); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }

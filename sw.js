@@ -22,6 +22,7 @@ const APP_SHELL = [
   './js/dom.js',
   './js/explain.js',
   './js/grace.js',
+  './js/help.js',
   './js/hexarrow.js',
   './js/hexhint.js',
   './js/hexwhy.js',
