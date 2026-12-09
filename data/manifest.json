@@ -52,17 +52,31 @@
         "Symmetry": {
           "icon": "🪞",
           "blurb": "Symmetric region layouts (with free numbers) and exact-symmetry puzzles (where both regions and numbers match)."
-        },
-        "Hex": {
-          "icon": "⬡",
-          "blurb": "Regular hexagonal boards cut into regions (with interior wall voids): trihexes, tetrahexes, symmetric clusters and blobs."
         }
       }
     },
     {
       "name": "Hex",
       "icon": "⬡",
-      "blurb": "Regular hexagonal boards: every cell has six neighbours, and an arrow points along any of six directions."
+      "blurb": "Regular hexagonal boards: every cell has six neighbours — arrows, regional, and D6 symmetry.",
+      "subs": {
+        "Arrows": {
+          "icon": "⬡",
+          "blurb": "Standard arrow puzzles on regular hexagons across four sizes."
+        },
+        "Arrow symmetry": {
+          "icon": "🪞",
+          "blurb": "Exact-symmetry arrow hexagons: clues, directions and numbers all match under half-turns, mirrors, 3-fold rotations and double mirrors."
+        },
+        "Regional": {
+          "icon": "🗺️",
+          "blurb": "Regular hexagons cut into regions (with interior wall voids): trihexes, tetrahexes, symmetric clusters and blobs."
+        },
+        "Regional symmetry": {
+          "icon": "❄️",
+          "blurb": "Symmetric region layouts on regular hexagons across D6 families: half-turns, mirrors, 3-fold, double mirrors, 6-fold pinwheels and snowflakes."
+        }
+      }
     },
     {
       "name": "Bonus",
@@ -520,32 +534,13 @@
       "blurb": "10×10 puzzles where both regions and numbers match (rot180, mirror, hmirror, rot90 & twin halves). Beginner to Expert."
     },
     {
-      "id": "regional-hex-side-4",
-      "name": "Regional: hex side 4",
-      "file": "data/regional-hex-side-4.csv",
-      "count": 500,
-      "label": "Hex regional (side 4)",
-      "group": "Regional",
-      "sub": "Hex",
-      "blurb": "Side-4 regular hexagons (34–36 playable cells) with interior wall voids; trihexes, tetrahexes, symmetric & blobs. Beginner to Expert."
-    },
-    {
-      "id": "regional-hex-side-5",
-      "name": "Regional: hex side 5",
-      "file": "data/regional-hex-side-5.csv",
-      "count": 500,
-      "label": "Hex regional (side 5)",
-      "group": "Regional",
-      "sub": "Hex",
-      "blurb": "Side-5 regular hexagons (57–58 playable cells) with interior wall voids; trihexes, symmetric & blobs. Medium to Expert."
-    },
-    {
       "id": "hex-side-3",
       "name": "Hex: side 3",
       "file": "data/hex-side-3.csv",
       "count": 100,
       "label": "Side 3",
       "group": "Hex",
+      "sub": "Arrows",
       "blurb": "Side-3 regular hexagons (19 cells), 100 puzzles from easy to hard."
     },
     {
@@ -555,6 +550,7 @@
       "count": 100,
       "label": "Side 4",
       "group": "Hex",
+      "sub": "Arrows",
       "blurb": "Side-4 regular hexagons (37 cells), 100 puzzles from easy to hard."
     },
     {
@@ -564,6 +560,7 @@
       "count": 100,
       "label": "Side 5",
       "group": "Hex",
+      "sub": "Arrows",
       "blurb": "Side-5 regular hexagons (61 cells), 100 puzzles from Medium to Expert."
     },
     {
@@ -573,7 +570,68 @@
       "count": 100,
       "label": "Side 6",
       "group": "Hex",
+      "sub": "Arrows",
       "blurb": "Side-6 regular hexagons (91 cells), 100 puzzles from Medium to Expert."
+    },
+    {
+      "id": "hex-exact-sym-side-4",
+      "name": "Hex: exact symmetry side 4",
+      "file": "data/hex-exact-sym-side-4.csv",
+      "count": 100,
+      "label": "Exact symmetry (side 4)",
+      "group": "Hex",
+      "sub": "Arrow symmetry",
+      "blurb": "Side-4 exact-symmetry arrow hexagons (half-turn, mirror & 3-fold rotation). Beginner to Expert."
+    },
+    {
+      "id": "hex-exact-sym-side-5",
+      "name": "Hex: exact symmetry side 5",
+      "file": "data/hex-exact-sym-side-5.csv",
+      "count": 100,
+      "label": "Exact symmetry (side 5)",
+      "group": "Hex",
+      "sub": "Arrow symmetry",
+      "blurb": "Side-5 exact-symmetry arrow hexagons (half-turn, mirror, 3-fold & double mirror). Beginner to Expert."
+    },
+    {
+      "id": "regional-hex-side-4",
+      "name": "Hex: regional side 4",
+      "file": "data/regional-hex-side-4.csv",
+      "count": 500,
+      "label": "Hex regional (side 4)",
+      "group": "Hex",
+      "sub": "Regional",
+      "blurb": "Side-4 regular hexagons (34–36 playable cells) with interior wall voids; trihexes, tetrahexes, symmetric & blobs. Beginner to Expert."
+    },
+    {
+      "id": "regional-hex-side-5",
+      "name": "Hex: regional side 5",
+      "file": "data/regional-hex-side-5.csv",
+      "count": 500,
+      "label": "Hex regional (side 5)",
+      "group": "Hex",
+      "sub": "Regional",
+      "blurb": "Side-5 regular hexagons (57–58 playable cells) with interior wall voids; trihexes, symmetric & blobs. Medium to Expert."
+    },
+    {
+      "id": "hex-regional-sym-side-4",
+      "name": "Hex: regional symmetry side 4",
+      "file": "data/hex-regional-sym-side-4.csv",
+      "count": 100,
+      "label": "Regional symmetry (side 4)",
+      "group": "Hex",
+      "sub": "Regional symmetry",
+      "blurb": "Side-4 symmetric region layouts across D6 families (rot180, mirror, rot120, double mirror, 6-fold pinwheel & snowflake). Beginner to Expert."
+    },
+    {
+      "id": "hex-regional-sym-side-5",
+      "name": "Hex: regional symmetry side 5",
+      "file": "data/hex-regional-sym-side-5.csv",
+      "count": 100,
+      "label": "Regional symmetry (side 5)",
+      "group": "Hex",
+      "sub": "Regional symmetry",
+      "blurb": "Side-5 symmetric region layouts across D6 families (rot180, mirror, rot120, double mirror, 6-fold pinwheel & snowflake). Medium to Expert."
     },
     {
       "id": "armory",
