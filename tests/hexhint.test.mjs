@@ -26,7 +26,7 @@ function followHints(P, sol) {
 
 test('hex hints: following them from an empty board only ever makes correct marks, and ends with the solved position', () => {
   const totals = { rule: 0, forced: 0, imagine: 0 };
-  for (const [id, ks] of [['hex-5x5', [0, 8, 20]], ['hex-6x6', [0, 30, 60, 98]], ['hex-7x7', [5, 70, 99]], ['hex-8x8', [10, 50, 85]]]) {
+  for (const [id, ks] of [['hex-side-3', [0, 8, 20]], ['hex-side-4', [0, 30, 60, 98]], ['hex-side-5', [10, 50, 85]], ['hex-side-6', [5, 70, 99]]]) {
     for (const k of ks) {
       const P = load(id, k), sol = decodeSolution(P, P.solution);
       const { st, kinds } = followHints(P, sol);
@@ -41,7 +41,7 @@ test('hex hints: following them from an empty board only ever makes correct mark
 });
 
 test('hex hints: a solved position has no step, and a contradictory one has none either', () => {
-  const P = load('hex-5x5', 3), sol = decodeSolution(P, P.solution);
+  const P = load('hex-side-3', 3), sol = decodeSolution(P, P.solution);
   const solved = initialState(P);
   for (let i = 0; i < P.N; i++) if (P.clueAt[i] < 0) solved.cell[i] = sol.cell[i];
   for (let x = 0; x < P.numEdges; x++) if (sol.e[x] === E_ON) solved.e[x] = E_ON;
@@ -56,7 +56,7 @@ test('hex hints: a solved position has no step, and a contradictory one has none
 import { hexDifficulty, hexTier } from '../js/hexhint.js';
 
 test('hexDifficulty counts the imagine steps of playing with the hints; the tier follows the score', () => {
-  for (const [id, k] of [['hex-5x5', 2], ['hex-6x6', 60], ['hex-7x7', 99]]) {
+  for (const [id, k] of [['hex-side-3', 2], ['hex-side-4', 60], ['hex-side-5', 99]]) {
     const P = load(id, k), sol = decodeSolution(P, P.solution);
     const d = hexDifficulty(P), r = followHints(P, sol);
     assert.equal(d.imagine, r.kinds.imagine);
@@ -67,7 +67,7 @@ test('hexDifficulty counts the imagine steps of playing with the hints; the tier
 });
 
 test('hex hints: a step never marks what the player has already drawn (a cell a segment touches is on the loop), and a rule step has a reason and a place to look', () => {
-  for (const [id, k] of [['hex-6x6', 98], ['hex-7x7', 20], ['hex-8x8', 40]]) {
+  for (const [id, k] of [['hex-side-4', 98], ['hex-side-5', 40], ['hex-side-6', 20]]) {
     const P = load(id, k), sol = decodeSolution(P, P.solution), st = initialState(P);
     for (let n = 0; n < 400; n++) {
       const s = hexNextStep(P, st);

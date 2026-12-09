@@ -78,7 +78,7 @@ if (process.argv.includes('--worker')) {
       const st = initialState(P);
       for (let k = 0; k < 4 * P.N; k++) { const s = hexNextStep(P, st); if (!s) break; applyHexStep(st, s); }
       for (let x = 0; x < P.numEdges; x++) if (st.e[x] === E_ON) { if (st.cell[P.edgeA[x]] === UNKNOWN) st.cell[P.edgeA[x]] = LOOP; if (st.cell[P.edgeB[x]] === UNKNOWN) st.cell[P.edgeB[x]] = LOOP; }
-      const solved = !Array.from(st.cell).some((v, i) => P.clueAt[i] < 0 && v === UNKNOWN);
+      const solved = checkSolved(P, Uint8Array.from(st.cell, (v) => (v === SHADED ? 1 : 0)), Int8Array.from(st.e, (v) => (v === E_ON ? 1 : 0)));
       if (!solved) return fail('not solvable by hex regional hints');
       byRules = { solved: true, state: st };
     } else if (P.hex) {

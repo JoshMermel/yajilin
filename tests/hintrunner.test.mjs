@@ -43,7 +43,7 @@ test('a step worked out on copies explains the same as one worked out in place',
 });
 
 test('a hex step survives the copy too', () => {
-  const P = compile(book('hex-7x7')[40]), st = initialState(P), name = (i) => String(i);
+  const P = compile(book('hex-side-4')[40]), st = initialState(P), name = (i) => String(i);
   let steps = 0;
   for (; steps < 200; steps++) {
     const found = viaWorker({ kind: 'step', P, st });

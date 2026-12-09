@@ -4,7 +4,7 @@
 //
 // buildPrintRoot() fills the hidden #print-root element; style.css shows only that element while printing (see "Printing" there).
 // Everything except buildPrintRoot is pure (no DOM), so the layout and the drawing can be tested in node.
-import { SHADED, E_ON, hexStep } from './logic.js';
+import { SHADED, E_ON, hexStep, isHexPolygon, hexPolygonVoids } from './logic.js';
 import { hexClueLayout, HEX_UNIT } from './hexarrow.js';
 
 const INK = '#111', GRID = '#9a9a9a', CLUE_BG = '#dcdcdc', VOID_BG = '#b4b4b4';
@@ -200,13 +200,17 @@ function hexBoardSvg(P, sol) {
   const verts = (i, k = 1) => { const [x, y] = ctr(i), w = 0.5 * k, h = (HR / 2) * k, t = HR * k; return [[x, y - t], [x + w, y - h], [x + w, y + h], [x, y + t], [x - w, y + h], [x - w, y - h]]; };
   const pts = (i, k = 1) => verts(i, k).map(([x, y]) => `${f(x)},${f(y)}`).join(' ');
   const outline = (i) => 'M' + verts(i).map(([x, y]) => `${f(x)} ${f(y)}`).join('L') + 'Z';
+  const outer = isHexPolygon(P) ? hexPolygonVoids((rows - 1) >> 1) : null;
+  const isOuter = (i) => !!(outer && outer.has(i));
+  const isVoid = (i) => P.clueAt[i] >= 0 && P.clues[P.clueAt[i]].n < 0;
   let g = '', grid = '';
-  for (let i = 0; i < P.N; i++) grid += outline(i);
+  for (let i = 0; i < P.N; i++) if (!isOuter(i)) grid += outline(i);
   g += `<path d="${grid}" fill="#fff"/>`;
   for (const cl of P.clues) {
     if (cl.region) continue;
     const i = cl.r * cols + cl.c, [x, y] = ctr(i);
     if (cl.n < 0) {
+      if (isOuter(i)) continue;
       g += `<polygon class="void" points="${pts(i)}" fill="${VOID_BG}"/>`;
       g += `<path class="void-x" d="M${f(x - 0.25)} ${f(y - 0.25)}L${f(x + 0.25)} ${f(y + 0.25)}M${f(x + 0.25)} ${f(y - 0.25)}L${f(x - 0.25)} ${f(y + 0.25)}" stroke="${INK}" stroke-width="0.06" stroke-linecap="round" opacity="0.55"/>`;
       continue;
@@ -226,18 +230,26 @@ function hexBoardSvg(P, sol) {
       g += `<line class="loop" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${INK}" stroke-width="0.14" stroke-linecap="round"/>`;
     }
   }
-  let wall = '', regWall = '';                           // the board's outline, and (regional) heavy borders between regions
+  let wall = '', regWall = '';                           // the board's outline (incl. interior void walls), and (regional) heavy borders between regions
   for (let i = 0; i < P.N; i++) {
+    if (isOuter(i)) continue;
     const v = verts(i), r = (i / cols) | 0, c = i % cols;
     const sides = [[v[1], v[2]], [v[2], v[3]], [v[3], v[4]], [v[4], v[5]], [v[5], v[0]], [v[0], v[1]]];
     for (let d = 0; d < 6; d++) {
       const [nr, nc] = hexStep(r, c, d);
-      if (nr < 0 || nc < 0 || nr >= rows || nc >= cols) {
+      const out = nr < 0 || nc < 0 || nr >= rows || nc >= cols;
+      const j = out ? -1 : nr * cols + nc;
+      if (out || isOuter(j)) {
         const [a, b] = sides[d];
         wall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
-      } else if (P.regional && d < 3 && P.regionOf[i] !== P.regionOf[nr * cols + nc]) {
-        const [a, b] = sides[d];
-        regWall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
+      } else if (d < 3) {
+        if (isVoid(i) !== isVoid(j)) {
+          const [a, b] = sides[d];
+          wall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
+        } else if (P.regional && !isVoid(i) && !isVoid(j) && P.regionOf[i] !== P.regionOf[j]) {
+          const [a, b] = sides[d];
+          regWall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
+        }
       }
     }
   }

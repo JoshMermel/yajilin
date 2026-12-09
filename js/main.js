@@ -1,6 +1,6 @@
 // App controller: books and puzzle selection, marks, undo/redo, persistence, checks, settings.
 import { rotated, turnMarks, realEdges } from './rotate.js';
-import { compile, parseCsv, puzzleHash, solve, storedSolution, checkSolved, E_ON, SHADED, LOOP } from './logic.js';
+import { compile, parseCsv, puzzleHash, solve, storedSolution, checkSolved, isHexPolygon, E_ON, SHADED, LOOP } from './logic.js';
 import { Board, LABEL } from './board.js';
 import { clueStates } from './clues.js';
 import { $, store } from './dom.js';
@@ -394,7 +394,8 @@ function openPuzzle(idx) {
 
 function showInfo() {
   const P = state.P, tier = P.tier ? ` · ${P.tier}` : '';
-  $('puz-info').textContent = `${P.name} · ${P.cols}×${P.rows}${tier}`;
+  const dim = isHexPolygon(P) ? `Side ${(P.rows + 1) >> 1}` : `${P.cols}×${P.rows}`;
+  $('puz-info').textContent = `${P.name} · ${dim}${tier}`;
   $('rotate-btn').hidden = !state.orig || state.orig.hex || state.orig.rows === state.orig.cols && !state.flip;   // a square board looks the same turned (a hex board is never turned)
 }
 

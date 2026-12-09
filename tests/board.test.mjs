@@ -101,7 +101,7 @@ test('hovering an arrow, or tapping it on a touch screen, tints the cells it cou
     assert.deepEqual(loopOrder(P, draw([0, 1], [1, 5], [4, 5], [0, 4], [1, 2])), []);
     assert.deepEqual(loopOrder(P, draw([0, 1], [1, 5], [4, 5], [0, 4], [10, 11], [11, 15], [14, 15], [10, 14])), []);
     // hex board solution forms one closed loop
-    const hexP = compile(parseCsv(fs.readFileSync(`${root}data/hex-5x5.csv`, 'utf8'))[0]);
+    const hexP = compile(parseCsv(fs.readFileSync(`${root}data/hex-side-3.csv`, 'utf8'))[0]);
     const sol = decodeSolution(hexP, hexP.solution);
     const hexEdges = Uint8Array.from(sol.e, (v) => (v === E_ON ? 1 : 0));
     const hexOrd = loopOrder(hexP, hexEdges);
@@ -128,7 +128,7 @@ test('hovering an arrow, or tapping it on a touch screen, tints the cells it cou
     b.render(marks, { clueState: clueStates(sqP, marks), badShaded: new Set() });
     assert.equal(count(el.innerHTML, /class="solve-wave"/g), 0);
     // hex board wave
-    const hexP = compile(parseCsv(fs.readFileSync(`${root}data/hex-5x5.csv`, 'utf8'))[0]);
+    const hexP = compile(parseCsv(fs.readFileSync(`${root}data/hex-side-3.csv`, 'utf8'))[0]);
     const hSol = decodeSolution(hexP, hexP.solution);
     const hMarks = { cells: new Uint8Array(hexP.N), edges: Uint8Array.from(hSol.e, (v) => (v === E_ON ? 1 : 0)), auto: new Uint8Array(hexP.N) };
     for (let i = 0; i < hexP.N; i++) if (hexP.clueAt[i] < 0 && hSol.cell[i] === SHADED) hMarks.cells[i] = 1;

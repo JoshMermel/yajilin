@@ -403,14 +403,14 @@ test('new Regional books (Gentle, All 1s, Hex) meet their book invariants', () =
     assert.ok(p.regions && p.clues.length > 0 && p.clues.every((c) => c.region && c.n === 1), `${p.name}: every clue must be a 1`);
   }
 
-  for (const [id, dim] of [['regional-hex-6x6', 6], ['regional-hex-7x7', 7]]) {
+  for (const [id, dim] of [['regional-hex-side-4', 7], ['regional-hex-side-5', 9]]) {
     const hex = load(id);
     assert.equal(hex.length, 500, `${id} has 500 puzzles`);
     for (const p of hex) {
       assert.equal(p.grid, 'hex');
       assert.equal(p.rows, dim);
       assert.equal(p.cols, dim);
-      assert.ok(p.regions && p.clues.every((c) => c.region));
+      assert.ok(p.regions && p.clues.every((c) => c.region || c.n < 0));
     }
     for (const p of hex.slice(0, 3)) {
       const P = compile(p);

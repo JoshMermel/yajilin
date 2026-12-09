@@ -133,7 +133,7 @@ test('every CSV the app lists still parses and compiles', () => {
 });
 
 test('a stored solution that does not solve its puzzle is not used', () => {
-  for (const file of ['data/8x8.csv', 'data/hex-5x5.csv']) {
+  for (const file of ['data/8x8.csv', 'data/hex-side-3.csv']) {
     const all = parseCsv(read(file)), raw = all.find((p) => p.solution.includes('x')), other = all.find((p) => p !== raw);   // ('x': a cell to turn into a box below)
     assert.ok(storedSolution(compile(raw)), file);
     const box = raw.solution.indexOf('x');

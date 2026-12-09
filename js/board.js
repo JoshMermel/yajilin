@@ -5,7 +5,7 @@
 //   * a right-click on a cell              -> handlers.onRight(cell)
 //   * a press that moves into other cells  -> handlers.onStep(fromCell, toCell, isFirstStep) for each step
 // handlers.onStart() / handlers.onEnd() bracket every gesture, so a whole gesture is one undo step.
-import { colName, hexStep, hexDistance } from './logic.js';
+import { colName, hexStep, hexDistance, isHexPolygon, hexPolygonVoids } from './logic.js';
 import { hexClueLayout, arrowPathData } from './hexarrow.js';
 import { makeColorKeeper, assignPathColors } from './pathcolors.js';
 import { makeGrace } from './grace.js';
@@ -52,7 +52,9 @@ export class Board {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  setPuzzle(P) { this.P = P; this.pinned = -1; this.colors = null; this._wave = null; this.grace.reset(); clearTimeout(this._badTimer); this._graceNow = true; }   // the first render of a puzzle shows its red at once
+  setPuzzle(P) { this.P = P; this._outerHex = P && isHexPolygon(P) ? hexPolygonVoids((P.rows - 1) >> 1) : null; this.pinned = -1; this.colors = null; this._wave = null; this.grace.reset(); clearTimeout(this._badTimer); this._graceNow = true; }   // the first render of a puzzle shows its red at once
+
+  isOuterHex(i) { return !!(this._outerHex && this._outerHex.has(i)); }
 
   /** Trigger a one-shot highlight pulse that sweeps once around the completed loop (square or hex). */
   playSolveWave(startCell = -1) {
@@ -303,13 +305,15 @@ export class Board {
     const points = (i, k = 1) => verts(i, k).map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
     const outline = (i) => 'M' + verts(i).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + 'Z';
     const { deg, colorOf, find } = this.analyseLines(marks);
+    const isOuter = (i) => this.isOuterHex(i);
+    const isVoid = (i) => P.clueAt[i] >= 0 && P.clues[P.clueAt[i]].n < 0;
     let g = '', bg = '';
-    for (let i = 0; i < P.N; i++) bg += outline(i);
+    for (let i = 0; i < P.N; i++) if (!isOuter(i)) bg += outline(i);
     g += `<path class="cell-bg" d="${bg}"/><path class="grid-line" fill="none" d="${bg}"/>`;
     for (let k = 0; k < P.clues.length; k++) {
       const cl = P.clues[k], i = cl.r * P.cols + cl.c, [x, y] = ctr(i);
       if (cl.region) continue;                              // regional: the cell is ordinary; the number is drawn on top below
-      if (cl.n < 0) { g += `<polygon class="void-bg" points="${points(i)}"/>`; continue; }
+      if (cl.n < 0) { if (!isOuter(i)) g += `<polygon class="void-bg" points="${points(i)}"/>`; continue; }
       const st = info.clueState[k] === 'bad' ? (show.has(`c${k}`) ? 'bad' : '') : info.clueState[k] || '';
       const lay = hexClueLayout(cl.d);                      // the arrow is drawn at its true angle (see js/hexarrow.js), the number beside it
       g += `<polygon class="clue-bg ${st}" points="${points(i)}"/>`;
@@ -329,23 +333,32 @@ export class Board {
       const k = at >= 0 ? P.clueAt[at] : -1;
       if (k >= 0 && P.clues[k].n >= 0) for (const i of P.rays[k]) g += `<polygon class="hover-ray${marks.cells[i] === 0 && deg[i] === 0 ? '' : ' decided'}" points="${points(i)}"/>`;
     }
-    // the board's outline: every side of a cell that has no neighbour (and for hex regional, thick borders between regions)
-    let wall = '', regWall = '';
+    // the board's outline: every side of a cell that has no neighbour (and thick walls around interior voids and regions)
+    let wall = '', voidWall = '', regWall = '';
     for (let i = 0; i < P.N; i++) {
+      if (isOuter(i)) continue;
       const v = verts(i), r = (i / P.cols) | 0, c = i % P.cols;
       const sides = [[v[1], v[2]], [v[2], v[3]], [v[3], v[4]], [v[4], v[5]], [v[5], v[0]], [v[0], v[1]]];       // the side facing direction d
       for (let d = 0; d < 6; d++) {
         const [nr, nc] = hexStep(r, c, d);
-        if (nr < 0 || nc < 0 || nr >= P.rows || nc >= P.cols) {
+        const out = nr < 0 || nc < 0 || nr >= P.rows || nc >= P.cols;
+        const j = out ? -1 : nr * P.cols + nc;
+        if (out || isOuter(j)) {
           const [a, b] = sides[d];
           wall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
-        } else if (P.regional && d < 3 && P.regionOf[i] !== P.regionOf[nr * P.cols + nc]) {
-          const [a, b] = sides[d];
-          regWall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+        } else if (d < 3) {
+          if (isVoid(i) !== isVoid(j)) {
+            const [a, b] = sides[d];
+            voidWall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+          } else if (P.regional && !isVoid(i) && !isVoid(j) && P.regionOf[i] !== P.regionOf[j]) {
+            const [a, b] = sides[d];
+            regWall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+          }
         }
       }
     }
     if (regWall) g += `<path class="region-line" stroke-linejoin="round" stroke-linecap="round" d="${regWall}"/>`;
+    if (voidWall) g += `<path class="void-wall" stroke-linejoin="round" stroke-linecap="round" d="${voidWall}"/>`;
     g += `<path class="frame" stroke-linejoin="round" d="${wall}"/>`;
     for (let i = 0; i < P.N; i++) if (deg[i] > 2) g += `<polygon class="over" points="${points(i, 0.85)}"/>`;
     for (let i = 0; i < P.N; i++) {
@@ -409,7 +422,7 @@ export class Board {
       const [x, y] = this.hexCenter(r, c), d = Math.hypot(px - x, py - y);
       if (d < bestD) { bestD = d; best = r * P.cols + c; }
     }
-    return bestD <= HR ? best : -1;                       // (the hexagon fits inside a circle of its circumradius)
+    return bestD <= HR && !this.isOuterHex(best) ? best : -1;                       // (the hexagon fits inside a circle of its circumradius)
   }
 
   /** Do two cells touch (a step of the loop from one to the other)? */

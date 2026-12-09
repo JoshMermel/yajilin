@@ -8,7 +8,7 @@
 //
 // Pure (no DOM). Marks the player can make are boxes, dots and loop segments: a fact that only rules a segment out has nothing to mark, so it is
 // never a step by itself.
-import { cloneState, initialState, propagate, colName, UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF } from './logic.js';
+import { cloneState, initialState, propagate, checkSolved, colName, UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF } from './logic.js';
 import { explainImagine } from './hexwhy.js';
 import { tierOfLines, whatIfCost } from './rating.js';
 
@@ -401,9 +401,9 @@ export function hexDifficulty(P) {
     else forced++;
     applyHexStep(st, s);
   }
-  const touched = new Uint8Array(P.N);                              // a cell a segment touches is on the loop, dot or not
-  for (let x = 0; x < P.numEdges; x++) if (st.e[x] === E_ON) { touched[P.edgeA[x]] = 1; touched[P.edgeB[x]] = 1; }
-  for (let i = 0; i < P.N; i++) if (P.clueAt[i] < 0 && st.cell[i] === UNKNOWN && !touched[i]) return null;
+  const shaded = Uint8Array.from(st.cell, (v) => (v === SHADED ? 1 : 0));
+  const edges = Int8Array.from(st.e, (v) => (v === E_ON ? 1 : 0));
+  if (!checkSolved(P, shaded, edges)) return null;
   const work = lines.length + medium;
   const tier = lines.length ? tierOfLines(Math.max(...lines)) : medium ? 'Medium' : 'Beginner';
   const score = work ? lines.reduce((a, n) => a + whatIfCost({ nE: n, nB: 0, nD: 0 }), 0) + medium * 14 : forced;

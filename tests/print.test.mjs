@@ -160,10 +160,11 @@ test('a hex board prints hexagons: a clue and an arrow per arrow cell, and the a
   const { parseCsv, compile, decodeSolution, E_ON, SHADED } = await import('../js/logic.js');
   const { boardUnits } = await import('../js/print.js');
   const fs = await import('node:fs');
-  const P = compile(parseCsv(fs.readFileSync(new URL('../data/hex-6x6.csv', import.meta.url), 'utf8'))[10]);
+  const P = compile(parseCsv(fs.readFileSync(new URL('../data/hex-side-4.csv', import.meta.url), 'utf8'))[10]);
   const blank = boardSvg(P);
-  assert.equal((blank.match(/class="clue"/g) || []).length, P.clues.length);
-  assert.equal((blank.match(/class="arrow"/g) || []).length, P.clues.length);
+  const arrowCount = P.clues.filter((c) => c.n >= 0).length;
+  assert.equal((blank.match(/class="clue"/g) || []).length, arrowCount);
+  assert.equal((blank.match(/class="arrow"/g) || []).length, arrowCount);
   assert.equal((blank.match(/class="box"/g) || []).length, 0);
   const sol = decodeSolution(P, P.solution);
   const ans = boardSvg(P, sol);
@@ -175,7 +176,7 @@ test('a hex board prints hexagons: a clue and an arrow per arrow cell, and the a
   const m = /viewBox="([-\d. ]+)"/.exec(ans)[1].split(' ').map(Number);
   assert.ok(Math.abs(m[2] - (w - 0.12 + 0.12)) < 0.2 && Math.abs(m[3] - h) < 0.2, 'the svg box matches boardUnits');
   // a pre-placed box is part of the puzzle, so the blank page shows it too (no hex book has one yet; a loaded file may)
-  const raw = parseCsv(fs.readFileSync(new URL('../data/hex-6x6.csv', import.meta.url), 'utf8'))[10], at = raw.solution.indexOf('x');
+  const raw = parseCsv(fs.readFileSync(new URL('../data/hex-side-4.csv', import.meta.url), 'utf8'))[10], at = raw.solution.indexOf('x');
   const withBox = compile({ ...raw, boxes: [{ r: Math.floor(at / raw.cols), c: at % raw.cols }] });
   assert.equal((boardSvg(withBox).match(/class="box"/g) || []).length, 1);
 });
@@ -183,7 +184,7 @@ test('a hex board prints hexagons: a clue and an arrow per arrow cell, and the a
 test('printed boards use no class that the app stylesheet styles (a CSS rule would override the drawing, e.g. a heavy .frame outline)', () => {
   const css = fs.readFileSync(`${root}style.css`, 'utf8');
   const styled = new Set([...css.matchAll(/\.([a-z][\w-]*)/gi)].map((m) => m[1]));
-  for (const id of ['hex-6x6', 'bonus-5x5']) {
+  for (const id of ['hex-side-4', 'bonus-5x5']) {
     const file = `${root}data/${id}.csv`;
     if (!fs.existsSync(file)) continue;
     const P = compile(parseCsv(fs.readFileSync(file, 'utf8'))[3]);

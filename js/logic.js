@@ -74,6 +74,50 @@ export function hexSymmetries(rows, cols) {
     : { cell: (r, c) => [rows - 1 - r, cols - 1 - c], dir: (d) => (d + 3) % 6 }];       // half turn
 }
 
+/** Outer corner void cells that carve a regular hexagon of radius R (side length R+1, 3R(R+1)+1 cells) out of a (2R+1)x(2R+1) hex grid. */
+export function hexPolygonVoids(radius) {
+  const side = 2 * radius + 1, voids = new Set();
+  for (let r = 0; r < side; r++) for (let c = 0; c < side; c++) {
+    if (hexDistance(r, c, radius, radius) > radius) voids.add(r * side + c);
+  }
+  return voids;
+}
+
+/** True when a hex puzzle (raw or compiled) has every outer corner cell of a regular hexagon marked as a void clue. */
+export function isHexPolygon(p) {
+  if (!(p.hex || p.grid === 'hex') || p.rows !== p.cols || (p.rows & 1) === 0 || p.rows < 5) return false;
+  const R = (p.rows - 1) >> 1, outer = hexPolygonVoids(R);
+  if (p.clueAt) {
+    for (const i of outer) { const k = p.clueAt[i]; if (k < 0 || p.clues[k].n >= 0) return false; }
+    return true;
+  }
+  const seen = new Set();
+  for (const cl of p.clues) if (!cl.region && cl.n < 0) seen.add(cl.r * p.cols + cl.c);
+  for (const i of outer) if (!seen.has(i)) return false;
+  return true;
+}
+
+/** All 12 dihedral (D6) symmetries of a regular hexagon of radius R embedded in a (2R+1)x(2R+1) odd-r hex grid. */
+export function hexPolygonSymmetries(radius) {
+  const r0 = radius, q0 = radius - ((radius - (radius & 1)) >> 1);
+  const syms = [];
+  for (let flip = 0; flip < 2; flip++) {
+    for (let rot = 0; rot < 6; rot++) {
+      syms.push({
+        cell(r, c) {
+          let x = c - ((r - (r & 1)) >> 1) - q0, z = r - r0, y = -x - z;
+          if (flip) { const nx = -y, ny = -x, nz = -z; x = nx; y = ny; z = nz; }
+          for (let k = 0; k < rot; k++) { const nx = -z, ny = -x, nz = -y; x = nx; y = ny; z = nz; }
+          const nr = r0 + z, nq = q0 + x;
+          return [nr, nq + ((nr - (nr & 1)) >> 1)];
+        },
+        dir(d) { return ((flip ? (6 - d) % 6 : d) + rot) % 6; },
+      });
+    }
+  }
+  return syms;
+}
+
 /** The characters of a hex puzzle's solution string: a loop cell's exit mask has 6 bits, so one of 64 symbols ('x' and '#' are taken). */
 const SOL_ALPHABET = '0123456789abcdefghijklmnopqrstuvwyzABCDEFGHIJKLMNOPQRSTUVWXYZ+/_';
 
@@ -136,7 +180,7 @@ export function compile(p) {
   for (const i of boxIdx) if (clueAt[i] >= 0) throw new Error(`a box and a clue share cell ${i}`);
   const rays = p.clues.map((cl) => {
     const cells = [];
-    if (cl.region) return regionCells[regionOf[cl.r * cols + cl.c]].slice();     // a region clue counts its whole region
+    if (cl.region) return regionCells[regionOf[cl.r * cols + cl.c]].filter((i) => clueAt[i] < 0);     // a region clue counts its playable cells
     if (cl.n < 0) return cells;                   // a void cell has no line
     let [r, c] = stepOf(cl.r, cl.c, cl.d);
     while (r >= 0 && c >= 0 && r < rows && c < cols) {
@@ -154,7 +198,7 @@ export function compile(p) {
   const regional = regionOf !== null;
   if (regional) {                                                       // two numbers in one region would be two clues for the same cells
     const seen = new Set();
-    for (const cl of p.clues) { const g = regionOf[cl.r * cols + cl.c]; if (seen.has(g)) throw new Error(`two clues in region ${g}`); seen.add(g); }
+    for (const cl of p.clues) { if (!cl.region) continue; const g = regionOf[cl.r * cols + cl.c]; if (seen.has(g)) throw new Error(`two clues in region ${g}`); seen.add(g); }
   }
   // The count of shaded cells each clue allows, as a range lo..hi (the rules read clues this way). Every clue is exact, lo = hi = n (0 for a void).
   const lo = new Int16Array(p.clues.length), hi = new Int16Array(p.clues.length);
@@ -584,20 +628,27 @@ const dirOf = (dr, dc) => DR.findIndex((v, d) => v === dr && DC[d] === dc);
 export function symmetryKey(p) {
   const { rows, cols } = p;
   if (p.grid === 'hex') {
+    const poly = isHexPolygon(p), R = (rows - 1) >> 1;
+    const outer = poly ? hexPolygonVoids(R) : null;
+    const syms = poly ? hexPolygonSymmetries(R) : hexSymmetries(rows, cols);
     let best = null;
-    for (const t of hexSymmetries(rows, cols)) {
-      const clues = p.clues.filter((c) => !c.region).map((c) => { const [r, cc] = t.cell(c.r, c.c); return `${r}:${cc}:${c.n < 0 ? 'V' : HEX_DIR_LETTERS[t.dir(c.d)]}:${c.n}`; }).sort().join(';');
+    for (const t of syms) {
+      const clues = p.clues.filter((c) => !c.region && (!outer || !outer.has(c.r * cols + c.c))).map((c) => { const [r, cc] = t.cell(c.r, c.c); return `${r}:${cc}:${c.n < 0 ? 'V' : HEX_DIR_LETTERS[t.dir(c.d)]}:${c.n}`; }).sort().join(';');
       const boxes = (p.boxes || []).map((b) => t.cell(b.r, b.c).join(':')).sort().join(';');
       let regions = '';
       if (p.regions && p.regions.length) {
-        const owner = new Array(rows * cols), number = new Map();
+        const owner = new Array(rows * cols).fill(-1), number = new Map();
         for (const c of p.clues) if (c.region) number.set(p.regions[c.r * cols + c.c], c.n);
-        for (let i = 0; i < rows * cols; i++) { const [r, c] = t.cell((i / cols) | 0, i % cols); owner[r * cols + c] = p.regions[i]; }
+        for (let i = 0; i < rows * cols; i++) {
+          if (outer && outer.has(i)) continue;
+          const [r, c] = t.cell((i / cols) | 0, i % cols);
+          owner[r * cols + c] = p.regions[i];
+        }
         const label = new Map(), nums = [];
-        const labels = owner.map((g) => { if (!label.has(g)) { label.set(g, label.size); nums.push(number.has(g) ? number.get(g) : ''); } return label.get(g); });
+        const labels = owner.map((g) => { if (g < 0) return '_'; if (!label.has(g)) { label.set(g, label.size); nums.push(number.has(g) ? number.get(g) : ''); } return label.get(g); });
         regions = `|g${labels.join('.')}|${nums.join(',')}`;
       }
-      const key = `hex${rows}x${cols}|${clues}|${boxes}${regions}`;
+      const key = `${poly ? `hexP${R}` : `hex${rows}x${cols}`}|${clues}|${boxes}${regions}`;
       if (best === null || key < best) best = key;
     }
     return best;

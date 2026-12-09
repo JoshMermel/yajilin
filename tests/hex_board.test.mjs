@@ -89,3 +89,90 @@ test('findHoles: no two holes touch, enough of them, and exactly one loop runs t
     assert.equal(r.count, 1);
   }
 });
+
+test('generateHex with touching arrows: arrows may touch, boxes never touch, and solutions stay valid', async () => {
+  const { checkSolved } = await import('../js/logic.js');
+  const { hexAdjacency } = await import('../js/generator_hex.js');
+  const adj = hexAdjacency(6, 6);
+  let sawTouchingArrows = 0, made = 0;
+  for (let k = 1; k <= 10 && made < 6; k++) {
+    const g = generateHex(6, 6, makeRng(200 + k), { budgetMs: 15000 });
+    if (g.fail) continue;
+    made++;
+    const Q = g.puzzle;
+    const sol = decodeSolution(Q, Q.solution);
+    assert.ok(checkSolved(Q, Uint8Array.from(sol.cell, (v) => (v === SHADED ? 1 : 0)), sol.e));
+    // no two shaded boxes touch
+    for (const i of g.holes) {
+      if (g.arrows.has(i)) continue;
+      for (const j of adj[i]) assert.ok(!(g.holes.has(j) && !g.arrows.has(j)), 'boxes must not touch');
+    }
+    // check whether any two arrows touch
+    for (const i of g.arrows.keys()) {
+      if (adj[i].some((j) => g.arrows.has(j))) { sawTouchingArrows++; break; }
+    }
+  }
+  assert.ok(made >= 4, `only made ${made} puzzles`);
+  assert.ok(sawTouchingArrows >= 1, 'expected at least one puzzle with touching arrows');
+});
+
+test('regular hexagon boards: outer voids omitted, interior voids rendered, D6 symmetryKey, and arrow + regional generation', async () => {
+  const { isHexPolygon, hexPolygonVoids, hexPolygonSymmetries, symmetryKey, checkSolved, toCsv, parseCsv } = await import('../js/logic.js');
+  const { generateHexRegional } = await import('../js/generator_hex.js');
+  const { hexDifficulty } = await import('../js/hexhint.js');
+  const { boardSvg } = await import('../js/print.js');
+  // 1. Arrow hex on side-4 regular hexagon (radius 3 = 37 cells in 7x7)
+  let g = null;
+  for (let s = 1; s <= 10 && !g; s++) {
+    const r = generateHex(7, 7, makeRng(300 + s), { radius: 3, budgetMs: 15000 });
+    if (!r.fail) g = r;
+  }
+  assert.ok(g, 'generated side-4 arrow hexagon');
+  const Q = g.puzzle;
+  assert.equal(isHexPolygon(Q), true);
+  assert.equal(hexPolygonVoids(3).size, 12);
+  const sol = decodeSolution(Q, Q.solution);
+  assert.ok(checkSolved(Q, Uint8Array.from(sol.cell, (v) => (v === SHADED ? 1 : 0)), sol.e));
+  // Render in Board: 0 void-bg (outer corners omitted), outer corner returns -1 in hexCellAt
+  const el = stubEl(), b = new Board(el, {});
+  b.setPuzzle(Q);
+  const marks = { cells: new Uint8Array(Q.N), edges: new Uint8Array(Q.numEdges), auto: new Uint8Array(Q.N) };
+  b.render(marks, { clueState: clueStates(Q, marks), badShaded: new Set() });
+  assert.equal(count(el.innerHTML, /<polygon class="void-bg/g), 0, 'outer corner voids are not drawn');
+  const [ox, oy] = b.hexCenter(0, 0);
+  assert.equal(b.hexCellAt(ox, oy), -1, 'outer corner hex is not interactive');
+  const [cx, cy] = b.hexCenter(3, 3);
+  assert.equal(b.hexCellAt(cx, cy), 3 * 7 + 3, 'center hex is interactive');
+  // D6 symmetryKey: rotating clues 60 deg gives the exact same symmetryKey
+  const rot60 = hexPolygonSymmetries(3)[1];
+  const rotatedRaw = {
+    name: 'rot', grid: 'hex', rows: 7, cols: 7,
+    clues: Q.clues.map((cl) => {
+      if (hexPolygonVoids(3).has(cl.r * 7 + cl.c)) return cl;
+      const [nr, nc] = rot60.cell(cl.r, cl.c);
+      return { ...cl, r: nr, c: nc, d: cl.n < 0 ? 0 : rot60.dir(cl.d) };
+    }),
+  };
+  assert.equal(symmetryKey(Q), symmetryKey(rotatedRaw), 'D6 rotated hexagon shares symmetryKey');
+
+  // 2. Regional hex on side-4 regular hexagon with 1 center void (36 cells -> trihex tiling)
+  const reg = generateHexRegional(7, 7, makeRng(42), { radius: 3, voidStyle: 'center', kind: 'trihex', budgetMs: 20000 });
+  assert.ok(reg, 'generated side-4 trihex regional hexagon with center void');
+  const R = reg.puzzle;
+  assert.equal(isHexPolygon(R), true);
+  assert.ok(hexDifficulty(R), 'hexDifficulty solves regional hexagon with interior void');
+  const rsol = decodeSolution(R, R.solution);
+  assert.ok(checkSolved(R, Uint8Array.from(rsol.cell, (v) => (v === SHADED ? 1 : 0)), rsol.e));
+  // CSV round-trip
+  const rt = compile(parseCsv(toCsv([R]))[0]);
+  assert.equal(isHexPolygon(rt), true);
+  assert.equal(symmetryKey(R), symmetryKey(rt));
+  // Render in Board & print: exactly 1 interior void-bg drawn (the center void) + void-wall
+  b.setPuzzle(R);
+  const rmarks = { cells: new Uint8Array(R.N), edges: new Uint8Array(R.numEdges), auto: new Uint8Array(R.N) };
+  b.render(rmarks, { clueState: clueStates(R, rmarks), badShaded: new Set() });
+  assert.equal(count(el.innerHTML, /<polygon class="void-bg/g), 1, '1 interior void rendered');
+  assert.ok(/class="void-wall"/.test(el.innerHTML), 'interior void has thick wall');
+  const svg = boardSvg(R, rsol);
+  assert.equal(count(svg, /class="void"/g), 1, 'print SVG draws only the 1 interior void');
+});

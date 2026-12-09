@@ -17,7 +17,7 @@ function normalised(P, st) {
 
 test('the explainer never invents a contradiction, and finds nearly every one propagation finds (every undecided cell, both values, at several points of play)', () => {
   let found = 0, sound = 0, missed = 0;
-  for (const [id, k] of [['hex-6x6', 30], ['hex-7x7', 60], ['hex-8x8', 20], ['hex-10x10', 40]]) {
+  for (const [id, k] of [['hex-side-4', 30], ['hex-side-5', 20], ['hex-side-6', 40]]) {
     const P = load(id, k), st = initialState(P), name = nameOf(P);
     for (let round = 0; round < 40; round++) {
       const base = normalised(P, st);
@@ -43,7 +43,7 @@ test('the explainer never invents a contradiction, and finds nearly every one pr
 
 test('an explained imagine step reads as a story: it names the imagined mark, ends in the verdict, and its arrows and trouble spots are marked', () => {
   let seen = 0;
-  for (const [id, k] of [['hex-6x6', 98], ['hex-7x7', 50], ['hex-8x8', 70]]) {
+  for (const [id, k] of [['hex-side-4', 98], ['hex-side-5', 50], ['hex-side-6', 70]]) {
     const P = load(id, k), st = initialState(P), name = nameOf(P);
     for (let n = 0; n < 400; n++) {
       const s = hexNextStep(P, st);

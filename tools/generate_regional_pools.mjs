@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import {
-  toCsv, parseCsv, compile, symmetryKey, decodeSolution, checkSolved, SHADED,
+  toCsv, parseCsv, compile, symmetryKey, decodeSolution, checkSolved, SHADED, isHexPolygon, hexPolygonVoids, hexPolygonSymmetries,
 } from '../js/logic.js';
 import { generateRegional, buildRegionalPuzzle, randomLoop, tightLoop, loopIsUnique, makeRng, _internals } from '../js/generator.js';
 import { generateHexRegional } from '../js/generator_hex.js';
@@ -69,9 +69,11 @@ function makePentomino(rows, cols, rng, { targetTier, name, budgetMs = 15000 }) 
 function makeOne(task) {
   const { mode, seed, rows, cols, targetTier, spec } = task;
   const rng = makeRng(seed);
-  if (mode === 'hex6' || mode === 'hex7') {
+  if (mode === 'hex6' || mode === 'hex7' || mode === 'hex-side-4' || mode === 'hex-side-5') {
     const res = generateHexRegional(rows, cols, rng, {
-      name: `REGL-HEX-${rows}x${cols}-${seed}`,
+      name: spec.radius != null ? `REGL-HEX-SIDE-${spec.radius + 1}-${seed}` : `REGL-HEX-${rows}x${cols}-${seed}`,
+      radius: spec.radius ?? null,
+      voidStyle: spec.voidStyle || null,
       kind: spec.kind,
       avgSize: spec.avgSize,
       maxSize: spec.maxSize || 6,
@@ -79,7 +81,7 @@ function makeOne(task) {
       keep: spec.keep,
       minTier: spec.minTier || null,
       maxTier: spec.maxTier || null,
-      budgetMs: rows >= 7 ? 14000 : 10000,
+      budgetMs: spec.radius >= 4 ? 15000 : rows >= 7 ? 14000 : 10000,
     });
     if (!res) return { puzzle: null, targetTier, size: `${cols}x${rows}` };
     const P = res.puzzle;
@@ -154,6 +156,18 @@ if (!isMainThread) {
       poolFile: (s) => `tools/library/regl_hex_${s}.csv`,
       extraRead: ['data/regional-hex.csv'],
     },
+    'hex-side-4': {
+      bookId: 'regional-hex-side-4', prefix: 'REGL-HEX-SIDE-4', isHex: true, radius: 3, maxPerHolePat: 3,
+      sizes: [[7, 7, '7x7']],
+      poolFile: () => 'tools/library/regl_hex_side4.csv',
+      extraRead: [],
+    },
+    'hex-side-5': {
+      bookId: 'regional-hex-side-5', prefix: 'REGL-HEX-SIDE-5', isHex: true, radius: 4, maxPerHolePat: 3,
+      sizes: [[9, 9, '9x9']],
+      poolFile: () => 'tools/library/regl_hex_side5.csv',
+      extraRead: [],
+    },
     ones: {
       bookId: 'regional-ones', prefix: 'REGL-ONES', isHex: false,
       sizes: [[6, 8, '6x8'], [8, 8, '8x8']],
@@ -191,6 +205,21 @@ if (!isMainThread) {
 
   const sizeMap = new Map(cfg.sizes.map(([r, c, s]) => [`${Math.min(r, c)}x${Math.max(r, c)}`, s]));
   const poolSeen = new Set();
+  const patCounts = new Map();
+  const holePatKey = (p) => {
+    if (cfg.radius == null) return null;
+    const R = cfg.radius, side = 2 * R + 1, outer = hexPolygonVoids(R), syms = hexPolygonSymmetries(R);
+    const boxes = [];
+    for (let i = 0; i < side * side; i++) if (!outer.has(i) && p.solution[i] === 'x') boxes.push(i);
+    let best = null;
+    for (const s of syms) {
+      const bits = new Array(side * side).fill('0');
+      for (const i of boxes) { const [r, c] = s.cell((i / side) | 0, i % side); bits[r * side + c] = '1'; }
+      const k = bits.join('');
+      if (best === null || k < best) best = k;
+    }
+    return best;
+  };
   const poolByTier = Object.fromEntries(TIERS.map((t) => [t, []]));
   const poolBySize = Object.fromEntries(cfg.sizes.map(([, , s]) => [s, []]));
   const haveTS = Object.fromEntries(TIERS.map((t) => [t, Object.fromEntries(cfg.sizes.map(([, , s]) => [s, 0]))]));
@@ -202,6 +231,7 @@ if (!isMainThread) {
     if (!szLabel) return false;
     if (cfg.isHex && p.grid !== 'hex') return false;
     if (!cfg.isHex && p.grid === 'hex') return false;
+    if (cfg.radius != null && !isHexPolygon(p)) return false;
     if (mode === 'ones' && !p.clues.every((c) => c.n === 1)) return false;
     const k = symmetryKey(p);
     if (otherSeen.has(k) || poolSeen.has(k)) return false;
@@ -218,6 +248,11 @@ if (!isMainThread) {
       }
     }
     if (!TIERS.includes(p.tier)) return false;
+    if (cfg.maxPerHolePat) {
+      const hk = holePatKey(p);
+      if ((patCounts.get(hk) || 0) >= cfg.maxPerHolePat) return false;
+      patCounts.set(hk, (patCounts.get(hk) || 0) + 1);
+    }
     poolSeen.add(k);
     poolByTier[p.tier].push(p);
     poolBySize[szLabel].push(p);
@@ -275,6 +310,29 @@ if (!isMainThread) {
   }
 
   const hexSpecFor = (t, rows, idx) => {
+    if (cfg.radius === 3) {
+      const combos = [
+        ['center', 'trihex'], ['center', 'tetrahex'], ['center', 'symmetric'],
+        ['pair', 'symmetric'], ['pair', 'blobs'], ['scattered2', 'blobs'], ['scattered3', 'blobs'],
+      ];
+      const [voidStyle, kind] = combos[idx % combos.length];
+      const avgSize = kind === 'trihex' ? 3 : kind === 'tetrahex' ? 4 : 3.5;
+      if (t === 'Beginner') return { radius: 3, voidStyle, kind, avgSize, maxSize: 6, minHoleShare: 0.22, keep: 0.80, maxTier: 'Beginner' };
+      if (t === 'Medium') return { radius: 3, voidStyle, kind, avgSize, maxSize: 6, minHoleShare: 0.21, keep: 0.50, maxTier: 'Medium' };
+      if (t === 'Hard') return { radius: 3, voidStyle, kind, avgSize, maxSize: 6, minHoleShare: 0.20, keep: 0, minTier: 'Hard', maxTier: 'Hard' };
+      return { radius: 3, voidStyle, kind, avgSize, maxSize: 6, minHoleShare: 0.20, keep: 0, minTier: 'Expert', maxTier: null };
+    }
+    if (cfg.radius === 4) {
+      const combos = [
+        ['sym4', 'trihex'], ['scattered4', 'trihex'], ['sym4', 'symmetric'],
+        ['center-pair', 'symmetric'], ['scattered3', 'blobs'], ['scattered4', 'blobs'],
+      ];
+      const [voidStyle, kind] = combos[idx % combos.length];
+      const avgSize = kind === 'trihex' ? 3 : 3.2;
+      if (t === 'Medium') return { radius: 4, voidStyle, kind, avgSize, maxSize: 5, minHoleShare: 0.22, keep: 0.65, maxTier: 'Medium' };
+      if (t === 'Hard') return { radius: 4, voidStyle, kind, avgSize, maxSize: 5, minHoleShare: 0.21, keep: 0.15, minTier: 'Hard', maxTier: 'Hard' };
+      return { radius: 4, voidStyle, kind, avgSize, maxSize: 5, minHoleShare: 0.20, keep: 0, minTier: 'Expert', maxTier: null };
+    }
     const kinds = rows === 6 ? ['trihex', 'tetrahex', 'symmetric', 'blobs'] : ['symmetric', 'blobs'];
     const kind = kinds[idx % kinds.length];
     const avgSize = kind === 'trihex' ? 3 : kind === 'tetrahex' ? 4 : rows >= 7 ? 4 : 3.5;
