@@ -171,6 +171,7 @@ button.ghost { background: transparent; }
 .over { fill: none; stroke: var(--color-error); stroke-width: 3; pointer-events: none; }
 .axis-label { fill: var(--axis); font-size: 11px; text-anchor: middle; dominant-baseline: auto; pointer-events: none; }
 .axis-label.side { text-anchor: end; dominant-baseline: central; }
+.axis-label.diag { dominant-baseline: central; }
 .axis-label.here { fill: var(--axis-here); font-weight: 700; }
 .hover-pointer { fill: none; stroke: var(--pointer); stroke-width: 2; pointer-events: none; }
 .line-end { fill: none; stroke: var(--clue-ink); stroke-width: 2.5; pointer-events: none; }   /* ringed at both ends of the line under the pointer */

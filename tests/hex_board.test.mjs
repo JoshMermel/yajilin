@@ -176,3 +176,44 @@ test('regular hexagon boards: outer voids omitted, interior voids rendered, D6 s
   const svg = boardSvg(R, rsol);
   assert.equal(count(svg, /class="void"/g), 1, 'print SVG draws only the 1 interior void');
 });
+
+test('regular hexagon axial labels: top-left is A1, center is D4/E5, SW steps preserve letter, and hover highlights both axes', async () => {
+  const { hexPolygonVoids, cellName, hexAxialCol } = await import('../js/logic.js');
+  for (const [R, wantCenter] of [[2, 'C3'], [3, 'D4'], [4, 'E5'], [5, 'F6']]) {
+    const side = 2 * R + 1, outer = hexPolygonVoids(R);
+    const clues = [...outer].map((i) => ({ r: (i / side) | 0, c: i % side, d: 0, n: -1 }));
+    const H = compile({ name: `h${R}`, grid: 'hex', rows: side, cols: side, clues });
+    // center cell
+    assert.equal(cellName(H, R * side + R), wantCenter);
+    // first active cell in row 0 is A1
+    let c0 = 0; while (outer.has(c0)) c0++;
+    assert.equal(cellName(H, c0), 'A1');
+    // every active cell has a unique name, SW steps preserve letter and increment row, E steps increment letter and preserve row
+    const seen = new Set();
+    for (let i = 0; i < H.N; i++) {
+      if (outer.has(i)) continue;
+      const nm = cellName(H, i);
+      assert.ok(!seen.has(nm), `duplicate cell name ${nm}`);
+      seen.add(nm);
+      const r = (i / side) | 0, c = i % side;
+      const [sr, sc] = hexStep(r, c, 2); // SW
+      if (sr >= 0 && sc >= 0 && sr < side && sc < side && !outer.has(sr * side + sc)) {
+        assert.equal(hexAxialCol(R, sr, sc), hexAxialCol(R, r, c), 'SW step preserves diagonal letter');
+      }
+      const [er, ec] = hexStep(r, c, 0); // E
+      if (er >= 0 && ec >= 0 && er < side && ec < side && !outer.has(er * side + ec)) {
+        assert.equal(hexAxialCol(R, er, ec), hexAxialCol(R, r, c) + 1, 'E step increments diagonal letter');
+      }
+    }
+    // Board renders 2*(2R+1) perimeter labels (2R+1 rows + 2R+1 diagonals) and hovering center highlights both
+    const el = stubEl(), b = new Board(el, {});
+    b.setPuzzle(H);
+    const marks = { cells: new Uint8Array(H.N), edges: new Uint8Array(H.numEdges), auto: new Uint8Array(H.N) };
+    b.hoverCell = R * side + R;
+    b.render(marks, { clueState: clueStates(H, marks), badShaded: new Set() });
+    assert.equal(count(el.innerHTML, /class="axis-label/g), 2 * side);
+    assert.equal(count(el.innerHTML, /class="axis-label[^"]*here/g), 2, 'hovering center highlights row and diagonal');
+    assert.ok(el.innerHTML.includes(`here" x="`) && el.innerHTML.includes(`>${R + 1}</text>`));
+    assert.ok(el.innerHTML.includes(`>${wantCenter[0]}</text>`));
+  }
+});

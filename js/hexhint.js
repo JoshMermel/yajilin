@@ -8,7 +8,7 @@
 //
 // Pure (no DOM). Marks the player can make are boxes, dots and loop segments: a fact that only rules a segment out has nothing to mark, so it is
 // never a step by itself.
-import { cloneState, initialState, propagate, checkSolved, colName, UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF } from './logic.js';
+import { cloneState, initialState, propagate, checkSolved, cellName, UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF } from './logic.js';
 import { explainImagine } from './hexwhy.js';
 import { tierOfLines, whatIfCost } from './rating.js';
 
@@ -278,7 +278,7 @@ export function hexNextStep(P, st) {
     }
     // nothing is forced directly: imagine a value in an undecided cell, and see which one cannot be right (the one with the shortest story first)
     let best = null;
-    const nameOf = (i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
+    const nameOf = (i) => cellName(P, i);
     const chainOf = (apply) => {                                       // what the imagined mark forces before the contradiction shows (a failed propagate keeps what it set)
       const v = cloneState(t); apply(v); propagate(P, v);
       const chain = [];

@@ -1,5 +1,5 @@
 // The Hint button: asks the draft solver for a next step and shows it, on the board and in the message box.
-import { colName, initialState, E_ON, SHADED, LOOP } from './logic.js';
+import { cellName, initialState, E_ON, SHADED, LOOP } from './logic.js';
 import { describeHexStep } from './hexhint.js';
 import { runHintTask } from './hintwork.js';
 import { makeHintRunner } from './hintrunner.js';
@@ -202,7 +202,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       line('hint-meta', title);
       line('', n.text);
     } else if (h.kind === 'hexstep') {
-      const s = h.step, name = (i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
+      const s = h.step, name = (i) => cellName(P, i);
       const why = s.explain && s.explain.roles;                    // an imagine step that is explained also marks the arrows, the cells it counts and the trouble
       const imag = s.explain && s.explain.imagined;
       overlay = { roles: why ? { ...why, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [] }, shaded: s.shaded, loop: s.loop, segOn: s.segOn, chain: s.chain, imagined: imag };

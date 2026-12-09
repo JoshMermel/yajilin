@@ -85,6 +85,7 @@ export function hexPolygonVoids(radius) {
 
 /** True when a hex puzzle (raw or compiled) has every outer corner cell of a regular hexagon marked as a void clue. */
 export function isHexPolygon(p) {
+  if (typeof p.hexPoly === 'boolean') return p.hexPoly;
   if (!(p.hex || p.grid === 'hex') || p.rows !== p.cols || (p.rows & 1) === 0 || p.rows < 5) return false;
   const R = (p.rows - 1) >> 1, outer = hexPolygonVoids(R);
   if (p.clueAt) {
@@ -95,6 +96,19 @@ export function isHexPolygon(p) {
   for (const cl of p.clues) if (!cl.region && cl.n < 0) seen.add(cl.r * p.cols + cl.c);
   for (const i of outer) if (!seen.has(i)) return false;
   return true;
+}
+
+/** 0-based SW-diagonal letter index (A=0, B=1, ...) of cell (r, c) on a regular hexagon of radius R (top-left cell is A1, center is (R)th letter + row R+1). */
+export function hexAxialCol(radius, r, c) {
+  const q = c - ((r - (r & 1)) >> 1);
+  return q + r - (radius - (radius >> 1));
+}
+
+/** Human-readable cell coordinate (e.g. "D4"): uses true axial SW-diagonals on regular hexagons and column/row on rectangular grids. */
+export function cellName(P, i) {
+  const r = (i / P.cols) | 0, c = i % P.cols;
+  const col = isHexPolygon(P) ? hexAxialCol((P.rows - 1) >> 1, r, c) : c;
+  return `${colName(col)}${r + 1}`;
 }
 
 /** All 12 dihedral (D6) symmetries of a regular hexagon of radius R embedded in a (2R+1)x(2R+1) odd-r hex grid. */
@@ -203,7 +217,8 @@ export function compile(p) {
   // The count of shaded cells each clue allows, as a range lo..hi (the rules read clues this way). Every clue is exact, lo = hi = n (0 for a void).
   const lo = new Int16Array(p.clues.length), hi = new Int16Array(p.clues.length);
   p.clues.forEach((cl, k) => { if (cl.n >= 0) lo[k] = hi[k] = cl.n; });
-  return Object.assign(p, { N, hex, K, clueAt, labelAt, nb, ed, edgeA, edgeB, rays, cluesOf, numEdges, boxIdx, voidIdx, regional, regionOf, regionCells, lo, hi });
+  const hexPoly = hex && isHexPolygon({ hex, rows, cols, clues: p.clues, clueAt });
+  return Object.assign(p, { N, hex, hexPoly, K, clueAt, labelAt, nb, ed, edgeA, edgeB, rays, cluesOf, numEdges, boxIdx, voidIdx, regional, regionOf, regionCells, lo, hi });
 }
 
 export function initialState(P) {

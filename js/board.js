@@ -5,7 +5,7 @@
 //   * a right-click on a cell              -> handlers.onRight(cell)
 //   * a press that moves into other cells  -> handlers.onStep(fromCell, toCell, isFirstStep) for each step
 // handlers.onStart() / handlers.onEnd() bracket every gesture, so a whole gesture is one undo step.
-import { colName, hexStep, hexDistance, isHexPolygon, hexPolygonVoids } from './logic.js';
+import { colName, hexStep, hexDistance, isHexPolygon, hexPolygonVoids, hexAxialCol } from './logic.js';
 import { hexClueLayout, arrowPathData } from './hexarrow.js';
 import { makeColorKeeper, assignPathColors } from './pathcolors.js';
 import { makeGrace } from './grace.js';
@@ -405,8 +405,38 @@ export class Board {
       if (far >= 0) for (const i of [over, far]) { const [x, y] = ctr(i); g += `<circle class="line-end-halo" cx="${x}" cy="${y}" r="${S * 0.19}"/><circle class="line-end" cx="${x}" cy="${y}" r="${S * 0.19}"/>`; }
     }
     const hc = over >= 0 ? over % P.cols : -1, hr = over >= 0 ? (over / P.cols) | 0 : -1;
-    for (let c = 0; c < P.cols; c++) g += `<text class="axis-label${c === hc ? ' here' : ''}" x="${this.hexCenter(0, c)[0]}" y="${PAD - 6}">${colName(c)}</text>`;
-    for (let r = 0; r < P.rows; r++) g += `<text class="axis-label side${r === hr ? ' here' : ''}" x="${PAD - 6}" y="${this.hexCenter(r, 0)[1]}">${r + 1}</text>`;
+    if (this._outerHex) {
+      // Regular hexagon: horizontal row numbers (1..2R+1) hug the left perimeter (NW + SW edges), and
+      // SW-diagonal letters (A..2R+1) sit directly outside the NE face of each diagonal's starting hex (top + NE edges).
+      const R = (P.rows - 1) >> 1;
+      const hDiag = over >= 0 ? hexAxialCol(R, hr, hc) : -1;
+      const neDx = (S / 2 + 10) * 0.5, neDy = -(S / 2 + 10) * (Math.sqrt(3) / 2);
+      for (let r = 0; r < P.rows; r++) {
+        let firstC = -1, lastC = -1;
+        for (let c = 0; c < P.cols; c++) {
+          if (isOuter(r * P.cols + c)) continue;
+          if (firstC < 0) firstC = c;
+          lastC = c;
+        }
+        if (firstC < 0) continue;
+        const [lx, ly] = this.hexCenter(r, firstC);
+        g += `<text class="axis-label side${r === hr ? ' here' : ''}" x="${(lx - S / 2 - 7).toFixed(1)}" y="${ly.toFixed(1)}">${r + 1}</text>`;
+        if (r === 0) {
+          for (let c = firstC; c <= lastC; c++) {
+            const dIdx = hexAxialCol(R, 0, c);
+            const [tx, ty] = this.hexCenter(0, c);
+            g += `<text class="axis-label diag${dIdx === hDiag ? ' here' : ''}" x="${(tx + neDx).toFixed(1)}" y="${(ty + neDy).toFixed(1)}">${colName(dIdx)}</text>`;
+          }
+        } else if (r <= R) {
+          const dIdx = hexAxialCol(R, r, lastC);
+          const [rx, ry] = this.hexCenter(r, lastC);
+          g += `<text class="axis-label diag${dIdx === hDiag ? ' here' : ''}" x="${(rx + neDx).toFixed(1)}" y="${(ry + neDy).toFixed(1)}">${colName(dIdx)}</text>`;
+        }
+      }
+    } else {
+      for (let c = 0; c < P.cols; c++) g += `<text class="axis-label${c === hc ? ' here' : ''}" x="${this.hexCenter(0, c)[0]}" y="${PAD - 6}">${colName(c)}</text>`;
+      for (let r = 0; r < P.rows; r++) g += `<text class="axis-label side${r === hr ? ' here' : ''}" x="${PAD - 6}" y="${this.hexCenter(r, 0)[1]}">${r + 1}</text>`;
+    }
     return `<svg xmlns="${SVG_NS}" viewBox="0 0 ${W} ${H}" role="img"><defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="8" class="hatch-line" stroke-width="4"/></pattern></defs><g transform="translate(${OFF} ${OFF})">${g}</g></svg>`;
   }
 
