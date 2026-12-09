@@ -19,7 +19,8 @@
   --cell-bg: #fff;
   --cell-border: #ccc;
   --clue-bg: #e9ecef;
-  --void-bg: #e9ecef;
+  --void-bg: #cfd5dc;
+  --void-hatch: rgba(0, 0, 0, 0.16);
   --clue-ink: #111;
   --clue-ok-bg: #d7ecd9;
   --clue-ok-ink: #2e7d32;
@@ -57,7 +58,8 @@
   --cell-bg: #222;
   --cell-border: #444;
   --clue-bg: #343a40;
-  --void-bg: #343a40;
+  --void-bg: #141619;
+  --void-hatch: rgba(255, 255, 255, 0.14);
   --clue-ink: #eee;
   --clue-ok-bg: #28452c;
   --clue-ok-ink: #81c784;
@@ -119,7 +121,9 @@ button.ghost { background: transparent; }
 .grid-line { stroke: var(--cell-border); stroke-width: 1; }
 .frame { fill: none; stroke: var(--frame); stroke-width: 3; }
 .clue-bg { fill: var(--clue-bg); }
-.void-bg { fill: var(--void-bg); pointer-events: none; }                                  /* a void: the gray of a clue cell */
+.void-bg { fill: url(#void-hatch); pointer-events: none; }                                  /* a void: deeper stone tint with subtle diagonal hatch */
+.void-hatch-bg { fill: var(--void-bg); }
+.void-hatch-line { stroke: var(--void-hatch); stroke-width: 1.5; }
 .void-wall { stroke: var(--frame); stroke-width: 3; stroke-linecap: square; fill: none; pointer-events: none; }   /* the thick outline round the voids */
 .clue-bg.ok { fill: var(--clue-ok-bg); }
 .clue-bg.bad { fill: var(--clue-bad-bg); }

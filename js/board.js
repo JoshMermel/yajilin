@@ -281,6 +281,7 @@ export class Board {
     for (let c = 0; c < P.cols; c++) g += `<text class="axis-label${c === hc ? ' here' : ''}" x="${cx(c)}" y="${PAD - 6}">${colName(c)}</text>`;
     for (let r = 0; r < P.rows; r++) g += `<text class="axis-label side${r === hr ? ' here' : ''}" x="${PAD - 6}" y="${cy(r)}">${r + 1}</text>`;
     const defs = '<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="8" class="hatch-line" stroke-width="4"/></pattern>'
+      + '<pattern id="void-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" class="void-hatch-bg"/><line x1="0" y1="0" x2="0" y2="7" class="void-hatch-line"/></pattern>'
       + '</defs>';
     this.el.innerHTML = `<svg xmlns="${SVG_NS}" viewBox="0 0 ${W} ${H}" role="img">${defs}<g transform="translate(${OFF} ${OFF})">${g}</g></svg>`;
   }
@@ -306,10 +307,11 @@ export class Board {
     const outline = (i) => 'M' + verts(i).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + 'Z';
     const { deg, colorOf, find } = this.analyseLines(marks);
     const isOuter = (i) => this.isOuterHex(i);
+    const isGray = (i) => P.clueAt[i] >= 0;
     const isVoid = (i) => P.clueAt[i] >= 0 && P.clues[P.clueAt[i]].n < 0;
     let g = '', bg = '';
     for (let i = 0; i < P.N; i++) if (!isOuter(i)) bg += outline(i);
-    g += `<path class="cell-bg" d="${bg}"/><path class="grid-line" fill="none" d="${bg}"/>`;
+    g += `<path class="cell-bg" d="${bg}"/>`;
     for (let k = 0; k < P.clues.length; k++) {
       const cl = P.clues[k], i = cl.r * P.cols + cl.c, [x, y] = ctr(i);
       if (cl.region) continue;                              // regional: the cell is ordinary; the number is drawn on top below
@@ -333,7 +335,8 @@ export class Board {
       const k = at >= 0 ? P.clueAt[at] : -1;
       if (k >= 0 && P.clues[k].n >= 0) for (const i of P.rays[k]) g += `<polygon class="hover-ray${marks.cells[i] === 0 && deg[i] === 0 ? '' : ' decided'}" points="${points(i)}"/>`;
     }
-    // the board's outline: every side of a cell that has no neighbour (and thick walls around interior voids and regions)
+    g += `<path class="grid-line" fill="none" d="${bg}"/>`;
+    // the walls: outer board frame, thick walls around gray cells (arrows and interior voids, matching square boards), and thick borders between regions
     let wall = '', voidWall = '', regWall = '';
     for (let i = 0; i < P.N; i++) {
       if (isOuter(i)) continue;
@@ -347,7 +350,7 @@ export class Board {
           const [a, b] = sides[d];
           wall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
         } else if (d < 3) {
-          if (isVoid(i) !== isVoid(j)) {
+          if (isGray(i) !== isGray(j)) {
             const [a, b] = sides[d];
             voidWall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
           } else if (P.regional && !isVoid(i) && !isVoid(j) && P.regionOf[i] !== P.regionOf[j]) {
@@ -437,7 +440,7 @@ export class Board {
       for (let c = 0; c < P.cols; c++) g += `<text class="axis-label${c === hc ? ' here' : ''}" x="${this.hexCenter(0, c)[0]}" y="${PAD - 6}">${colName(c)}</text>`;
       for (let r = 0; r < P.rows; r++) g += `<text class="axis-label side${r === hr ? ' here' : ''}" x="${PAD - 6}" y="${this.hexCenter(r, 0)[1]}">${r + 1}</text>`;
     }
-    return `<svg xmlns="${SVG_NS}" viewBox="0 0 ${W} ${H}" role="img"><defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="8" class="hatch-line" stroke-width="4"/></pattern></defs><g transform="translate(${OFF} ${OFF})">${g}</g></svg>`;
+    return `<svg xmlns="${SVG_NS}" viewBox="0 0 ${W} ${H}" role="img"><defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="8" class="hatch-line" stroke-width="4"/></pattern><pattern id="void-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" class="void-hatch-bg"/><line x1="0" y1="0" x2="0" y2="7" class="void-hatch-line"/></pattern></defs><g transform="translate(${OFF} ${OFF})">${g}</g></svg>`;
   }
 
   // ---- pointer decoding
