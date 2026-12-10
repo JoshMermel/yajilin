@@ -528,6 +528,26 @@
       "blurb": "10×10 boards with only 3–5 numbered regions floating in an open unnumbered sea. Medium to Expert."
     },
     {
+      "id": "regional-sparse-sym-8x8",
+      "name": "Regional: sparse symmetry 8×8",
+      "file": "data/regional-sparse-sym-8x8.csv",
+      "count": 100,
+      "label": "Sparse symmetry 8×8",
+      "group": "Regional",
+      "sub": "Sparse",
+      "blurb": "8×8 exact-symmetry floating islands (rot180, mirror, hmirror & twin halves): matching shapes and numbers in an open sea. Medium to Expert."
+    },
+    {
+      "id": "regional-sparse-sym-10x10",
+      "name": "Regional: sparse symmetry 10×10",
+      "file": "data/regional-sparse-sym-10x10.csv",
+      "count": 100,
+      "label": "Sparse symmetry 10×10",
+      "group": "Regional",
+      "sub": "Sparse",
+      "blurb": "10×10 exact-symmetry floating islands (rot180, mirror, hmirror, rot90 & twin halves): matching shapes and numbers in an open sea. Medium to Expert."
+    },
+    {
       "id": "regional-symmetric-8x8",
       "name": "Regional: symmetric layout 8×8",
       "file": "data/regional-symmetric-8x8.csv",

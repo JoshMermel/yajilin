@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseCsv, compile, solve, decodeSolution, checkSolved, SHADED } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
-import { generateSparseRegional, sparseDefaults } from '../js/generator_regional_sparse.js';
+import { generateSparseRegional, sparseDefaults, generateSparseRegionalSymmetry, sparseSymDefaults, verifySparseExactSymmetry, isSparseSwastikaCenter } from '../js/generator_regional_sparse.js';
 import { rate, RULES } from '../js/rating.js';
 import { NO_BEGINNER_SHARES, tierQuotas } from '../tools/quota.mjs';
 
@@ -76,6 +76,49 @@ test('shipped Sparse Regional books (6x6, 8x8, 10x10) meet size, tier order, spa
       assert.equal(P.rows, dim);
       assert.equal(P.cols, dim);
       assert.ok(P.regional && P.clues.length >= 1 && P.clues.length <= defs.maxClues, `${row.name}: clues=${P.clues.length}`);
+      assertNoAdjacentBlanks(P);
+      const numbered = new Set(P.clues.map((c) => P.regions[c.r * dim + c.c]));
+      let area = 0;
+      for (const g of P.regions) if (numbered.has(g)) area++;
+      assert.ok(area <= defs.maxArea, `${row.name}: area=${area} <= ${defs.maxArea}`);
+    }
+  }
+});
+
+test('generateSparseRegionalSymmetry produces exact-symmetry floating islands on 8x8 and 10x10', () => {
+  const res = generateSparseRegionalSymmetry(8, 8, makeRng(303), { name: 'TEST-SPARSE-SYM-8', sym: 'rot180', budgetMs: 12000 });
+  assert.ok(res, 'generated an 8x8 rot180 sparse regional puzzle');
+  const { puzzle: P, rating: r, stats } = res;
+  assert.ok(verifySparseExactSymmetry(P, 'rot180', 'none'), 'exact rot180 symmetry');
+  assertNoAdjacentBlanks(P);
+  assert.ok(stats.clues <= sparseSymDefaults(8, 8).maxClues && stats.area <= sparseSymDefaults(8, 8).maxArea);
+  assertUnique(P, r);
+  assert.ok(r.solved && r.tier !== 'Unsolved');
+});
+
+test('shipped Sparse Symmetry Regional books (8x8, 10x10) meet size, tier order, exact symmetry, and sparsity invariants', () => {
+  const root = new URL('..', import.meta.url).pathname;
+  const want = Object.entries(tierQuotas(100, NO_BEGINNER_SHARES)).flatMap(([t, n]) => Array(n).fill(t));
+  const hasAnyExact = (p) => (
+    verifySparseExactSymmetry(p, 'rot90', 'none')
+    || verifySparseExactSymmetry(p, 'rot180', 'none')
+    || verifySparseExactSymmetry(p, 'mirror', 'none')
+    || verifySparseExactSymmetry(p, 'hmirror', 'none')
+    || verifySparseExactSymmetry(p, 'none', 'vsplit')
+    || verifySparseExactSymmetry(p, 'none', 'hsplit')
+  );
+  for (const [id, dim] of [['regional-sparse-sym-8x8', 8], ['regional-sparse-sym-10x10', 10]]) {
+    const rows = parseCsv(fs.readFileSync(`${root}data/${id}.csv`, 'utf8'));
+    const defs = sparseSymDefaults(dim, dim);
+    assert.equal(rows.length, 100, `${id} count`);
+    assert.deepEqual(rows.map((p) => p.tier), want, `${id} tier order`);
+    for (const row of rows) {
+      const P = compile(row);
+      assert.equal(P.rows, dim);
+      assert.equal(P.cols, dim);
+      assert.ok(P.regional && P.clues.length >= 1 && P.clues.length <= defs.maxClues, `${row.name}: clues=${P.clues.length}`);
+      assert.ok(hasAnyExact(P), `${row.name}: exact symmetry`);
+      if (verifySparseExactSymmetry(P, 'rot90', 'none')) assert.ok(!isSparseSwastikaCenter(P), `${row.name}: no swastika center`);
       assertNoAdjacentBlanks(P);
       const numbered = new Set(P.clues.map((c) => P.regions[c.r * dim + c.c]));
       let area = 0;
