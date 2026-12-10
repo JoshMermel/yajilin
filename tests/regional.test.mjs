@@ -115,7 +115,7 @@ const squareRegionalBooks = regionalBooks.filter((b) => !b.id.startsWith('region
 const book = (per = Infinity) => squareRegionalBooks.flatMap((b) => parseCsv(fs.readFileSync(new URL(`../${b.file}`, import.meta.url), 'utf8')).slice(0, per).map((p) => compile(p)));
 
 test('a quarter turn keeps a regional puzzle the same puzzle: regions turn with the board, and the rotated board is solved by the same rules', () => {
-  assert.equal(regionalBooks.length, 7, 'the square Regional books are in the manifest');
+  assert.equal(regionalBooks.length, 10, 'the square Regional books are in the manifest');
   for (const P of book(1)) {                                              // the first puzzle of each book (12x5 pentominoes too: not square)
     const R = rotated(P, 'h');
     assert.ok(R.regional && R.rows === P.cols && R.cols === P.rows);

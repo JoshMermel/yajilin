@@ -35,7 +35,7 @@ export const sizesArg = (argv) => { const i = argv.indexOf('--sizes'); return i 
 export const TIER_SHARES = { Beginner: 0.1, Medium: 0.4, Hard: 0.4, Expert: 0.1 };
 /** ... and in the books whose kind of board has almost no Beginner puzzles. */
 export const NO_BEGINNER_SHARES = { Medium: 0.45, Hard: 0.45, Expert: 0.1 };
-const NO_BEGINNERS = new Set(['regional-pentominoes', 'regional-ones', 'regional-hex-side-5', 'hex-regional-sym-side-5', 'hex-8x8', 'hex-10x10', 'hex-side-5', 'hex-side-6']);
+const NO_BEGINNERS = new Set(['regional-pentominoes', 'regional-ones', 'regional-sparse-6x6', 'regional-sparse-8x8', 'regional-sparse-10x10', 'regional-hex-side-5', 'hex-regional-sym-side-5', 'hex-8x8', 'hex-10x10', 'hex-side-5', 'hex-side-6']);
 export const bookShares = (id) => (NO_BEGINNERS.has(id) ? NO_BEGINNER_SHARES : TIER_SHARES);
 /** How many puzzles a book has: Classic 400, Regional symmetric layout 1000, Regional exact/hex/ones/pentominoes 500, others 100. */
 export const bookSize = (id) => (

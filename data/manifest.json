@@ -49,6 +49,10 @@
           "icon": "🧩",
           "blurb": "The board is cut into the twelve pentominoes, one of each."
         },
+        "Sparse": {
+          "icon": "🔹",
+          "blurb": "Just a handful of numbered regions floating in a wide open unnumbered sea."
+        },
         "Symmetry": {
           "icon": "🪞",
           "blurb": "Symmetric region layouts (with free numbers) and exact-symmetry puzzles (where both regions and numbers match)."
@@ -492,6 +496,36 @@
       "group": "Regional",
       "sub": "Pentominoes",
       "blurb": "12×5 and 10×6 boards. Medium to Expert."
+    },
+    {
+      "id": "regional-sparse-6x6",
+      "name": "Regional: sparse 6×6",
+      "file": "data/regional-sparse-6x6.csv",
+      "count": 100,
+      "label": "Sparse 6×6",
+      "group": "Regional",
+      "sub": "Sparse",
+      "blurb": "6×6 boards with only 1–2 numbered regions floating in an open unnumbered sea. Medium to Expert."
+    },
+    {
+      "id": "regional-sparse-8x8",
+      "name": "Regional: sparse 8×8",
+      "file": "data/regional-sparse-8x8.csv",
+      "count": 100,
+      "label": "Sparse 8×8",
+      "group": "Regional",
+      "sub": "Sparse",
+      "blurb": "8×8 boards with only 2–3 numbered regions floating in an open unnumbered sea. Medium to Expert."
+    },
+    {
+      "id": "regional-sparse-10x10",
+      "name": "Regional: sparse 10×10",
+      "file": "data/regional-sparse-10x10.csv",
+      "count": 100,
+      "label": "Sparse 10×10",
+      "group": "Regional",
+      "sub": "Sparse",
+      "blurb": "10×10 boards with only 3–5 numbered regions floating in an open unnumbered sea. Medium to Expert."
     },
     {
       "id": "regional-symmetric-8x8",
