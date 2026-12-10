@@ -207,7 +207,20 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       const imag = s.explain && s.explain.imagined;
       overlay = { roles: why ? { ...why, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [] }, shaded: s.shaded, loop: s.loop, segOn: s.segOn, chain: s.chain, imagined: imag };
       line('hint-meta', ruleName(s.kind === 'rule' ? s.rule : s.kind));
-      line('', describeHexStep(s, name));
+      if (s.explain && s.explain.items && s.explain.items.length > 1) {
+        line('hint-intro', s.explain.intro);
+        const ol = document.createElement('ol');
+        ol.className = 'hint-steps';
+        for (const item of s.explain.items) {
+          const li = document.createElement('li');
+          li.textContent = item;
+          ol.appendChild(li);
+        }
+        t.appendChild(ol);
+        line('hint-verdict', s.explain.verdict);
+      } else {
+        line('', describeHexStep(s, name));
+      }
       legend(overlay.roles, s.chain, imag);
     } else if (h.kind === 'stuck') {
       overlay = { undecided: h.undecided };

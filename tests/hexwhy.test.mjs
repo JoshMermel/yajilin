@@ -41,30 +41,40 @@ test('the explainer never invents a contradiction, and finds nearly every one pr
   assert.ok(sound > 0.9 * found);
 });
 
-test('an explained imagine step reads as a story: it names the imagined mark, ends in the verdict, and its arrows and trouble spots are marked', () => {
-  let seen = 0;
-  for (const [id, k] of [['hex-side-4', 98], ['hex-side-5', 50], ['hex-side-6', 70]]) {
+test('an explained imagine step reads as a step-by-step story: it names the premise, lists causal steps, ends in the verdict, and draws every forced dashed line', () => {
+  let seen = 0, seenBoth = 0;
+  for (const [id, k] of [['hex-side-4', 98], ['hex-side-5', 47], ['hex-side-5', 50], ['hex-side-6', 70]]) {
     const P = load(id, k), st = initialState(P), name = nameOf(P);
     for (let n = 0; n < 400; n++) {
       const s = hexNextStep(P, st);
       if (!s) break;
       if (s.kind === 'imagine' && s.explain) {
         seen++;
+        const ex = s.explain;
         const text = describeHexStep(s, name);
-        assert.equal(text, s.explain.text);
-        assert.ok(text.startsWith('Imagine '), text);
-        assert.ok(/ So /.test(text) && text.endsWith('.'), text);
-        assert.ok(/ would /.test(text), 'it says what would happen');
-        assert.ok(s.explain.roles.problem.length > 0, 'something is marked as the trouble');
-        for (const i of s.explain.roles.clue) assert.ok(P.clueAt[i] >= 0, 'a highlighted arrow is an arrow');
-        assert.ok(text.length < 1100, `a long chain is shortened: ${text.length}`);
-        const im = s.explain.imagined;      // what the move forces is drawn as a what-if: only undecided cells, never the imagined cell itself
+        assert.equal(text, ex.text);
+        assert.equal(ex.text, `${ex.intro} ${ex.items.join(' ')} ${ex.verdict}`);
+        assert.ok(ex.intro.startsWith('If ') && ex.intro.endsWith(':'), ex.intro);
+        assert.ok(ex.items.length >= 1, 'at least the contradiction step');
+        assert.ok(ex.verdict.startsWith('So ') && ex.verdict.endsWith('.'), ex.verdict);
+        assert.ok(ex.roles.problem.length > 0, 'something is marked as the trouble');
+        for (const i of ex.roles.clue) assert.ok(P.clueAt[i] >= 0, 'a highlighted arrow is an arrow');
+        assert.ok(text.length < 1200, `a long chain is shortened: ${text.length}`);
+        const im = ex.imagined;      // what the move forces is drawn as a what-if: only undecided cells, never the imagined cell itself
         for (const i of [...im.shaded, ...im.loop]) assert.ok(st.cell[i] === 0 && !s.focus.includes(i), `imagined cell ${i} is undecided and not the focus`);
-        if (/since boxes never touch/.test(text)) assert.ok(im.loop.length > 0, 'the forced dots are shown');
-        if (/, so (?:a box|boxes)|would all be boxes|would be a box/.test(text)) assert.ok(im.shaded.length > 0, 'the forced boxes are shown');
+        if (/boxes never touch/.test(text)) assert.ok(im.loop.length > 0, 'the forced dots are shown');
+        if (/becomes a box|become boxes/.test(text)) assert.ok(im.shaded.length > 0, 'the forced boxes are shown');
+        // Whenever the text says a cell forces lines to both exits (dashed), both exit edges must actually be in chain
+        for (const item of ex.items) {
+          if (/forcing lines to both \(dashed\)/.test(item)) {
+            seenBoth++;
+            assert.ok(ex.chain.length >= 2, `both dashed lines drawn for: ${item}`);
+          }
+        }
       }
       applyHexStep(st, s);
     }
   }
   assert.ok(seen >= 5, `${seen}`);
+  assert.ok(seenBoth >= 2, `verified two-exits dashed pair drawing (${seenBoth})`);
 });

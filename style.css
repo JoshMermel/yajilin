@@ -204,6 +204,10 @@ button.ghost { background: transparent; }
 .toast.hint { text-align: left; width: min(560px, 94vw); line-height: 1.4; }
 .toast.hint .hint-meta { font-size: 0.75rem; opacity: 0.75; margin-bottom: 2px; font-family: ui-monospace, Menlo, monospace; }
 .toast.hint .hint-more { margin-top: 4px; font-size: 0.78rem; opacity: 0.75; }
+.toast.hint .hint-intro { font-weight: 600; margin-bottom: 3px; }
+.toast.hint .hint-steps { margin: 2px 0 5px; padding-left: 1.35em; font-size: 0.92rem; line-height: 1.38; }
+.toast.hint .hint-steps li { margin: 2px 0; }
+.toast.hint .hint-verdict { font-weight: 600; }
 
 /* --- Modals (same look as polyomino-panel / multiverse-star-battle) ------------------------ */
 .modal-overlay {

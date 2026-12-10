@@ -291,21 +291,34 @@ export function hexNextStep(P, st) {
         const u = cloneState(t);
         u.cell[i] = value;
         if (propagate(P, u)) continue;                                 // no contradiction: this one cannot be ruled out here
-        // the story of the contradiction (js/hexwhy.js); the shortest one wins, and the plain "can no longer be completed" is the fallback
+        // the story of the contradiction (js/hexwhy.js); easiest effort first (then fewest steps and lines), with plain "can no longer be completed" as fallback
         const explain = explainImagine(P, base, { kind: 'cell', i, v: value }, nameOf);
         const chain = explain ? explain.chain : chainOf((v) => { v.cell[i] = value; });
         const size = explain ? explain.steps : 99;
-        if (!best || size < best.size || (size === best.size && chain.length < best.chain.length)) best = { kind: 'imagine', imagined, focus: [i], chain, explain, size, shaded: other === SHADED ? [i] : [], loop: other === LOOP ? [i] : [], segOn: [] };
+        const effort = explain ? imagineEffort(explain, chain.length) : chain.length + 99;
+        if (!best || effort < best.effort || (effort === best.effort && (size < best.size || (size === best.size && chain.length < best.chain.length)))) {
+          best = { kind: 'imagine', imagined, focus: [i], chain, explain, size, effort, shaded: other === SHADED ? [i] : [], loop: other === LOOP ? [i] : [], segOn: [] };
+        }
       }
     }
     if (best) return best;
     // a segment: imagining it missing and failing means it is there (a step); imagining it there and failing only rules it out (nothing to mark: keep it and go round again)
     let progress = false;
-    for (let x = 0; x < P.numEdges && !best; x++) {
+    for (let x = 0; x < P.numEdges; x++) {
       const a = P.edgeA[x];
       if (a < 0 || t.e[x] !== E_UNKNOWN || t.cell[a] === SHADED || t.cell[P.edgeB[x]] === SHADED || P.clueAt[a] >= 0 || P.clueAt[P.edgeB[x]] >= 0) continue;
       const off = cloneState(t); off.e[x] = E_OFF;
-      if (!propagate(P, off)) { best = { kind: 'imagine', imagined: 'gap', focus: [a, P.edgeB[x]], chain: [], explain: explainImagine(P, base, { kind: 'edge', x, v: E_OFF }, nameOf), shaded: [], loop: [], segOn: [x] }; if (best.explain) best.chain = best.explain.chain; break; }
+      if (!propagate(P, off)) {
+        const explain = explainImagine(P, base, { kind: 'edge', x, v: E_OFF }, nameOf);
+        const chain = explain ? explain.chain : chainOf((v) => { v.e[x] = E_OFF; });
+        const size = explain ? explain.steps : 99;
+        const effort = explain ? imagineEffort(explain, chain.length) : chain.length + 99;
+        if (!best || effort < best.effort || (effort === best.effort && (size < best.size || (size === best.size && chain.length < best.chain.length)))) {
+          best = { kind: 'imagine', imagined: 'gap', focus: [a, P.edgeB[x]], chain, explain, size, effort, shaded: [], loop: [], segOn: [x] };
+        }
+        continue;
+      }
+      if (best) continue;
       const on = cloneState(t); on.e[x] = E_ON;
       if (!propagate(P, on)) { t.e[x] = E_OFF; progress = true; }
     }
@@ -384,21 +397,33 @@ export function applyHexStep(st, step) {
   for (const x of step.segOn) st.e[x] = E_ON;
 }
 
+/** Effective forced-line effort of an imagine step: forced lines, plus half the imagined boxes (rounded up) and any extra steps past two. */
+export const imagineEffort = (explain, chainLen) =>
+  chainLen + Math.ceil((explain?.imagined?.shaded?.length || 0) / 2) + Math.max(0, (explain?.steps || 0) - 2);
+
 /**
- * How hard a hex puzzle is for a player, measured by playing it with the hints. Every 'imagine' step (a what-if that fails) is rated by the forced lines it
- * follows, as the square what-ifs are (tierOfLines); the puzzle's tier is the hardest of its steps (Beginner without any imagine step). `imagine` counts the
- * imagine steps and `forced` the others; `lines` lists the forced lines of each imagine step; `work` is the number of steps above Beginner (the imagine
- * steps); `score` orders puzzles within a tier (the cost of the imagine steps, or the number of steps for a Beginner). null if the hints get stuck.
+ * How hard a hex puzzle is for a player, measured by playing it with the hints. Every 'imagine' step (a what-if that fails) is rated by its effective
+ * effort (`imagineEffort`: forced lines + imagined boxes + multi-step depth), mapped through `tierOfLines`; the puzzle's tier is the hardest of its steps
+ * (Beginner without any imagine or medium region step). `imagine` counts the imagine steps and `forced` the others; `lines` lists the effective effort of
+ * each imagine step; `work` is the number of steps above Beginner; `score` orders puzzles within a tier. null if the hints get stuck.
  */
 export function hexDifficulty(P) {
   const st = initialState(P), lines = [];
-  let forced = 0, medium = 0;
+  let forced = 0, medium = 0, cost = 0;
   for (let k = 0; k < 4 * P.N; k++) {
     const s = hexNextStep(P, st);
     if (!s) break;
-    if (s.kind === 'imagine') lines.push(s.chain.length);
-    else if (s.kind === 'rule' && HEX_MEDIUM_RULES.has(s.rule)) medium++;
-    else forced++;
+    if (s.kind === 'imagine') {
+      const eff = imagineEffort(s.explain, s.chain.length);
+      lines.push(eff);
+      const nB = s.explain?.imagined?.shaded?.length || 0;
+      const nD = s.explain?.imagined?.loop?.length || 0;
+      cost += whatIfCost({ nE: eff, nB, nD });
+    } else if (s.kind === 'rule' && HEX_MEDIUM_RULES.has(s.rule)) {
+      medium++;
+    } else {
+      forced++;
+    }
     applyHexStep(st, s);
   }
   const shaded = Uint8Array.from(st.cell, (v) => (v === SHADED ? 1 : 0));
@@ -406,7 +431,7 @@ export function hexDifficulty(P) {
   if (!checkSolved(P, shaded, edges)) return null;
   const work = lines.length + medium;
   const tier = lines.length ? tierOfLines(Math.max(...lines)) : medium ? 'Medium' : 'Beginner';
-  const score = work ? lines.reduce((a, n) => a + whatIfCost({ nE: n, nB: 0, nD: 0 }), 0) + medium * 14 : forced;
+  const score = work ? cost + medium * 14 : forced;
   return { imagine: lines.length, medium, forced, lines, work, tier, score };
 }
 
