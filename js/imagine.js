@@ -451,7 +451,7 @@ export const LOCAL = {
     const out = [];
     for (const k of cx.get('nearClues')) {          // (a box next to an open cell takes it out of the runs, so the clues of cells beside a new box count too)
       const cl = P.clues[k];
-      if (P.lo[k] < 2 || cl.region) continue;
+      if (P.lo[k] < 2 || cl.region || cl.koburin) continue;
       let boxes = 0, run = [];
       const runs = [];
       for (const i of P.rays[k]) {

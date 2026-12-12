@@ -83,6 +83,25 @@
       }
     },
     {
+      "name": "Koburin",
+      "icon": "🧭",
+      "blurb": "No arrows: each clue number counts the shaded cells immediately around it — orthogonal (Classic), all 8 directions (Minesweeper), or 6 hex neighbours (Hex).",
+      "subs": {
+        "Classic": {
+          "icon": "➕",
+          "blurb": "Classic Nikoli Koburin: each number counts shaded cells sharing a side (up, down, left, right)."
+        },
+        "Minesweeper": {
+          "icon": "🛑",
+          "blurb": "Octagon-framed clues count shaded cells in all 8 surrounding directions (sides and corners)."
+        },
+        "Hex": {
+          "icon": "⬡",
+          "blurb": "Regular hexagons where each clue counts shaded cells among its up to 6 neighbouring hexes."
+        }
+      }
+    },
+    {
       "name": "Bonus",
       "icon": "🎁",
       "blurb": "Themed variations on classic arrow Yajilin: same rules, a different feel.",
@@ -686,6 +705,96 @@
       "group": "Hex",
       "sub": "Regional symmetry",
       "blurb": "Side-5 symmetric region layouts across D6 families (rot180, mirror, rot120, double mirror, 6-fold pinwheel & snowflake). Medium to Expert."
+    },
+    {
+      "id": "koburin-gentle",
+      "name": "Koburin: gentle intro",
+      "file": "data/koburin-gentle.csv",
+      "count": 100,
+      "label": "Gentle",
+      "group": "Koburin",
+      "sub": "Classic",
+      "blurb": "Small 6×6 to 8×8 Classic Koburin boards, every puzzle Beginner."
+    },
+    {
+      "id": "koburin-classic-8x8",
+      "name": "Koburin: classic 8×8",
+      "file": "data/koburin-classic-8x8.csv",
+      "count": 100,
+      "label": "8×8",
+      "group": "Koburin",
+      "sub": "Classic",
+      "blurb": "8×8 Classic Koburin boards (4 orthogonal neighbours). Beginner to Expert."
+    },
+    {
+      "id": "koburin-classic-12x12",
+      "name": "Koburin: classic 12×12",
+      "file": "data/koburin-classic-12x12.csv",
+      "count": 100,
+      "label": "12×12",
+      "group": "Koburin",
+      "sub": "Classic",
+      "blurb": "12×12 Classic Koburin boards (4 orthogonal neighbours). Beginner to Expert."
+    },
+    {
+      "id": "koburin-classic-16x16",
+      "name": "Koburin: classic 16×16",
+      "file": "data/koburin-classic-16x16.csv",
+      "count": 100,
+      "label": "16×16",
+      "group": "Koburin",
+      "sub": "Classic",
+      "blurb": "16×16 Classic Koburin boards (4 orthogonal neighbours). Medium to Expert."
+    },
+    {
+      "id": "koburin-minesweeper-8x8",
+      "name": "Koburin: minesweeper 8×8",
+      "file": "data/koburin-minesweeper-8x8.csv",
+      "count": 100,
+      "label": "8×8",
+      "group": "Koburin",
+      "sub": "Minesweeper",
+      "blurb": "8×8 Minesweeper Koburin boards (all 8 surrounding neighbours). Beginner to Expert."
+    },
+    {
+      "id": "koburin-minesweeper-12x12",
+      "name": "Koburin: minesweeper 12×12",
+      "file": "data/koburin-minesweeper-12x12.csv",
+      "count": 100,
+      "label": "12×12",
+      "group": "Koburin",
+      "sub": "Minesweeper",
+      "blurb": "12×12 Minesweeper Koburin boards (all 8 surrounding neighbours). Beginner to Expert."
+    },
+    {
+      "id": "koburin-minesweeper-16x16",
+      "name": "Koburin: minesweeper 16×16",
+      "file": "data/koburin-minesweeper-16x16.csv",
+      "count": 100,
+      "label": "16×16",
+      "group": "Koburin",
+      "sub": "Minesweeper",
+      "blurb": "16×16 Minesweeper Koburin boards (all 8 surrounding neighbours). Medium to Expert."
+    },
+    {
+      "id": "koburin-hex-side-4",
+      "name": "Koburin: hex side 4",
+      "file": "data/koburin-hex-side-4.csv",
+      "count": 100,
+      "label": "Side 4",
+      "group": "Koburin",
+      "sub": "Hex",
+      "blurb": "Side-4 regular hexagons (37 cells) with 6-neighbour Koburin clues. Beginner to Expert."
+    },
+    {
+      "id": "koburin-hex-side-5",
+      "name": "Koburin: hex side 5",
+      "file": "data/koburin-hex-side-5.csv",
+      "count": 100,
+      "label": "Side 5",
+      "group": "Koburin",
+      "sub": "Hex",
+      "blurb": "Side-5 regular hexagons (61 cells) with 6-neighbour Koburin clues. Medium to Expert."
     },
     {
       "id": "armory",

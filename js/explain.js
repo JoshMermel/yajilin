@@ -9,7 +9,10 @@ const ARROWS = ['↑', '→', '↓', '←', '↗', '↘', '↙', '↖'];
 const cellName = (P, i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
 const clueName = (P, k) => (P.clues[k].region
   ? `region numbered ${P.clues[k].n} (at ${cellName(P, P.clues[k].r * P.cols + P.clues[k].c)})`            // regional puzzles: the number counts its region
-  : `${P.clues[k].n}${ARROWS[P.clues[k].d]} clue at ${cellName(P, P.clues[k].r * P.cols + P.clues[k].c)}`);
+  : P.clues[k].koburin
+    ? `${P.clues[k].n} clue at ${cellName(P, P.clues[k].r * P.cols + P.clues[k].c)}`
+    : `${P.clues[k].n}${ARROWS[P.clues[k].d]} clue at ${cellName(P, P.clues[k].r * P.cols + P.clues[k].c)}`);
+const clueScope = (cl) => (cl.region ? 'its region' : cl.koburin ? 'the cells around it' : 'its line');
 const clueCell = (P, k) => P.clues[k].r * P.cols + P.clues[k].c;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
@@ -191,8 +194,10 @@ export function explainStep(P, step, st = null) {
   switch (rule) {
     case 'clueDone': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]);
-      const line = P.clues[k].region ? 'region' : 'line';
-      text = P.clues[k].n === 0 ? `The ${clueName(P, k)} needs no boxes: its whole ${line} gets dots.` : `The ${clueName(P, k)} has all ${plural(P.clues[k].n, 'box', 'boxes')}: the rest of its ${line} gets dots.`;
+      const scope = clueScope(P.clues[k]);
+      text = P.clues[k].n === 0
+        ? `The ${clueName(P, k)} needs no boxes: ${P.clues[k].koburin ? 'all the cells around it get' : `its whole ${P.clues[k].region ? 'region' : 'line'} gets`} dots.`
+        : `The ${clueName(P, k)} has all ${plural(P.clues[k].n, 'box', 'boxes')}: the rest of ${scope} ${P.clues[k].koburin ? 'get' : 'gets'} dots.`;
       break;
     }
     case 'clueFull': {
@@ -354,21 +359,22 @@ export function explainStep(P, step, st = null) {
     }
     case 'regionExit': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('problem', info.forcedNb);
-      const nb = andList(info.forcedNb.map(N));
+      const nb = andList(info.forcedNb.map(N)), where = P.clues[k].koburin ? `Around the ${clueName(P, k)}` : `In the ${clueName(P, k)}`;
       if (info.rem.length < 2) {
         role('focus', info.cell);
-        text = `In the ${clueName(P, k)}, if ${N(info.cell)} were a dot then ${nb} would have to be ${info.forcedNb.length === 1 ? 'a box' : 'boxes'}, leaving ${N(info.cell)} with ${info.rem.length === 0 ? 'no way out' : 'just one way out'}. So ${N(info.cell)} is a box.`;
+        text = `${where}, if ${N(info.cell)} were a dot then ${nb} would have to be ${info.forcedNb.length === 1 ? 'a box' : 'boxes'}, leaving ${N(info.cell)} with ${info.rem.length === 0 ? 'no way out' : 'just one way out'}. So ${N(info.cell)} is a box.`;
       } else {
         role('focus', ...step.sets.map((s) => s[1])); role('problem', info.cell);
-        text = `In the ${clueName(P, k)}, either ${N(info.cell)} is a box or ${nb} ${info.forcedNb.length === 1 ? 'is a box' : 'are boxes'} (leaving ${N(info.cell)} only ${N(info.rem[0])} and ${N(info.rem[1])} as ways out): either way, ${settled()}.`;
+        text = `${where}, either ${N(info.cell)} is a box or ${nb} ${info.forcedNb.length === 1 ? 'is a box' : 'are boxes'} (leaving ${N(info.cell)} only ${N(info.rem[0])} and ${N(info.rem[1])} as ways out): either way, ${settled()}.`;
       }
       break;
     }
     case 'regionLoopExit': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('focus', info.cell); role('problem', info.inR);
       const outText = info.outR.length === 1 ? `the line to ${N(info.outR[0])}` : `the lines to ${andList(info.outR.map(N))}`;
+      const where = P.clues[k].koburin ? `Around the ${clueName(P, k)}` : `In the ${clueName(P, k)}`;
       if (info.inR.length === 2 && info.maxInR === 1) {
-        text = `In the ${clueName(P, k)}, at least one of ${N(info.inR[0])} and ${N(info.inR[1])} is a box, so ${N(info.cell)} can use at most one of them. That leaves ${N(info.cell)} needing ${outText}.`;
+        text = `${where}, at least one of ${N(info.inR[0])} and ${N(info.inR[1])} is a box, so ${N(info.cell)} can use at most one of them. That leaves ${N(info.cell)} needing ${outText}.`;
       } else {
         text = `Every way to place the boxes of the ${clueName(P, k)} blocks at least ${info.inR.length - info.maxInR} of ${N(info.cell)}'s ways out (${andList(info.inR.map(N))}), so ${N(info.cell)} must use ${outText}.`;
       }
@@ -564,7 +570,7 @@ export function explainStep(P, step, st = null) {
         } else if (u0.rule === 'clueDone') {
           cs0.forEach((i) => dotted.add(i));
           role('clue', clueCell(P, u0.clue)); role('range', P.rays[u0.clue]);
-          opener = `If ${N(info.cell)} were a box, the ${clueName(P, u0.clue)} would have all its boxes (making the rest of its ${P.clues[u0.clue].region ? 'region' : 'line'} dots)`;
+          opener = `If ${N(info.cell)} were a box, the ${clueName(P, u0.clue)} would have all its boxes (making the rest of ${clueScope(P.clues[u0.clue])} dots)`;
           startIdx = 1;
         }
       }
@@ -580,7 +586,7 @@ export function explainStep(P, step, st = null) {
         } else if (r === 'clueDone') {
           cellsOf(LOOP).forEach((i) => dotted.add(i));
           role('clue', clueCell(P, u.clue)); role('range', P.rays[u.clue]);
-          said.push(`the ${clueName(P, u.clue)} would have all its boxes, making the rest of its ${P.clues[u.clue].region ? 'region' : 'line'} dots`);
+          said.push(`the ${clueName(P, u.clue)} would have all its boxes, making the rest of ${clueScope(P.clues[u.clue])} dots`);
         } else if (r === 'clueFull' || r === 'clueTight') {
           const bs = cellsOf(SHADED).filter((i) => !boxed.has(i)); bs.forEach((i) => boxed.add(i));
           role('clue', clueCell(P, u.clue)); role('range', P.rays[u.clue]);

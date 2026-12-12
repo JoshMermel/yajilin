@@ -72,7 +72,7 @@ if (process.argv.includes('--worker')) {
     let byRules;
     if (P.hex && byProbe.level >= 0) {
       byRules = { solved: true, state: byProbe.state };
-    } else if (P.hex && P.regional) {
+    } else if (P.hex && (P.regional || P.koburin)) {
       // Regional hex puzzles may use regional rules (region-placements / region-blocks / region-exit) that arrow-only probe() lacks;
       // hexNextStep is sound, so finishing the board with it proves uniqueness AND hint solvability.
       const st = initialState(P);

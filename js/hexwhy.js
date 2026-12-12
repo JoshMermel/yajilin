@@ -137,8 +137,8 @@ export function explainImagine(P, base, assume, name) {
 
   const roles = { clue: [], range: [], problem: [], focus: [] }, chain = [], imagined = { shaded: [], loop: [] };   // imagined: the boxes and dots the move forces (drawn as a what-if)
   const arrowCell = (k) => P.clues[k].r * P.cols + P.clues[k].c;
-  const clueRef = (k) => (P.clues[k].region ? `Region ${P.clues[k].n} (at ${name(arrowCell(k))})` : `Clue ${name(arrowCell(k))}`);
-  const placeOf = (k) => (P.clues[k].region ? 'in its region' : 'on its line');
+  const clueRef = (k) => (P.clues[k].region ? `Region ${P.clues[k].n} (at ${name(arrowCell(k))})` : P.clues[k].koburin ? `Clue ${P.clues[k].n} (at ${name(arrowCell(k))})` : `Clue ${name(arrowCell(k))}`);
+  const placeOf = (k) => (P.clues[k].region ? 'in its region' : P.clues[k].koburin ? 'around it' : 'on its line');
   const cellsOf = (g) => g.facts.filter((f) => f.kind === 'c').map((f) => f.idx);
   const edgeBetween = (i, j) => { for (let d = 0; d < K; d++) if (nb[i * K + d] === j) return ed[i * K + d]; return -1; };
 
@@ -201,7 +201,7 @@ export function explainImagine(P, base, assume, name) {
     'loop-few': () => `${cs[0]} is on the loop with ${c.ways.length ? `only one way out (${c.ways.map(name)[0]})` : 'no way out'}, and a loop cell needs two.`,
     'loop-many': () => `${cs[0]} ends up with more than two lines.`,
     'arrow-over': () => `${clueRef(c.arrows[0])} ends up with ${c.count} ${plural(c.count, 'box', 'boxes')} ${placeOf(c.arrows[0])}, more than the ${P.clues[c.arrows[0]].n} it asks for.`,
-    'arrow-short': () => `${clueRef(c.arrows[0])} asks for ${P.clues[c.arrows[0]].n} ${plural(P.clues[c.arrows[0]].n, 'box', 'boxes')}, but ${P.clues[c.arrows[0]].region ? 'its region' : 'its line'} only has room for ${c.count}.`,
+    'arrow-short': () => `${clueRef(c.arrows[0])} asks for ${P.clues[c.arrows[0]].n} ${plural(P.clues[c.arrows[0]].n, 'box', 'boxes')}, but ${P.clues[c.arrows[0]].region ? 'its region' : P.clues[c.arrows[0]].koburin ? 'the cells around it' : 'its line'} only ${P.clues[c.arrows[0]].koburin ? 'have' : 'has'} room for ${c.count}.`,
     'early-close': () => `Those lines close a loop (${list(cs)}) that leaves out other loop cells.`,
   }[c.rule]();
 

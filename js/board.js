@@ -160,10 +160,21 @@ export class Board {
         } else if (k >= 0) {
           const cl = P.clues[k];
           g += `<rect class="clue-bg ${info.clueState[k] === 'bad' ? (show.has(`c${k}`) ? 'bad' : '') : info.clueState[k] || ''}" x="${x}" y="${y}" width="${S}" height="${S}"/>`;
-          const horiz = cl.d === 1 || cl.d === 3;
-          // number and arrow side by side along the arrow's axis keeps the glyph readable in every direction
-          g += `<text class="clue-text" x="${x + S / 2 - (horiz ? 0 : 7)}" y="${y + S / 2 + (horiz ? -8 : 1)}" font-size="${S * 0.46}">${cl.n}</text>`;
-          g += `<text class="clue-text" x="${x + S / 2 + (horiz ? 0 : 11)}" y="${y + S / 2 + (horiz ? 12 : 1)}" font-size="${S * 0.42}">${ARROWS[cl.d]}</text>`;
+          if (cl.koburin) {
+            const mx = x + S / 2, my = y + S / 2;
+            if (cl.koburin === 'minesweeper') {
+              const r = S * 0.38, a = r * (Math.SQRT2 - 1);
+              const pts = [[mx - a, my - r], [mx + a, my - r], [mx + r, my - a], [mx + r, my + a], [mx + a, my + r], [mx - a, my + r], [mx - r, my + a], [mx - r, my - a]]
+                .map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+              g += `<polygon class="clue-oct" points="${pts}"/>`;
+            }
+            g += `<text class="clue-text" x="${mx}" y="${my + 0.5}" font-size="${S * (cl.koburin === 'minesweeper' ? 0.46 : 0.52)}">${cl.n}</text>`;
+          } else {
+            const horiz = cl.d === 1 || cl.d === 3;
+            // number and arrow side by side along the arrow's axis keeps the glyph readable in every direction
+            g += `<text class="clue-text" x="${x + S / 2 - (horiz ? 0 : 7)}" y="${y + S / 2 + (horiz ? -8 : 1)}" font-size="${S * 0.46}">${cl.n}</text>`;
+            g += `<text class="clue-text" x="${x + S / 2 + (horiz ? 0 : 11)}" y="${y + S / 2 + (horiz ? 12 : 1)}" font-size="${S * 0.42}">${ARROWS[cl.d]}</text>`;
+          }
         }                                                    // (a blank cell has no rect of its own: see the one behind the grid below)
       }
     }
@@ -331,10 +342,14 @@ export class Board {
       if (cl.region) continue;                              // regional: the cell is ordinary; the number is drawn on top below
       if (cl.n < 0) { if (!isOuter(i)) g += `<polygon class="void-bg" points="${points(i)}"/>`; continue; }
       const st = info.clueState[k] === 'bad' ? (show.has(`c${k}`) ? 'bad' : '') : info.clueState[k] || '';
-      const lay = hexClueLayout(cl.d);                      // the arrow is drawn at its true angle (see js/hexarrow.js), the number beside it
       g += `<polygon class="clue-bg ${st}" points="${points(i)}"/>`;
-      g += `<text class="clue-text" x="${(x + lay.num[0] * S).toFixed(1)}" y="${(y + lay.num[1] * S).toFixed(1)}" font-size="${S * 0.46}">${cl.n}</text>`;
-      g += `<path class="clue-arrow" stroke-width="${S * 0.07}" d="${arrowPathData(x + lay.arrow[0] * S, y + lay.arrow[1] * S, lay.u[0], lay.u[1], lay.len * S, (v) => +v.toFixed(1))}"/>`;
+      if (cl.koburin) {
+        g += `<text class="clue-text" x="${x.toFixed(1)}" y="${(y + 0.5).toFixed(1)}" font-size="${S * 0.50}">${cl.n}</text>`;
+      } else {
+        const lay = hexClueLayout(cl.d);                      // the arrow is drawn at its true angle (see js/hexarrow.js), the number beside it
+        g += `<text class="clue-text" x="${(x + lay.num[0] * S).toFixed(1)}" y="${(y + lay.num[1] * S).toFixed(1)}" font-size="${S * 0.46}">${cl.n}</text>`;
+        g += `<path class="clue-arrow" stroke-width="${S * 0.07}" d="${arrowPathData(x + lay.arrow[0] * S, y + lay.arrow[1] * S, lay.u[0], lay.u[1], lay.len * S, (v) => +v.toFixed(1))}"/>`;
+      }
     }
     const roles = (hint && hint.roles) || {};
     if (hint) {

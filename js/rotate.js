@@ -42,7 +42,13 @@ export function rotateRaw(p, hashKey) {
   const at = (r, c) => cm[r * cols + c];
   const out = {
     name: p.name, rows: cols, cols: rows, rules: p.rules, tier: p.tier, score: p.score, hashKey, rotated: true,
-    clues: p.clues.map((cl) => { const i = at(cl.r, cl.c); return cl.region ? { r: Math.floor(i / rows), c: i % rows, d: 0, n: cl.n, region: true } : { r: Math.floor(i / rows), c: i % rows, d: turnDir(cl.d), n: cl.n }; }),
+    clues: p.clues.map((cl) => {
+      const i = at(cl.r, cl.c), r = Math.floor(i / rows), c = i % rows;
+      if (cl.region) return { r, c, d: 0, n: cl.n, region: true };
+      if (cl.koburin) return { r, c, d: 0, n: cl.n, koburin: cl.koburin };
+      if (cl.n < 0) return { r, c, d: 0, n: -1 };
+      return { r, c, d: turnDir(cl.d), n: cl.n };
+    }),
     boxes: (p.boxes || []).map((b) => { const i = at(b.r, b.c); return { r: Math.floor(i / rows), c: i % rows }; }),
     solution: '',
   };

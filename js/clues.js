@@ -22,11 +22,11 @@ export function clueStates(P, marks) {
     }
     if (boxes > cl.n || (open === 0 && boxes < cl.n)) return 'bad';
     if (boxes === cl.n) return 'ok';
-    return cl.region ? '' : isCovered(P, marks, cl) ? 'ok' : '';       // (a region is not a line: no other number covers it)
+    return cl.region || cl.koburin ? '' : isCovered(P, marks, cl) ? 'ok' : '';       // (a region or Koburin clue is not a line: no other number covers it)
   });
   // two arrows that cannot both be right are both red, so the player sees "there is a problem between these two"
   P.clues.forEach((cl, k) => {
-    if (cl.n < 0 || cl.region) return;
+    if (cl.n < 0 || cl.region || cl.koburin) return;
     forEachBadPair(P, marks, seg, cl, (other) => { states[k] = 'bad'; states[P.clueAt[other]] = 'bad'; });
   });
   return states;
@@ -45,7 +45,7 @@ function forEachBadPair(P, marks, seg, cl, found) {
     const i = r * P.cols + c, k = P.clueAt[i];
     if (k >= 0) {
       const other = P.clues[k];
-      if (other.d === cl.d && other.n >= 0 && other.n <= cl.n && !other.region) {
+      if (other.d === cl.d && other.n >= 0 && other.n <= cl.n && !other.region && !other.koburin) {
         const need = cl.n - other.n;
         if (boxes > need || boxes + open < need) found(i);
       }
@@ -67,7 +67,7 @@ function isCovered(P, marks, cl) {
     const i = r * P.cols + c, k = P.clueAt[i];
     if (k >= 0) {
       const other = P.clues[k];
-      if (other.d === cl.d && other.n >= 0 && other.n <= cl.n && boxes === cl.n - other.n) return true;
+      if (other.d === cl.d && other.n >= 0 && other.n <= cl.n && !other.region && !other.koburin && boxes === cl.n - other.n) return true;
     } else if (marks.cells[i] === 1) boxes++;
   }
   return false;

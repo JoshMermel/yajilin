@@ -229,10 +229,10 @@ export function regionPlacements(P, st, cells, kmin, kmax) {
  * tromino needing 2, a T-tetromino needing 3, a 5-cell path or Y-pentomino needing 3, an X-pentomino needing 4).
  */
 export function regionTight(P, st) {
-  if (!P.regional) return [];
+  if (!P.regional && !P.koburin) return [];
   const out = [];
   P.clues.forEach((cl, k) => {
-    if (cl.n < 0 || !cl.region) return;
+    if (cl.n < 0 || (!cl.region && !cl.koburin)) return;
     const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
     if (!rs || rs.empty || rs.lo < 2 || rs.elig.length > 12 || rs.sols.length !== 1) return;
     const sol = rs.sols[0];
@@ -244,23 +244,24 @@ export function regionTight(P, st) {
 }
 
 /**
- * Medium (regional puzzles): a cell outside a numbered region touches at least one box in every valid placement of that
- * region (e.g. an outside cell touching both open cells of a 1-region), so it cannot be a box and must be a dot.
+ * Medium (regional and Koburin puzzles): a cell outside a numbered region/neighborhood touches at least one box in every valid placement
+ * of that clue (e.g. an outside cell touching both open cells of a 1-region, or a diagonal cell touching two open neighbors of a Koburin 2),
+ * so it cannot be a box and must be a dot.
  */
 export function regionBlocks(P, st) {
-  if (!P.regional) return [];
+  if (!P.regional && !P.koburin) return [];
   const out = [];
   P.clues.forEach((cl, k) => {
-    if (cl.n < 0 || !cl.region) return;
+    if (cl.n < 0 || (!cl.region && !cl.koburin)) return;
     const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
     if (!rs || rs.empty || rs.lo < 1) return;
     const { elig, at, sols } = rs;
-    const g = P.regionOf[P.rays[k][0]];
+    const inClue = new Set(P.rays[k]);
     const cands = new Set();
     for (const i of elig) {
       for (let d = 0; d < 4; d++) {
         const j = P.nb[i * 4 + d];
-        if (j >= 0 && st.cell[j] === UNKNOWN && P.regionOf[j] !== g) cands.add(j);
+        if (j >= 0 && st.cell[j] === UNKNOWN && !inClue.has(j)) cands.add(j);
       }
     }
     for (const j of [...cands].sort((a, b) => a - b)) {
@@ -279,17 +280,17 @@ export function regionBlocks(P, st) {
 }
 
 /**
- * Medium (regional puzzles): inside a numbered region, if leaving an open cell u unshaded forces one or more of its
- * region neighbours to be boxes (e.g. a 1-domino, a 2x2 with 2 boxes, a 1x4 with 2 boxes), the loop can never use those
- * edges from u. If u is then left with fewer than two other exits, u must be a box; if exactly two, both remaining exits
+ * Medium (regional and Koburin puzzles): inside a numbered region/neighborhood, if leaving an open cell u unshaded forces one or more of its
+ * neighbours in the clue to be boxes (e.g. a 1-domino, a 2x2 with 2 boxes, a 1x4 with 2 boxes, or a Minesweeper ring), the loop can never
+ * use those edges from u. If u is then left with fewer than two other exits, u must be a box; if exactly two, both remaining exits
  * must be dots (whether u is a box or uses both exits).
  */
 export function regionExit(P, st) {
-  if (!P.regional) return [];
+  if (!P.regional && !P.koburin) return [];
   const out = [];
   const onc = segmentCounts(P, st);
   P.clues.forEach((cl, k) => {
-    if (cl.n < 0 || !cl.region) return;
+    if (cl.n < 0 || (!cl.region && !cl.koburin)) return;
     const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
     if (!rs || rs.empty || rs.lo < 1 || rs.sols.length < 2) return;
     const { elig, at, sols } = rs;
@@ -329,11 +330,11 @@ export function regionExit(P, st) {
  * plus maxInR just equal the lines u still needs, u must use every exit outside that set.
  */
 export function regionLoopExit(P, st) {
-  if (!P.regional) return [];
+  if (!P.regional && !P.koburin) return [];
   const out = [];
   const onc = segmentCounts(P, st);
   P.clues.forEach((cl, k) => {
-    if (cl.n < 0 || !cl.region) return;
+    if (cl.n < 0 || (!cl.region && !cl.koburin)) return;
     const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
     if (!rs || rs.empty || rs.lo < 1) return;
     const { elig, at, sols } = rs;
@@ -383,7 +384,7 @@ export function regionLoopExit(P, st) {
 export function clueTight(P, st) {
   const out = [];
   P.clues.forEach((cl, k) => {
-    if (P.lo[k] < 2 || cl.region) return;                 // (also skips voids; a region is not a line, so it has no runs)
+    if (P.lo[k] < 2 || cl.region || cl.koburin) return;                 // (also skips voids; regions and Koburin clues are 2D, not lines)
     let boxes = 0, run = [];
     const runs = [];
     for (const i of P.rays[k]) {
@@ -408,7 +409,7 @@ export function cluePlacements(P, st) {
   P.clues.forEach((cl, k) => {
     if (cl.n < 0) return;
     if (P.lo[k] === 0 && P.hi[k] >= P.rays[k].length) return;       // "not n" says nothing about where
-    const sets = (cl.region ? regionDeduce : rangeDeduce)(P, st, P.rays[k], P.lo[k], P.hi[k]);
+    const sets = (cl.region || cl.koburin ? regionDeduce : rangeDeduce)(P, st, P.rays[k], P.lo[k], P.hi[k]);
     if (sets.length) out.push(firing(sets, { clue: k, cells: P.rays[k] }));
   });
   return out;
@@ -464,7 +465,7 @@ export function placementDeadEnd(P, st) {
       if (++nodes > PLACEMENT_CAP) { gaveUp = true; return; }
       for (let q = from; q < elig.length; q++) {
         if (elig.length - q < need - chosen.length) break;
-        if (chosen.length && (cl.region ? touchesShaded(P, st, elig[q]) : adjacent(P, chosen[chosen.length - 1], elig[q]))) continue;   // (the chosen boxes are marked on st)
+        if (chosen.length && (cl.region || cl.koburin ? touchesShaded(P, st, elig[q]) : adjacent(P, chosen[chosen.length - 1], elig[q]))) continue;   // (the chosen boxes are marked on st)
         chosen.push(elig[q]); mark(elig[q], true);
         go(q + 1);
         mark(elig[q], false); chosen.pop();
@@ -505,7 +506,7 @@ function arrowPairs(P) {
   const same = [], face = [];
   P.clues.forEach((A, a) => {
     P.clues.forEach((B, b) => {
-      if (a === b || A.n < 0 || B.n < 0 || A.region || B.region) return;
+      if (a === b || A.n < 0 || B.n < 0 || A.region || B.region || A.koburin || B.koburin) return;
       const sameWay = A.d === B.d, facing = B.d === oppositeDir(A.d);
       if (!sameWay && !facing) return;
       const ia = cellOfClue(P, A), ib = cellOfClue(P, B);
@@ -573,53 +574,75 @@ export const rangeFacing = (P, st) => facing(P, st, false);
 const PAIR_CAP = 200000, PAIR_CELLS = 26;
 
 export function regionPairs(P, st) {
-  if (!P.regional) return [];
+  if (!P.regional && !P.koburin) return [];
   const out = [];
-  const clueOf = new Map(P.clues.map((cl, k) => [P.regionOf[cl.r * P.cols + cl.c], k]));
-  const pairs = new Set();
-  for (let i = 0; i < P.N; i++) {
-    const a = P.regionOf[i];
-    if (!clueOf.has(a)) continue;
-    for (const j of [i + 1, i + P.cols]) {
-      if (j >= P.N || (j === i + 1 && j % P.cols === 0)) continue;
-      const b = P.regionOf[j];
-      if (a !== b && clueOf.has(b)) pairs.add(a < b ? `${a},${b}` : `${b},${a}`);
+  const cluePairs = [];
+  const seen = new Set();
+  const addPair = (ka, kb) => {
+    if (ka === kb) return;
+    const lo = Math.min(ka, kb), hi = Math.max(ka, kb), key = `${lo},${hi}`;
+    if (!seen.has(key)) { seen.add(key); cluePairs.push([lo, hi]); }
+  };
+  if (P.regional) {
+    const clueOf = new Map(P.clues.map((cl, k) => (cl.region ? [P.regionOf[cl.r * P.cols + cl.c], k] : null)).filter(Boolean));
+    for (let i = 0; i < P.N; i++) {
+      const a = P.regionOf[i];
+      if (!clueOf.has(a)) continue;
+      for (const j of [i + 1, i + P.cols]) {
+        if (j >= P.N || (j === i + 1 && j % P.cols === 0)) continue;
+        const b = P.regionOf[j];
+        if (a !== b && clueOf.has(b)) addPair(clueOf.get(a), clueOf.get(b));
+      }
     }
   }
-  for (const key of pairs) {
-    const [a, b] = key.split(',').map(Number);
-    const need = [P.clues[clueOf.get(a)].n, P.clues[clueOf.get(b)].n], have = [0, 0];
-    const elig = [], reg = [];
-    [a, b].forEach((g, q) => {
-      for (const i of P.regionCells[g]) {
+  if (P.koburin) {
+    const owners = Array.from({ length: P.N }, () => []);
+    P.clues.forEach((cl, k) => { if (cl.koburin) for (const i of P.rays[k]) owners[i].push(k); });
+    for (let i = 0; i < P.N; i++) {
+      const os = owners[i];
+      for (let p = 0; p < os.length; p++) for (let q = p + 1; q < os.length; q++) addPair(os[p], os[q]);
+      for (const j of [i + 1, i + P.cols]) {
+        if (j >= P.N || (j === i + 1 && j % P.cols === 0)) continue;
+        for (const a of os) for (const b of owners[j]) addPair(a, b);
+      }
+    }
+  }
+  for (const [ka, kb] of cluePairs) {
+    const need = [P.clues[ka].n, P.clues[kb].n], have = [0, 0];
+    const eligMap = new Map();                                          // cell -> bitmask: 1 in ka, 2 in kb, 3 in both
+    [ka, kb].forEach((k, q) => {
+      for (const i of P.rays[k]) {
         if (st.cell[i] === SHADED) have[q]++;
-        else if (st.cell[i] === UNKNOWN && !touchesShaded(P, st, i)) { elig.push(i); reg.push(q); }
+        else if (st.cell[i] === UNKNOWN && !touchesShaded(P, st, i)) eligMap.set(i, (eligMap.get(i) || 0) | (1 << q));
       }
     });
+    const elig = [...eligMap.keys()], mem = elig.map((i) => eligMap.get(i));
     const want = [need[0] - have[0], need[1] - have[1]];
-    if (want[0] < 0 || want[1] < 0 || elig.length > PAIR_CELLS || want[0] + want[1] === 0 && !elig.length) continue;
-    if (want[0] > elig.filter((_, q) => reg[q] === 0).length || want[1] > elig.filter((_, q) => reg[q] === 1).length) continue;
-    const m = elig.length, at = new Map(elig.map((i, q) => [i, q]));
+    if (want[0] < 0 || want[1] < 0 || elig.length > PAIR_CELLS || (want[0] + want[1] === 0 && !elig.length)) continue;
+    const m = elig.length;
+    const rem0 = new Int8Array(m + 1), rem1 = new Int8Array(m + 1);
+    for (let x = m - 1; x >= 0; x--) { rem0[x] = rem0[x + 1] + ((mem[x] & 1) ? 1 : 0); rem1[x] = rem1[x + 1] + ((mem[x] & 2) ? 1 : 0); }
+    if (want[0] > rem0[0] || want[1] > rem1[0]) continue;
+    const at = new Map(elig.map((i, q) => [i, q]));
     const nbMask = elig.map((i) => { let mask = 0; for (let d = 0; d < 4; d++) { const q = at.get(P.nb[i * 4 + d]); if (q !== undefined) mask |= 1 << q; } return mask; });
     const hits = new Float64Array(m); let total = 0, nodes = 0, over = false;
     const rec = (x, chosen, c0, c1) => {
       if (over) return;
-      if (c0 > want[0] || c1 > want[1]) return;
+      if (c0 > want[0] || c1 > want[1] || c0 + rem0[x] < want[0] || c1 + rem1[x] < want[1]) return;
       if (x === m) {
-        if (c0 !== want[0] || c1 !== want[1]) return;
         if (++nodes > PAIR_CAP) { over = true; return; }
         total++; for (let q = 0; q < m; q++) if (chosen & (1 << q)) hits[q]++;
         return;
       }
       if (++nodes > PAIR_CAP) { over = true; return; }
       rec(x + 1, chosen, c0, c1);
-      if (!(nbMask[x] & chosen)) rec(x + 1, chosen | (1 << x), c0 + (reg[x] === 0 ? 1 : 0), c1 + (reg[x] === 1 ? 1 : 0));
+      if (!(nbMask[x] & chosen)) rec(x + 1, chosen | (1 << x), c0 + ((mem[x] & 1) ? 1 : 0), c1 + ((mem[x] & 2) ? 1 : 0));
     };
     rec(0, 0, 0, 0);
     if (over || !total) continue;
     const sets = [];
     for (let q = 0; q < m; q++) { if (hits[q] === total) sets.push(setCell(elig[q], SHADED)); else if (hits[q] === 0) sets.push(setCell(elig[q], LOOP)); }
-    if (sets.length) out.push(firing(sets, { clue: clueOf.get(a), other: clueOf.get(b), cells: elig }));
+    if (sets.length) out.push(firing(sets, { clue: ka, other: kb, cells: elig }));
   }
   return out;
 }

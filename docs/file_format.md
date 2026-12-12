@@ -17,6 +17,10 @@ name,rows,cols,clues,solution,rules,tier,score,boxes,regions,grid
   cell's whole region; a region may have no number). `compile` turns a region clue into an ordinary clue whose line is the region
   (`P.regional`, `P.regionOf`, `P.regionCells`, `P.labelAt`), so the exhaustive solver and most rules work unchanged; `regionDeduce`
   (rating.js) is the placement rule for a two-dimensional line.
+- **Koburin puzzles**: arrowless clue cells (not shaded, not on the loop) that count neighbouring shaded cells instead of a ray to the edge.
+  Written `row:col:K:n` for **Classic Koburin** (4 orthogonal neighbours on square) and **Hex Koburin** (6 neighbouring hexes when `grid` is `hex`),
+  or `row:col:M:n` for **Minesweeper Koburin** (all 8 surrounding cells on square, drawn with an octagon outline around the number). `compile` sets
+  `P.koburin` (`'ortho' | 'minesweeper' | 'mixed'`) and populates `P.rays[k]` with the non-clue cells in each clue's neighbourhood.
 - **Hex puzzles**: an eleventh CSV column, `grid`, says `hex` (the tenth, `regions`, is then empty). The board is pointy-top hexagons stored as `rows`
   x `cols` with every odd row shifted half a cell right, so it is a rectangle with a zigzag edge. A cell has six neighbours, and an arrow points in one of
   six directions written `A B C D E F` = east, south-east, south-west, west, north-west, north-east (clockwise from east); it counts the

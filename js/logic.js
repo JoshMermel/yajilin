@@ -139,6 +139,9 @@ const SOL_ALPHABET = '0123456789abcdefghijklmnopqrstuvwyzABCDEFGHIJKLMNOPQRSTUVW
  * The arrows whose line holds no cell that is not itself an arrow (clue indexes): one at a wall counts nothing, and neither does one that points only at
  * other arrows. No book has one. Voids have no line and regional numbers count a region, so they are never listed.
  */
+export const isArrow = (cl) => cl.n >= 0 && !cl.region && !cl.koburin;
+export const is2DClue = (cl) => !!(cl.region || cl.koburin);
+
 export const emptyLineArrows = (P) => P.clues.map((c, k) => k).filter((k) => P.clues[k].n >= 0 && !P.clues[k].region && !P.rays[k].length);
 
 /** Puzzle = { name, rows, cols, clues: [{r, c, d, n}], solution?: string, rules?, tier?, score? }.
@@ -196,6 +199,27 @@ export function compile(p) {
     const cells = [];
     if (cl.region) return regionCells[regionOf[cl.r * cols + cl.c]].filter((i) => clueAt[i] < 0);     // a region clue counts its playable cells
     if (cl.n < 0) return cells;                   // a void cell has no line
+    if (cl.koburin) {
+      if (cl.koburin === 'minesweeper') {
+        if (hex) throw new Error('minesweeper Koburin clues are only supported on square grids');
+        for (let d = 0; d < 8; d++) {
+          const nr = cl.r + DR[d], nc = cl.c + DC[d];
+          if (nr >= 0 && nc >= 0 && nr < rows && nc < cols) {
+            const i = nr * cols + nc;
+            if (clueAt[i] < 0) cells.push(i);
+          }
+        }
+      } else {
+        for (let d = 0; d < K; d++) {
+          const [nr, nc] = stepOf(cl.r, cl.c, d);
+          if (nr >= 0 && nc >= 0 && nr < rows && nc < cols) {
+            const i = nr * cols + nc;
+            if (clueAt[i] < 0) cells.push(i);
+          }
+        }
+      }
+      return cells;
+    }
     let [r, c] = stepOf(cl.r, cl.c, cl.d);
     while (r >= 0 && c >= 0 && r < rows && c < cols) {
       const i = r * cols + c;
@@ -217,8 +241,11 @@ export function compile(p) {
   // The count of shaded cells each clue allows, as a range lo..hi (the rules read clues this way). Every clue is exact, lo = hi = n (0 for a void).
   const lo = new Int16Array(p.clues.length), hi = new Int16Array(p.clues.length);
   p.clues.forEach((cl, k) => { if (cl.n >= 0) lo[k] = hi[k] = cl.n; });
+  const hasKobOrtho = p.clues.some((cl) => cl.koburin === 'ortho');
+  const hasKobMine = p.clues.some((cl) => cl.koburin === 'minesweeper');
+  const koburin = hasKobOrtho && hasKobMine ? 'mixed' : hasKobMine ? 'minesweeper' : hasKobOrtho ? 'ortho' : false;
   const hexPoly = hex && isHexPolygon({ hex, rows, cols, clues: p.clues, clueAt });
-  return Object.assign(p, { N, hex, hexPoly, K, clueAt, labelAt, nb, ed, edgeA, edgeB, rays, cluesOf, numEdges, boxIdx, voidIdx, regional, regionOf, regionCells, lo, hi });
+  return Object.assign(p, { N, hex, hexPoly, K, clueAt, labelAt, nb, ed, edgeA, edgeB, rays, cluesOf, numEdges, boxIdx, voidIdx, regional, regionOf, regionCells, koburin, lo, hi });
 }
 
 export function initialState(P) {
@@ -502,10 +529,17 @@ export const CSV_HEADER_HEX = CSV_HEADER_REGIONAL + ',grid';     // a hex puzzle
 
 /** An arrow clue is written r:c:E:2 (row, column, direction, number).
  *  A void cell is written r:c:V:-1 (a clue with n < 0 and no direction; the old r:c:U:-1 form reads the same).
- *  A region clue is written r:c:G:n (the number n sits in cell r,c and counts that cell's region). */
+ *  A region clue is written r:c:G:n (the number n sits in cell r,c and counts that cell's region).
+ *  A Koburin clue is written r:c:K:n (counts orthogonally adjacent boxes, or the 6 surrounding hexes on hex)
+ *  or r:c:M:n (Minesweeper Koburin: counts all 8 surrounding boxes on square). */
 export function cluesToString(clues, hex = false) {
   const letters = hex ? HEX_DIR_LETTERS : DIR_LETTERS;
-  return clues.map((c) => (c.region ? `${c.r}:${c.c}:G:${c.n}` : c.n < 0 ? `${c.r}:${c.c}:V:-1` : `${c.r}:${c.c}:${letters[c.d]}:${c.n}`)).join(';');
+  return clues.map((c) => (
+    c.region ? `${c.r}:${c.c}:G:${c.n}`
+      : c.koburin ? `${c.r}:${c.c}:${c.koburin === 'minesweeper' ? 'M' : 'K'}:${c.n}`
+      : c.n < 0 ? `${c.r}:${c.c}:V:-1`
+      : `${c.r}:${c.c}:${letters[c.d]}:${c.n}`
+  )).join(';');
 }
 
 /** A row or column number as written: digits only (an empty field must not read as 0). */
@@ -523,6 +557,11 @@ export function cluesFromString(s, hex = false) {
     if (d === 'G') {
       if (n < 0) throw new Error(`bad clue number "${nField}" in "${t}"`);
       return { r, c, d: 0, n, region: true };
+    }
+    if (d === 'K' || d === 'M') {
+      if (n < 0) throw new Error(`bad clue number "${nField}" in "${t}"`);
+      if (d === 'M' && hex) throw new Error(`bad direction "${d}" in "${t}"`);
+      return { r, c, d: 0, n, koburin: d === 'M' ? 'minesweeper' : 'ortho' };
     }
     if (n < 0) return { r, c, d: 0, n: -1 };
     if (d.length !== 1 || !letters.includes(d)) throw new Error(`bad direction "${d}" in "${t}"`);
@@ -648,7 +687,7 @@ export function symmetryKey(p) {
     const syms = poly ? hexPolygonSymmetries(R) : hexSymmetries(rows, cols);
     let best = null;
     for (const t of syms) {
-      const clues = p.clues.filter((c) => !c.region && (!outer || !outer.has(c.r * cols + c.c))).map((c) => { const [r, cc] = t.cell(c.r, c.c); return `${r}:${cc}:${c.n < 0 ? 'V' : HEX_DIR_LETTERS[t.dir(c.d)]}:${c.n}`; }).sort().join(';');
+      const clues = p.clues.filter((c) => !c.region && (!outer || !outer.has(c.r * cols + c.c))).map((c) => { const [r, cc] = t.cell(c.r, c.c); return `${r}:${cc}:${c.n < 0 ? 'V' : c.koburin ? 'K' : HEX_DIR_LETTERS[t.dir(c.d)]}:${c.n}`; }).sort().join(';');
       const boxes = (p.boxes || []).map((b) => t.cell(b.r, b.c).join(':')).sort().join(';');
       let regions = '';
       if (p.regions && p.regions.length) {
@@ -676,7 +715,8 @@ export function symmetryKey(p) {
     const turn = (d) => { let dr = DR[d], dc = DC[d]; if (swap) [dr, dc] = [dc, dr]; return dirOf(flipR ? -dr : dr, flipC ? -dc : dc); };
     const arrows = p.clues.filter((c) => !c.region).map((c) => {
       const [r, cc] = move(c.r, c.c);
-      return [r * C + cc, `${r}:${cc}:${c.n < 0 ? 'V' : DIR_LETTERS[turn(c.d)]}:${c.n}`];
+      const sym = c.n < 0 ? 'V' : c.koburin ? (c.koburin === 'minesweeper' ? 'M' : 'K') : DIR_LETTERS[turn(c.d)];
+      return [r * C + cc, `${r}:${cc}:${sym}:${c.n}`];
     }).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join(';');
     const boxes = (p.boxes || []).map((b) => { const [r, c] = move(b.r, b.c); return [r * C + c, `${r}:${c}`]; }).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join(';');
     let regions = '';

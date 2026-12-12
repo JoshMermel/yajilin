@@ -16,12 +16,16 @@ function hasVisibleVoids(P) {
 export function helpContent(P) {
   const isHex = !!P?.hex;
   const isReg = !!P?.regional;
-  const hasDiag = !isHex && !isReg && !!P?.clues?.some((c) => !c.region && c.n >= 0 && c.d >= 4);
-  const hasOrtho = !isHex && !isReg && !!P?.clues?.some((c) => !c.region && c.n >= 0 && c.d < 4);
+  const kob = P?.koburin || false;
+  const hasDiag = !isHex && !isReg && !kob && !!P?.clues?.some((c) => !c.region && !c.koburin && c.n >= 0 && c.d >= 4);
+  const hasOrtho = !isHex && !isReg && !kob && !!P?.clues?.some((c) => !c.region && !c.koburin && c.n >= 0 && c.d < 4);
   const hasVoids = hasVisibleVoids(P);
   const hasBoxes = !!(P?.boxIdx && P.boxIdx.length);
 
-  const label = isHex && isReg ? 'Hex Regional'
+  const label = isHex && kob ? 'Hex Koburin'
+    : kob === 'minesweeper' ? 'Minesweeper Koburin'
+    : kob ? 'Koburin'
+    : isHex && isReg ? 'Hex Regional'
     : isHex ? 'Hex'
     : isReg ? 'Regional'
     : hasDiag ? 'Diagonal'
@@ -35,7 +39,17 @@ export function helpContent(P) {
     : 'Draw <b>one closed loop</b> through every cell that is not a clue cell and not shaded.';
 
   const rules = [];
-  if (isReg) {
+  if (kob) {
+    if (isHex) {
+      rules.push("Each clue cell's number tells how many of its <b>up to six neighbouring hexes</b> are <b>shaded</b>. Shaded cells may also appear away from any clue.");
+    } else if (kob === 'minesweeper') {
+      rules.push("Each octagon-framed clue number tells how many of its <b>up to eight surrounding cells</b> (side or diagonal) are <b>shaded</b>. Shaded cells may also appear away from any clue.");
+    } else if (kob === 'mixed') {
+      rules.push("Plain clue numbers count <b>shaded</b> cells touching them on a side (up to four); octagon-framed numbers count all <b>shaded</b> cells around them (side or diagonal, up to eight). Shaded cells may also appear away from any clue.");
+    } else {
+      rules.push("Each clue cell's number tells how many of its <b>orthogonally adjacent cells</b> (up, down, left, right) are <b>shaded</b>. Shaded cells may also appear away from any clue.");
+    }
+  } else if (isReg) {
     rules.push('Thick lines divide the board into regions. A number tells how many cells in its region are <b>shaded</b> (unnumbered regions may hold any count). Numbered cells are ordinary cells — they can be shaded or on the loop.');
   } else if (isHex) {
     rules.push("Each clue cell's number tells how many cells are <b>shaded</b> in the straight line of hexes in its arrow's direction, to the edge of the board.");

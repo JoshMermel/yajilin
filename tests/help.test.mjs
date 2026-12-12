@@ -64,3 +64,21 @@ test('helpContent includes pre-placed box rule only when boxes are given', () =>
   const withBox = compile({ ...raw, boxes: [{ r: Math.floor(at / raw.cols), c: at % raw.cols }] });
   assert.match(joined(helpContent(withBox)), /Pre-placed boxes/);
 });
+
+test('helpContent shows tailored Koburin rules for Classic, Minesweeper, and Hex Koburin', () => {
+  const hc = helpContent(firstOf('koburin-classic-8x8.csv'));
+  assert.equal(hc.title, 'How to play · Koburin');
+  assert.match(joined(hc), /orthogonally adjacent/);
+  assert.doesNotMatch(joined(hc), /arrow|octagon|six neighbours|region/i);
+
+  const hm = helpContent(firstOf('koburin-minesweeper-8x8.csv'));
+  assert.equal(hm.title, 'How to play · Minesweeper Koburin');
+  assert.match(joined(hm), /octagon-framed/);
+  assert.match(joined(hm), /eight surrounding/);
+  assert.doesNotMatch(joined(hm), /arrow|six neighbours|region/i);
+
+  const hh = helpContent(firstOf('koburin-hex-side-4.csv'));
+  assert.equal(hh.title, 'How to play · Hex Koburin');
+  assert.match(joined(hh), /six neighbouring hexes/);
+  assert.doesNotMatch(joined(hh), /arrow|octagon|region|wall/i);
+});

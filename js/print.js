@@ -158,7 +158,16 @@ export function boardSvg(P, sol = null) {
       continue;
     }
     g += `<rect class="clue" x="${x}" y="${y}" width="1" height="1" fill="${CLUE_BG}"/>`;
-    {
+    if (cl.koburin) {
+      const mx = x + 0.5, my = y + 0.5;
+      if (cl.koburin === 'minesweeper') {
+        const r = 0.38, a = r * (Math.SQRT2 - 1);
+        const pts = [[mx - a, my - r], [mx + a, my - r], [mx + r, my - a], [mx + r, my + a], [mx + a, my + r], [mx - a, my + r], [mx - r, my + a], [mx - r, my - a]]
+          .map(([px, py]) => `${f(px)},${f(py)}`).join(' ');
+        g += `<polygon class="oct" points="${pts}" fill="none" stroke="${INK}" stroke-width="0.055" stroke-linejoin="round"/>`;
+      }
+      g += `<text class="num" x="${f(mx)}" y="${f(my + (cl.koburin === 'minesweeper' ? 0.155 : 0.18))}" font-size="${cl.koburin === 'minesweeper' ? '0.44' : '0.52'}" font-weight="700" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" fill="${INK}">${cl.n}</text>`;
+    } else {
       // number and arrow stack for sideways arrows and sit side by side for vertical ones, as on screen
       const nx = x + 0.5 - (horiz ? 0 : 0.17), ny = y + 0.5 + (horiz ? -0.2 : 0);
       const ax = x + 0.5 + (horiz ? 0 : 0.26), ay = y + 0.5 + (horiz ? 0.25 : 0);
@@ -216,9 +225,13 @@ function hexBoardSvg(P, sol) {
       continue;
     }
     g += `<polygon class="clue" points="${pts(i)}" fill="${CLUE_BG}"/>`;
-    const lay = hexClueLayout(cl.d);                  // the arrow at its true angle through the cell, the number beside it (js/hexarrow.js)
-    g += `<text class="num" x="${f(x + lay.num[0])}" y="${f(y + lay.num[1] + 0.16)}" font-size="0.46" font-weight="700" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" fill="${INK}">${cl.n}</text>`;
-    g += arrowMarkup(x + lay.arrow[0], y + lay.arrow[1], cl.d, lay.len, HEX_VEC);
+    if (cl.koburin) {
+      g += `<text class="num" x="${f(x)}" y="${f(y + 0.175)}" font-size="0.5" font-weight="700" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" fill="${INK}">${cl.n}</text>`;
+    } else {
+      const lay = hexClueLayout(cl.d);                  // the arrow at its true angle through the cell, the number beside it (js/hexarrow.js)
+      g += `<text class="num" x="${f(x + lay.num[0])}" y="${f(y + lay.num[1] + 0.16)}" font-size="0.46" font-weight="700" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" fill="${INK}">${cl.n}</text>`;
+      g += arrowMarkup(x + lay.arrow[0], y + lay.arrow[1], cl.d, lay.len, HEX_VEC);
+    }
   }
   g += `<path d="${grid}" fill="none" stroke="${GRID}" stroke-width="0.025" stroke-dasharray="0.07 0.06"/>`;
   const given = new Set(P.boxIdx);                     // pre-placed boxes are part of the puzzle: drawn on the puzzle page too

@@ -208,7 +208,7 @@ export function roomGroups(P, st, k) {
   return groups;
 }
 
-const orthogonalClues = (P) => P._orthoClues || (P._orthoClues = P.clues.map((cl, k) => (cl.n >= 0 && !cl.region && cl.d < 4 ? k : -1)).filter((k) => k >= 0));
+const orthogonalClues = (P) => P._orthoClues || (P._orthoClues = P.clues.map((cl, k) => (cl.n >= 0 && !cl.region && !cl.koburin && cl.d < 4 ? k : -1)).filter((k) => k >= 0));
 
 /**
  * Hard: imagine a box at a cell and follow only the lines it forces (the neighbours' dots, the cells left with two ways out, as in
@@ -217,8 +217,9 @@ const orthogonalClues = (P) => P._orthoClues || (P._orthoClues = P.clues.map((cl
  * info: { cell, clue, need, room, probe } where probe is the position after the box and its forced lines.
  */
 export function boxStarvesClueByPlacements(P, st) {
-  const out = [];
   const clues = orthogonalClues(P);
+  if (!clues.length) return [];
+  const out = [];
   const near = new Uint8Array(P.N);
   for (let i = 0; i < P.N; i++) {
     if (st.cell[i] !== UNKNOWN) continue;

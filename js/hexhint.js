@@ -75,8 +75,8 @@ function directStep(P, base) {
     if (cl.n < 0) continue;
     const ray = P.rays[k], open = ray.filter((i) => base.cell[i] === UNKNOWN), have = ray.filter((i) => base.cell[i] === SHADED).length;
     if (!open.length) continue;
-    if (have === cl.n) return step('arrow-done', { arrow: cellOfArrow(k), n: cl.n, cells: open, region: !!cl.region }, { loop: open, clue: [cellOfArrow(k)], range: ray });
-    if (have + open.length === cl.n) return step('arrow-full', { arrow: cellOfArrow(k), n: cl.n, cells: open, region: !!cl.region }, { shaded: open, clue: [cellOfArrow(k)], range: ray });
+    if (have === cl.n) return step('arrow-done', { arrow: cellOfArrow(k), n: cl.n, cells: open, region: !!cl.region, koburin: !!cl.koburin }, { loop: open, clue: [cellOfArrow(k)], range: ray });
+    if (have + open.length === cl.n) return step('arrow-full', { arrow: cellOfArrow(k), n: cl.n, cells: open, region: !!cl.region, koburin: !!cl.koburin }, { shaded: open, clue: [cellOfArrow(k)], range: ray });
   }
   for (let i = 0; i < P.N; i++) {
     if (base.cell[i] !== SHADED) continue;
@@ -106,14 +106,14 @@ function directStep(P, base) {
     const need = w.exits.filter((d) => base.e[P.ed[i * P.K + d]] === E_UNKNOWN).map((d) => P.ed[i * P.K + d]);
     if (need.length) return step('two-exits', { cell: i, cells: w.exits.map((d) => P.nb[i * P.K + d]), full: w.full, closes: w.closes }, { segOn: need, focus: [i] });
   }
-  if (P.regional) return hexRegionalStep(P, base, step);
+  if (P.regional || P.koburin) return hexRegionalStep(P, base, step);
   return null;
 }
 
-/** Enumerate valid non-touching box placements of a hex region (up to 18 open cells, 4000 placements). */
+/** Enumerate valid non-touching box placements of a hex region or Koburin neighborhood (up to 18 open cells, 4000 placements). */
 function hexRegionSols(P, st, k) {
   const cl = P.clues[k], { K, nb } = P;
-  if (cl.n < 0 || !cl.region) return null;
+  if (cl.n < 0 || (!cl.region && !cl.koburin)) return null;
   let have = 0;
   const elig = [];
   for (const i of P.rays[k]) {
@@ -155,7 +155,7 @@ function hexRegionalStep(P, base, step) {
     if (sol === (1 << rs.elig.length) - 1) continue;
     const shaded = [], loop = [];
     rs.elig.forEach((i, q) => ((sol & (1 << q)) ? shaded : loop).push(i));
-    return step('region-tight', { arrow: cellOf(k), n: P.clues[k].n, need: rs.need, shaded, loop }, { shaded, loop, clue: [cellOf(k)], range: P.rays[k] });
+    return step('region-tight', { arrow: cellOf(k), n: P.clues[k].n, need: rs.need, shaded, loop, region: !!P.clues[k].region, koburin: !!P.clues[k].koburin }, { shaded, loop, clue: [cellOf(k)], range: P.rays[k] });
   }
   // 2. region-placements (Medium): cells shaded in all placements or in none
   for (let k = 0; k < P.clues.length; k++) {
@@ -169,23 +169,23 @@ function hexRegionalStep(P, base, step) {
       if (cnt === rs.sols.length) shaded.push(rs.elig[q]);
       else if (cnt === 0) loop.push(rs.elig[q]);
     }
-    if (shaded.length || loop.length) return step('region-placements', { arrow: cellOf(k), n: P.clues[k].n, shaded, loop }, { shaded, loop, clue: [cellOf(k)], range: P.rays[k] });
+    if (shaded.length || loop.length) return step('region-placements', { arrow: cellOf(k), n: P.clues[k].n, shaded, loop, region: !!P.clues[k].region, koburin: !!P.clues[k].koburin }, { shaded, loop, clue: [cellOf(k)], range: P.rays[k] });
   }
-  // 3. region-blocks (Medium): an outside hex touching a box in every placement of a region is a dot
+  // 3. region-blocks (Medium): an outside hex touching a box in every placement of a region/clue is a dot
   for (let k = 0; k < P.clues.length; k++) {
     const rs = data[k];
     if (!rs) continue;
-    const g = P.regionOf[P.rays[k][0]], cands = new Set();
-    for (const i of rs.elig) for (let d = 0; d < K; d++) { const j = nb[i * K + d]; if (j >= 0 && base.cell[j] === UNKNOWN && P.regionOf[j] !== g) cands.add(j); }
+    const inClue = new Set(P.rays[k]), cands = new Set();
+    for (const i of rs.elig) for (let d = 0; d < K; d++) { const j = nb[i * K + d]; if (j >= 0 && base.cell[j] === UNKNOWN && !inClue.has(j)) cands.add(j); }
     for (const j of [...cands].sort((a, b) => a - b)) {
       let mask = 0; const touch = [];
       for (let d = 0; d < K; d++) { const v = nb[j * K + d], q = rs.at.get(v); if (q !== undefined) { mask |= 1 << q; touch.push(v); } }
       if (touch.length >= 2 && rs.sols.every((s) => (s & mask) !== 0)) {
-        return step('region-blocks', { arrow: cellOf(k), n: P.clues[k].n, need: rs.need, cell: j, touch: touch.sort((a, b) => a - b) }, { loop: [j], focus: [j], clue: [cellOf(k)], range: P.rays[k] });
+        return step('region-blocks', { arrow: cellOf(k), n: P.clues[k].n, need: rs.need, cell: j, touch: touch.sort((a, b) => a - b), region: !!P.clues[k].region, koburin: !!P.clues[k].koburin }, { loop: [j], focus: [j], clue: [cellOf(k)], range: P.rays[k] });
       }
     }
   }
-  // 4. region-exit (Medium): inside a region, leaving u unshaded forces neighbour(s) in the region to be boxes
+  // 4. region-exit (Medium): inside a region/clue, leaving u unshaded forces neighbour(s) in the clue to be boxes
   for (let k = 0; k < P.clues.length; k++) {
     const rs = data[k];
     if (!rs || rs.sols.length < 2) continue;
@@ -202,10 +202,10 @@ function hexRegionalStep(P, base, step) {
         if (base.e[x] !== E_ON && lineCount(P, base, v) >= 2) continue;
         rem.push(v);
       }
-      if (rem.length < 2) return step('region-exit', { arrow: cellOf(k), n: P.clues[k].n, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem }, { shaded: [u], focus: [u], clue: [cellOf(k)], range: P.rays[k] });
+      if (rem.length < 2) return step('region-exit', { arrow: cellOf(k), n: P.clues[k].n, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem, region: !!P.clues[k].region, koburin: !!P.clues[k].koburin }, { shaded: [u], focus: [u], clue: [cellOf(k)], range: P.rays[k] });
       if (rem.length === 2) {
         const dots = rem.filter((v) => base.cell[v] === UNKNOWN);
-        if (dots.length) return step('region-exit', { arrow: cellOf(k), n: P.clues[k].n, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem: rem.sort((a, b) => a - b), loop: dots }, { loop: dots, focus: dots, clue: [cellOf(k)], range: P.rays[k] });
+        if (dots.length) return step('region-exit', { arrow: cellOf(k), n: P.clues[k].n, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem: rem.sort((a, b) => a - b), loop: dots, region: !!P.clues[k].region, koburin: !!P.clues[k].koburin }, { loop: dots, focus: dots, clue: [cellOf(k)], range: P.rays[k] });
       }
     }
   }
@@ -228,7 +228,7 @@ function hexRegionalStep(P, base, step) {
       let maxInR = 0;
       for (const s of rs.sols) { let avail = 0; for (const e of inR) if (!(s & e.bit)) avail++; if (avail > maxInR) maxInR = avail; }
       if (maxInR < inR.length && outR.length + maxInR === needLines) {
-        return step('region-loop-exit', { arrow: cellOf(k), n: P.clues[k].n, cell: u, inR: inR.map((e) => e.v).sort((a, b) => a - b), outR: outR.map((e) => e.v).sort((a, b) => a - b), maxInR }, { segOn: outR.map((e) => e.x), focus: [u], clue: [cellOf(k)], range: P.rays[k] });
+        return step('region-loop-exit', { arrow: cellOf(k), n: P.clues[k].n, cell: u, inR: inR.map((e) => e.v).sort((a, b) => a - b), outR: outR.map((e) => e.v).sort((a, b) => a - b), maxInR, region: !!P.clues[k].region, koburin: !!P.clues[k].koburin }, { segOn: outR.map((e) => e.x), focus: [u], clue: [cellOf(k)], range: P.rays[k] });
       }
     }
   }
@@ -346,9 +346,10 @@ export function describeHexStep(step, name) {
       sh?.length ? `${and(sh)} ${sh.length === 1 ? 'is a box' : 'are boxes'}` : '',
       lp?.length ? `${and(lp)} ${lp.length === 1 ? 'is a dot' : 'are dots'}` : '',
     ].filter(Boolean).join(' and ');
-    const who = w.region ? `region numbered ${w.n} (at ${name(w.arrow)})` : `clue at ${name(w.arrow)}`;
-    const where = w.region ? 'its region' : 'its line';
-    const inWhere = w.region ? 'in its region' : 'on its line';
+    const who = w.region ? `region numbered ${w.n} (at ${name(w.arrow)})` : w.koburin ? `${w.n} clue at ${name(w.arrow)}` : `clue at ${name(w.arrow)}`;
+    const where = w.region ? 'its region' : w.koburin ? 'the cells around it' : 'its line';
+    const inWhere = w.region ? 'in its region' : w.koburin ? 'around it' : 'on its line';
+    const atWhere = w.koburin ? `Around the ${who}` : `In the ${who}`;
     switch (step.rule) {
       case 'arrow-done': return w.n === 0
         ? `The ${who} says 0 boxes ${inWhere}, so none of its cells can be a box: ${and(w.cells)} ${w.cells.length === 1 ? 'is a dot' : 'are dots'}.`
@@ -356,20 +357,20 @@ export function describeHexStep(step, name) {
       case 'arrow-full': return `The ${who} needs ${w.n} ${noun(w.n)} and has no more open cells ${inWhere} than that, so ${and(w.cells)} ${w.cells.length === 1 ? 'is a box' : 'are all boxes'}.`;
       case 'next-to-box': return `${name(w.cell)} is a box, and boxes never touch, so ${and(w.cells)} ${w.cells.length === 1 ? 'is a dot' : 'are dots'}.`;
       case 'no-room': return `${name(w.cell)} has fewer than two ways out${because(w)}, so the loop cannot pass through it: it is a box.`;
-      case 'region-tight': return `The region numbered ${w.n} (at ${name(w.arrow)}) needs ${w.need} more ${noun(w.need)} and there is only one way to fit them without touching, so ${settled(w.shaded, w.loop)}.`;
-      case 'region-placements': return `In every way to place the boxes of the region numbered ${w.n} (at ${name(w.arrow)}) without touching, ${settled(w.shaded, w.loop)}.`;
-      case 'region-blocks': return `Every way to place the ${noun(w.need)} of the region numbered ${w.n} (at ${name(w.arrow)}) puts a box next to ${name(w.cell)} (at ${or(w.touch)}), so ${name(w.cell)} is a dot.`;
+      case 'region-tight': return `The ${who} needs ${w.need} more ${noun(w.need)} and there is only one way to fit them without touching, so ${settled(w.shaded, w.loop)}.`;
+      case 'region-placements': return `In every way to place the boxes of the ${who} without touching, ${settled(w.shaded, w.loop)}.`;
+      case 'region-blocks': return `Every way to place the ${noun(w.need)} of the ${who} puts a box next to ${name(w.cell)} (at ${or(w.touch)}), so ${name(w.cell)} is a dot.`;
       case 'region-exit': {
         const nb = and(w.forcedNb);
         return w.rem.length < 2
-          ? `In the region numbered ${w.n} (at ${name(w.arrow)}), if ${name(w.cell)} were a dot then ${nb} would have to be ${w.forcedNb.length === 1 ? 'a box' : 'boxes'}, leaving ${name(w.cell)} with ${w.rem.length === 0 ? 'no way out' : 'just one way out'}. So ${name(w.cell)} is a box.`
-          : `In the region numbered ${w.n} (at ${name(w.arrow)}), either ${name(w.cell)} is a box or ${nb} ${w.forcedNb.length === 1 ? 'is a box' : 'are boxes'} (leaving ${name(w.cell)} only ${name(w.rem[0])} and ${name(w.rem[1])} as ways out): either way, ${and(w.loop)} ${w.loop.length === 1 ? 'is a dot' : 'are dots'}.`;
+          ? `${atWhere}, if ${name(w.cell)} were a dot then ${nb} would have to be ${w.forcedNb.length === 1 ? 'a box' : 'boxes'}, leaving ${name(w.cell)} with ${w.rem.length === 0 ? 'no way out' : 'just one way out'}. So ${name(w.cell)} is a box.`
+          : `${atWhere}, either ${name(w.cell)} is a box or ${nb} ${w.forcedNb.length === 1 ? 'is a box' : 'are boxes'} (leaving ${name(w.cell)} only ${name(w.rem[0])} and ${name(w.rem[1])} as ways out): either way, ${and(w.loop)} ${w.loop.length === 1 ? 'is a dot' : 'are dots'}.`;
       }
       case 'region-loop-exit': {
         const outText = w.outR.length === 1 ? `the line to ${name(w.outR[0])}` : `the lines to ${and(w.outR)}`;
         return w.inR.length === 2 && w.maxInR === 1
-          ? `In the region numbered ${w.n} (at ${name(w.arrow)}), at least one of ${name(w.inR[0])} and ${name(w.inR[1])} is a box, so ${name(w.cell)} can use at most one of them. That leaves ${name(w.cell)} needing ${outText}.`
-          : `Every way to place the boxes of the region numbered ${w.n} (at ${name(w.arrow)}) blocks at least ${w.inR.length - w.maxInR} of ${name(w.cell)}'s ways out (${and(w.inR)}), so ${name(w.cell)} must use ${outText}.`;
+          ? `${atWhere}, at least one of ${name(w.inR[0])} and ${name(w.inR[1])} is a box, so ${name(w.cell)} can use at most one of them. That leaves ${name(w.cell)} needing ${outText}.`
+          : `Every way to place the boxes of the ${who} blocks at least ${w.inR.length - w.maxInR} of ${name(w.cell)}'s ways out (${and(w.inR)}), so ${name(w.cell)} must use ${outText}.`;
       }
       default: return `${name(w.cell)} is on the loop and has only two ways out, ${and(w.cells)}${because(w)}: it uses both.`;
     }
