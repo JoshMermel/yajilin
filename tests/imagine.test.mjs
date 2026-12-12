@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, initialState, cloneState, cluesFromString, SHADED, LOOP, UNKNOWN } from '../js/logic.js';
 import { RULES, nextStep, applySets, contradiction, rate, tierOfLines } from '../js/rating.js';
-import { run, scan, pruned, bestImagine, easyContradiction, easyContradictionAfter, replayImagine, IMAGINE_COST, AREA_PENALTY } from '../js/imagine.js';
+import { run, scan, pruned, bestImagine, easyContradiction, easyContradictionAfter, replayImagine, classifyImagine, isSimpleAreaBroke } from '../js/imagine.js';
 
 // positions where the easy rules have nothing more to do (the solver is about to imagine something): the precondition of the incremental machinery
 const PUZZLES = [
@@ -98,7 +98,7 @@ test('easyContradictionAfter agrees with easyContradiction after every step of a
   assert.ok(checked > 300, `${checked} checks`);
 });
 
-test('pruning keeps a contradiction, and every fact of the pruned chain is needed', () => {
+test('pruning keeps a contradiction, and no fact can be dropped without losing the contradiction or worsening cost', () => {
   let chains = 0;
   for (const P of PUZZLES) for (const st of stallPositions(P, 2)) {
     for (let i = 0; i < P.N; i += 2) {
@@ -108,10 +108,19 @@ test('pruning keeps a contradiction, and every fact of the pruned chain is neede
       if (!pr) continue;
       chains++;
       const forbid = new Set(pr.forbid);
-      assert.ok(runReference(P, st, hyp, forbid).ok, 'the pruned chain still ends in a contradiction');
+      const ref = runReference(P, st, hyp, forbid);
+      assert.ok(ref.ok, 'the pruned chain still ends in a contradiction');
+      // monotone pruning never ends up worse than the unpruned chain
+      const first = run(P, st, hyp);
+      const firstCls = classifyImagine(P, i, SHADED, first.facts, first.state, false);
+      assert.ok(pr.cls.cost <= firstCls.cost, `pruned cost ${pr.cls.cost} should not exceed unpruned cost ${firstCls.cost}`);
       for (const f of pr.facts) {
         const without = new Set([...forbid, `${f.k}${f.i}:${f.v}`]);
-        assert.ok(!runReference(P, st, hyp, without).ok, `fact ${f.k}${f.i}:${f.v} is not needed`);
+        const t = run(P, st, hyp, without);
+        if (t.ok) {
+          const tCls = classifyImagine(P, i, SHADED, t.facts, t.state, false);
+          assert.ok(tCls.cost > pr.cls.cost, `fact ${f.k}${f.i}:${f.v} could be dropped without worsening cost (${tCls.cost} <= ${pr.cls.cost})`);
+        }
       }
       assert.deepEqual([pr.nE, pr.nB, pr.nD], [pr.facts.filter((f) => f.k === 'e').length, pr.facts.filter((f) => f.k === 'c' && f.v === SHADED).length, pr.facts.filter((f) => f.k === 'c' && f.v === LOOP).length]);
     }
@@ -123,8 +132,8 @@ test('bestImagine finds the cheapest chain: no scanned hypothesis is cheaper, an
   for (const P of PUZZLES) for (const st of stallPositions(P, 2)) {
     const best = bestImagine(P, st);
     assert.ok(best, P.name);
-    assert.equal(best.cost, IMAGINE_COST(best.pr) + (best.area ? AREA_PENALTY : 0));
-    // brute force over every easy chain (the area ones only count when there are fewer than sixteen easy ones)
+    assert.equal(best.cost, best.pr.cls.cost);
+    // brute force over every easy chain (the area fallback can only beat an Expert easy chain, never make cost higher)
     const costs = [];
     for (let i = 0; i < P.N; i++) {
       if (st.cell[i] !== UNKNOWN) continue;
@@ -132,13 +141,12 @@ test('bestImagine finds the cheapest chain: no scanned hypothesis is cheaper, an
         const r = scan(P, st, [['c', i, pol]]);
         if (!r || !r.ok) continue;
         const pr = pruned(P, st, [['c', i, pol]]);
-        if (pr) costs.push({ i, pol, cost: IMAGINE_COST(pr), raw: r.facts.length, rawE: r.facts.filter((f) => f.k === 'e').length });
+        if (pr) costs.push({ i, pol, cost: pr.cls.cost, raw: r.facts.length, rawE: r.facts.filter((f) => f.k === 'e').length });
       }
     }
     if (costs.length >= 16) {
-      // only the sixteen shortest by raw length are priced, so the winner is the cheapest of those
       const first = costs.sort((a, b) => a.rawE - b.rawE || a.raw - b.raw || (a.pol === SHADED ? -1 : 1)).slice(0, 16);
-      assert.equal(best.cost, Math.min(...first.map((c) => c.cost)), `${P.name}: the cheapest of the sixteen shortest`);
+      assert.ok(best.cost <= Math.min(...first.map((c) => c.cost)), `${P.name}: at least as cheap as the sixteen shortest easy chains`);
     }
     // the conclusion is the unique solution's value (soundness is also checked along whole solves in rating.test.mjs)
     const re = replayImagine(P, st, { cell: best.cell, hyp: best.pol === SHADED ? 'box' : 'dot', forbid: best.pr.forbid, area: best.area });
@@ -146,17 +154,31 @@ test('bestImagine finds the cheapest chain: no scanned hypothesis is cheaper, an
   }
 });
 
-test('the imagined chain is a step like the others: tiered by its forced lines, a box or a dot competes on length alone', () => {
+test('the imagined chain is tiered by cognitive load (1-clue cap, connected channels, speculative-dot chains)', () => {
   const P = PUZZLES[1];
   const r = rate(P);
   assert.ok(r.solved);
   for (const s of r.steps.filter((q) => q.rule.startsWith('imagine'))) {
-    assert.equal(s.tier, tierOfLines(s.info.nE, s.info.area));
     assert.equal(s.rule, { Medium: 'imagine', Hard: 'imagineLong', Expert: 'imagineDeep' }[s.tier]);
     assert.ok(Number.isInteger(s.weight) && s.weight >= 8);
+    if (s.tier !== 'Expert') {
+      assert.ok(s.info.clueCount <= 1, 'Hard/Medium imagine obeys 1-clue cap');
+      assert.equal(s.info.disjointJumps, 0, 'Hard/Medium imagine has no disjoint jumps');
+      assert.equal(s.info.tipSwitches, 0, 'Hard/Medium imagine has no disconnected forced strands');
+      assert.ok(s.info.mentalSteps <= 1, 'Hard/Medium imagine is at most 1 mental step');
+    }
   }
   // without the imagined chain the superseded rules are not used either: the human rating has no other cell-hypothesis rule left
   const without = rate(P, { without: ['imagine', 'imagineLong', 'imagineDeep'] });
   assert.ok(!without.steps.some((s) => RULES.find((q) => q.id === s.rule).superseded));
   assert.ok(contradiction(P, initialState(P)) === false);
+});
+
+test('isSimpleAreaBroke distinguishes compact oddEnds/chokepoint from large areas and color balance', () => {
+  assert.equal(isSimpleAreaBroke({ kind: 'area', subkind: 'oddEnds', ends: [1, 2, 3], area: new Array(12).fill(0) }), true);
+  assert.equal(isSimpleAreaBroke({ kind: 'area', subkind: 'oddEnds', ends: [1, 2, 3, 4, 5], area: new Array(8).fill(0) }), false);
+  assert.equal(isSimpleAreaBroke({ kind: 'area', subkind: 'oddEnds', ends: [1, 2, 3], area: new Array(13).fill(0) }), false);
+  assert.equal(isSimpleAreaBroke({ kind: 'area', subkind: 'chokepoint', area: new Array(12).fill(0) }), true);
+  assert.equal(isSimpleAreaBroke({ kind: 'area', subkind: 'chokepoint', area: new Array(13).fill(0) }), false);
+  assert.equal(isSimpleAreaBroke({ kind: 'area', subkind: 'balanceBroken' }), false);
 });

@@ -48,7 +48,7 @@ test('a lookahead step says how many lines the box forces and hands the board th
   const P = compile({ name: 'sfl', rows: 8, cols: 8, clues: cluesFromString('1:5:U:0;2:5:L:1;2:7:D:1;3:0:U:0;3:2:U:0;3:3:U:1;4:0:R:1;5:2:U:1;6:4:D:0;6:5:R:0;7:0:R:0;7:7:L:0') });
   const st = initialState(P);
   for (let g = 0; g < 300; g++) {
-    const step = nextStep(P, st);
+    const step = nextStep(P, st, null, ['cornerPinch', 'closingNeighbor']);
     if (!step || step.rule.startsWith('imagine')) break;
     applySets(st, step.sets);
   }
@@ -99,10 +99,10 @@ test('an imagined box or dot is told step by step, the lines it forces are drawn
   assert.ok(imagined.length > 0, 'the puzzle needs an imagined box or dot');
   for (const { e, f } of imagined) {
     const word = f.info.hyp === 'box' ? 'a box' : 'a dot';
-    assert.match(e.text, new RegExp(`^Imagine ${word} at [A-Z]\\d+(: .+)?, and then .+\\. So [A-Z]\\d+ is a ${f.info.hyp === 'box' ? 'dot' : 'box'}\\.$`), e.text);
+    assert.match(e.text, new RegExp(`^If [A-Z]\\d+ were ${word}.+\\. So [A-Z]\\d+ must be a ${f.info.hyp === 'box' ? 'dot' : 'box'}\\.$`), e.text);
     assert.deepEqual(e.roles.focus, [f.info.cell]);
     assert.ok(e.chain.every((x) => x >= 0 && x < P.numEdges));
-    if (/\(dashed\)/.test(e.text)) assert.ok(e.chain.length > 0, 'the dashed lines are handed to the board');
+    if (/\(dotted\)/.test(e.text)) assert.ok(e.chain.length > 0, 'the dotted lines are handed to the board');
   }
 });
 

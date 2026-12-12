@@ -121,7 +121,243 @@ export function easyContradictionAfter(P, st, sets) {
 
 // The area arguments need rating.js's full contradiction, which imports this module: it is handed over once (see rating.js).
 let fullContradiction = () => false;
+let areaContradictionDetail = () => null;
 export const setFullContradiction = (f) => { fullContradiction = f; };
+export const setAreaContradictionDetail = (f) => { areaContradictionDetail = f; };
+
+/** Detailed diagnosis of what broke in `st`: easy contradiction first, then area contradiction when `allowArea` is true. */
+export function contradictionDetail(P, st, allowArea = false) {
+  const { N, nb } = P;
+  for (let i = 0; i < N; i++) {
+    const s = st.cell[i];
+    if (s === CLUE) continue;
+    if (s === SHADED) {
+      for (let d = 0; d < 4; d++) {
+        const j = nb[i * 4 + d];
+        if (j >= 0 && st.cell[j] === SHADED) return { kind: 'boxTouch', cells: [i, j], cell: i };
+        const x = P.ed[i * 4 + d];
+        if (x >= 0 && st.e[x] === E_ON) return { kind: 'boxOnLine', cell: i };
+      }
+    }
+  }
+  for (let k = 0; k < P.clues.length; k++) {
+    if (P.clues[k].n < 0) continue;
+    let s = 0, u = 0;
+    for (const i of P.rays[k]) { if (st.cell[i] === SHADED) s++; else if (st.cell[i] === UNKNOWN) u++; }
+    if (s > P.hi[k]) return { kind: 'clueOver', clue: k, cell: P.clues[k].r * P.cols + P.clues[k].c };
+    if (s + u < P.lo[k]) return { kind: 'clueShort', clue: k, cell: P.clues[k].r * P.cols + P.clues[k].c };
+  }
+  for (let i = 0; i < N; i++) {
+    const s = st.cell[i];
+    if (s === CLUE || s === SHADED) continue;
+    const on = onCount(P, st, i);
+    if (on > 2) return { kind: 'threeLines', cell: i };
+    if (s === LOOP || on > 0) {
+      const ex = exits(P, st, i);
+      if (ex < 2) return { kind: 'stranded', cell: i, ways: ex };
+    }
+  }
+  if (earlyClose(P, st)) return { kind: 'earlyClose' };
+  if (allowArea) {
+    const ad = areaContradictionDetail(P, st);
+    if (ad) return ad;
+  }
+  return null;
+}
+
+/** True when an area contradiction is compact and directly visible to a human (Hard with a simple single-clue/channel hypothetical). */
+export function isSimpleAreaBroke(broke) {
+  if (!broke || broke.kind !== 'area') return false;
+  if (broke.subkind === 'oddEnds') {
+    return (broke.ends ? broke.ends.length : 99) <= 3 && (broke.area ? broke.area.length : 99) <= 12;
+  }
+  if (broke.subkind === 'chokepoint') {
+    return (broke.area ? broke.area.length : 99) <= 12;
+  }
+  return false;
+}
+
+/** Group pruned facts into logical derivation units in order (splitting forcedExits by source vertex so connected channels vs disconnected jumps stay distinct). */
+export function groupImagineFacts(P, facts) {
+  const units = [];
+  for (const f of facts) {
+    const uKey = f.rule === 'forcedExits' ? `${f.step}:fe:${f.src ?? f.i}`
+      : (f.rule === 'clueDone' || f.rule === 'clueFull' || f.rule === 'clueTight') ? `${f.step}:${f.rule}:${f.clue ?? -1}`
+        : f.rule === 'shadedNeighbor' ? `${f.step}:sn:${f.src ?? -1}`
+          : `${f.step}:${f.rule}`;
+    const last = units[units.length - 1];
+    if (last && last.uKey === uKey) last.facts.push(f);
+    else units.push({ uKey, rule: f.rule, step: f.step, clue: f.clue, src: f.src, facts: [f] });
+  }
+  return units;
+}
+
+/** True when unit 0 is an obvious atomic local reaction to the hypothesis cell (folded into the opening clause). */
+export function isFoldedAtomicUnit0(P, hypCell, hypPol, unit0) {
+  if (!unit0) return false;
+  if (hypPol === SHADED && unit0.rule === 'shadedNeighbor' && unit0.src === hypCell) return true;
+  if (hypPol === LOOP && unit0.rule === 'clueFull' && unit0.clue !== undefined && P.cluesOf[hypCell].includes(unit0.clue)) return true;
+  if (hypPol === SHADED && unit0.rule === 'clueDone' && unit0.clue !== undefined && P.cluesOf[hypCell].includes(unit0.clue)) return true;
+  return false;
+}
+
+/**
+ * Classify a pruned imagined chain by 2D human cognitive load (hypothetical complexity × contradiction complexity):
+ *   - imagine (Medium): immediate local breakage (<= 1 mental step, <= 1 line, <= 1 clue, contiguous, no area/early-close)
+ *   - imagineLong (Hard):
+ *       (a) compact simple area contradiction (oddEnds <= 3 ends & <= 12 cells, or chokepoint <= 12 cells) reached with <= 1 clue and <= 1 pure channel/folded step, OR
+ *       (b) connected thread (<= 1 distinct clue, 0 disjoint jumps, 0 disconnected tip switches, <= 2 mental steps, <= 5 lines) -> local or earlyClose breakage
+ *   - imagineDeep (Expert): 2+ distinct clues interacting, disconnected jumps/tip switches, 3+ mental steps, > 5 lines, large area, or regional color balance.
+ */
+export function classifyImagine(P, hypCell, hypPol, facts, endState, allowArea = false) {
+  const cols = P.cols;
+  const dist = (c1, c2) => Math.abs(((c1 / cols) | 0) - ((c2 / cols) | 0)) + Math.abs((c1 % cols) - (c2 % cols));
+  const broke = contradictionDetail(P, endState, allowArea);
+  const area = !!(broke && broke.kind === 'area');
+  const earlyClose = !!(broke && broke.kind === 'earlyClose');
+  const units = groupImagineFacts(P, facts);
+  const folded0 = isFoldedAtomicUnit0(P, hypCell, hypPol, units[0]);
+
+  const nE = facts.filter((f) => f.k === 'e').length;
+  const nB = facts.filter((f) => f.k === 'c' && f.v === SHADED).length;
+  const nD = facts.filter((f) => f.k === 'c' && f.v === LOOP).length;
+
+  // Distinct clues across forced steps AND the contradiction itself (1-clue cap for Hard)
+  const clueIds = new Set();
+  for (const u of units) {
+    if ((u.rule === 'clueDone' || u.rule === 'clueFull' || u.rule === 'clueTight') && u.clue !== undefined && u.clue >= 0) {
+      clueIds.add(u.clue);
+    }
+  }
+  if (broke && (broke.kind === 'clueOver' || broke.kind === 'clueShort') && broke.clue !== undefined) {
+    clueIds.add(broke.clue);
+  }
+
+  // Walk units: collapse vertex-connected forcedExits channels and consecutive deadEnds; detect disconnected jumps, tip switches, and speculative-dot forced lines
+  let mentalSteps = 0;
+  let allChannelOrFolded = true;
+  let disjointJumps = 0;
+  let tipSwitches = 0;
+  let maxDist = 0;
+  let specDotForced = false;
+  let specDotPenaltyApplied = false;
+  const cluster = new Set([hypCell]);
+  const specDots = new Set();
+  let prevRule = null;
+  let channelEnds = null;
+
+  for (let idx = 0; idx < units.length; idx++) {
+    const u = units[idx];
+    const r = u.rule;
+    const isFolded = idx === 0 && folded0;
+    if (!isFolded && r !== 'forcedExits' && r !== 'deadEnd' && r !== 'shadedNeighbor') allChannelOrFolded = false;
+
+    const curCells = new Set();
+    const curOnEnds = [];
+    if (u.src !== undefined && u.src >= 0) curCells.add(u.src);
+    for (const f of u.facts) {
+      if (f.k === 'c') {
+        curCells.add(f.i);
+        if ((r === 'shadedNeighbor' || r === 'clueDone') && f.v === LOOP) specDots.add(f.i);
+      } else {
+        const a = f.i >> 1, b = (f.i & 1) ? a + cols : a + 1;
+        curCells.add(a); curCells.add(b);
+        if (f.v === E_ON) curOnEnds.push(a, b);
+      }
+    }
+
+    // Connected forced-channel check: exact shared vertex with the active forcedExits channel (not mere adjacency)
+    const curCell = u.src !== undefined ? u.src : -1;
+    const collapseForced = r === 'forcedExits' && prevRule === 'forcedExits'
+      && channelEnds && curOnEnds.some((v) => channelEnds.has(v));
+    const collapseDead = r === 'deadEnd' && prevRule === 'deadEnd';
+
+    if (r === 'forcedExits' && curCell >= 0 && specDots.has(curCell)) {
+      specDotForced = true;
+      if (folded0 && units[0].rule === 'shadedNeighbor' && !specDotPenaltyApplied) {
+        mentalSteps++;
+        specDotPenaltyApplied = true;
+      }
+    }
+
+    if (!isFolded && !collapseForced && !collapseDead) mentalSteps++;
+
+    // Focus-jump tracking (clue steps along a ray/region triggered by cluster are continuous via that clue)
+    let touchesCluster = false;
+    for (const c of curCells) {
+      const d = dist(c, hypCell);
+      if (d > maxDist) maxDist = d;
+      if (!touchesCluster) for (const p of cluster) if (dist(c, p) <= 1) { touchesCluster = true; break; }
+    }
+    if (!touchesCluster && (r === 'clueDone' || r === 'clueFull' || r === 'clueTight') && u.clue !== undefined && u.clue >= 0) {
+      const ray = P.rays[u.clue];
+      for (const rc of ray) {
+        if (cluster.has(rc)) { touchesCluster = true; break; }
+        if (r === 'clueTight') {
+          for (const p of cluster) if (dist(rc, p) <= 1) { touchesCluster = true; break; }
+          if (touchesCluster) break;
+        }
+      }
+    }
+    if (curCells.size > 0) {
+      if (!touchesCluster) disjointJumps++;
+      // Two forcedExits in a row that do not share a vertex are separate forced strands (disconnected logic steps)
+      if (r === 'forcedExits' && prevRule === 'forcedExits' && !collapseForced) tipSwitches++;
+      for (const c of curCells) cluster.add(c);
+    }
+
+    prevRule = r;
+    if (r === 'forcedExits') {
+      if (collapseForced) {
+        for (const v of curOnEnds) channelEnds.add(v);
+      } else {
+        channelEnds = new Set(curOnEnds);
+      }
+    } else {
+      channelEnds = null;
+    }
+  }
+
+  // Check breakage locality for non-area, non-earlyClose breakages
+  if (broke && !area && !earlyClose && broke.cell !== undefined && broke.cell >= 0 && broke.kind !== 'clueOver' && broke.kind !== 'clueShort') {
+    const d = dist(broke.cell, hypCell);
+    if (d > maxDist) maxDist = d;
+    let touchesCluster = false;
+    for (const p of cluster) if (dist(broke.cell, p) <= 1) { touchesCluster = true; break; }
+    if (!touchesCluster) disjointJumps++;
+  }
+
+  const clueCount = clueIds.size;
+  const contiguous = disjointJumps === 0;
+  const cleanThread = contiguous && tipSwitches === 0;
+  const areaSimple = area && isSimpleAreaBroke(broke);
+
+  // 1. Medium (imagine): immediate local breakage, <= 1 line, <= 1 clue, <= 1 mental step
+  if (!area && !earlyClose && cleanThread && clueCount <= 1 && nE <= 1 && mentalSteps <= 1) {
+    const cost = 10 * mentalSteps + 5 * nE + 2 * (nB + nD);
+    return { tier: 'Medium', rule: 'imagine', cost, mentalSteps, clueCount, disjointJumps, tipSwitches, specDotForced, maxDist, areaSimple, broke };
+  }
+  // 2a. Hard (imagineLong): compact simple area contradiction reached directly (<= 1 clue, <= 1 channel/folded step, no multi-line speculative-dot chain)
+  if (area && areaSimple && cleanThread && allChannelOrFolded && !(specDotForced && nE >= 2) && clueCount <= 1 && mentalSteps <= 1 && nE <= 3) {
+    const areaLen = broke && broke.area ? broke.area.length : 0;
+    const cost = 150 + 20 * mentalSteps + 10 * clueCount + (areaLen > 6 ? 10 : 0) + 4 * nE + (nB + nD);
+    return { tier: 'Hard', rule: 'imagineLong', cost, mentalSteps, clueCount, disjointJumps, tipSwitches, specDotForced, maxDist, areaSimple, broke };
+  }
+  // 2b. Hard (imagineLong): single connected channel or folded single-clue thread (<= 1 mental step) -> local or early-close breakage
+  if (!area && cleanThread && !(specDotForced && nE >= 2) && clueCount <= 1 && mentalSteps <= 1 && nE <= 5) {
+    const cost = 100 + 20 * mentalSteps + 10 * clueCount + (specDotForced ? 18 : 0) + (earlyClose ? 12 : 0) + 4 * nE + (nB + nD);
+    return { tier: 'Hard', rule: 'imagineLong', cost, mentalSteps, clueCount, disjointJumps, tipSwitches, specDotForced, maxDist, areaSimple, broke };
+  }
+  // 3. Expert (imagineDeep): 2+ clues, disconnected focus jumps/tip switches, multi-line speculative-dot chains, 3+ mental steps, long snake (>5 lines), or complex/large area
+  const cost = 300
+    + 50 * Math.max(0, clueCount - 1)
+    + 40 * (disjointJumps + tipSwitches)
+    + (specDotForced ? 25 : 0)
+    + 25 * mentalSteps
+    + (area ? (areaSimple ? 20 : 60) : 0)
+    + 10 * nE + 2 * (nB + nD);
+  return { tier: 'Expert', rule: 'imagineDeep', cost, mentalSteps, clueCount, disjointJumps, tipSwitches, specDotForced, maxDist, areaSimple, broke };
+}
 
 // ---------------------------------------------------------------- the easy rules, asked only where something changed
 // Rule order is the order of the rule table: bookkeeping first (free), then the easy deductions.
@@ -187,7 +423,7 @@ export const LOCAL = {
     for (const i of cx.get('shaded')) {
       const sets = [];
       for (let d = 0; d < 4; d++) { const j = P.nb[i * 4 + d]; if (j >= 0 && st.cell[j] === UNKNOWN) sets.push(cSet(j, LOOP)); }
-      if (sets.length) out.push({ sets });
+      if (sets.length) out.push({ sets, src: i });
     }
     return out;
   },
@@ -249,7 +485,7 @@ export const LOCAL = {
         if (onCount(P, st, P.nb[i * 4 + d]) >= 2) continue;
         sets.push(eSet(x, E_ON));
       }
-      if (sets.length) out.push({ sets });
+      if (sets.length) out.push({ sets, src: i });
     }
     return out;
   },
@@ -275,6 +511,7 @@ export function run(P, st, hyp, forbid = null, maxFacts = 80, contr = easyContra
         if ((t[0] === 'c' ? s2.cell : s2.e)[t[1]] === t[2]) continue;
         if (!FREE.has(id) && forbid && forbid.has(key(...t))) continue;
         if (f.clue !== undefined) t.clue = f.clue;      // (the clue that made it: the explanation names it)
+        if (f.src !== undefined) t.src = f.src;         // (the cell that forced it: channel continuity & phrasing)
         sets.push(t);
       }
       if (!sets.length) { gate[ri] = 0; continue; }
@@ -282,7 +519,7 @@ export function run(P, st, hyp, forbid = null, maxFacts = 80, contr = easyContra
       pend = sets;
       cx.add(sets);
       { const m = kindsOf(sets); for (let q = 0; q < gate.length; q++) gate[q] |= m; }
-      if (!FREE.has(id)) { steps++; for (const t of sets) facts.push({ k: t[0], i: t[1], v: t[2], rule: id, step: steps, clue: t.clue }); }
+      if (!FREE.has(id)) { steps++; for (const t of sets) facts.push({ k: t[0], i: t[1], v: t[2], rule: id, step: steps, clue: t.clue, src: t.src }); }
       if (!ok) return { ok: true, facts, steps, state: s2 };
       if (facts.length > maxFacts) return { ok: false, facts, steps, state: s2 };
       fired = true; break;
@@ -338,28 +575,47 @@ export function scan(P, st, hyp, maxRaw = MAX_RAW, areaFacts = AREA_FACTS, defer
   return finish();
 }
 
-/** Prune by ablation: forbid each derived fact in turn; if the contradiction still follows, it was not needed. Done in TRIM_ORDERS orders (last first, first
- *  first, then shuffled the same way every time) and the cheapest result is kept.
- *  Returns { raw, n, nE, nB, nD (the lines, boxes and dots the pruned chain needs), steps, facts, forbid } or null. */
+/** Prune by ablation: forbid each derived fact in turn; if the contradiction still follows, it was not needed.
+ *  Orders 0 and 1 run cost-monotone ablation (never sabotaging a cleaner proof into a higher-cost detour); remaining orders run
+ *  unrestricted shuffled ablation to explore alternative shorter routes. The globally cheapest result (including `first`) is kept.
+ *  Returns { raw, n, nE, nB, nD (the lines, boxes and dots the pruned chain needs), steps, facts, forbid, cls } or null. */
 export function pruned(P, st, hyp, contr = easyContradiction) {
   const first = run(P, st, hyp, null, 80, contr);
   if (!first.ok) return null;
-  let best = null, seed = 12345;
+  const allowArea = contr !== easyContradiction;
+  const hypCell = hyp[0][1], hypPol = hyp[0][2];
+  const scoreRun = (r, forbidSet) => {
+    const facts = [...new Map(r.facts.map((f) => [key(f.k, f.i, f.v), f])).values()];     // a line forced from both ends counts once
+    const nE = facts.filter((f) => f.k === 'e').length, nB = facts.filter((f) => f.k === 'c' && f.v === SHADED).length, nD = facts.filter((f) => f.k === 'c' && f.v === LOOP).length;
+    const cls = classifyImagine(P, hypCell, hypPol, facts, r.state, allowArea);
+    return { cost: cls.cost, pr: { raw: first.facts.length, n: facts.length, nE, nB, nD, steps: r.steps, facts, forbid: [...forbidSet], cls } };
+  };
+  let best = scoreRun(first, new Set()), seed = 12345;
   const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
   for (let o = 0; o < TRIM_ORDERS; o++) {
-    let r = first; const forbid = new Set(), needed = new Set();
+    const monotone = o < 2;
+    let r = first, curCost = best.cost;
+    const forbid = new Set(), needed = new Set();
     for (;;) {
       const open = r.facts.map((f) => key(f.k, f.i, f.v)).filter((k) => !needed.has(k));
       if (!open.length) break;
       const kk = open[o === 0 ? open.length - 1 : o === 1 ? 0 : rnd(open.length)];
       forbid.add(kk);
       const t = run(P, st, hyp, forbid, 80, contr);
-      if (t.ok) r = t; else { forbid.delete(kk); needed.add(kk); }
+      if (t.ok) {
+        if (monotone) {
+          const ts = scoreRun(t, forbid);
+          if (ts.cost <= curCost) { r = t; curCost = ts.cost; if (ts.cost < best.cost) best = ts; }
+          else { forbid.delete(kk); needed.add(kk); }
+        } else {
+          r = t;
+        }
+      } else {
+        forbid.delete(kk); needed.add(kk);
+      }
     }
-    const facts = [...new Map(r.facts.map((f) => [key(f.k, f.i, f.v), f])).values()];     // a line forced from both ends counts once
-    const nE = facts.filter((f) => f.k === 'e').length, nB = facts.filter((f) => f.k === 'c' && f.v === SHADED).length, nD = facts.filter((f) => f.k === 'c' && f.v === LOOP).length;
-    const cost = IMAGINE_COST({ nE, nB, nD });
-    if (!best || cost < best.cost) best = { cost, pr: { raw: first.facts.length, n: facts.length, nE, nB, nD, steps: r.steps, facts, forbid: [...forbid] } };
+    const cand = scoreRun(r, forbid);
+    if (cand.cost < best.cost) best = cand;
   }
   return best.pr;
 }
@@ -389,23 +645,33 @@ export function bestImagine(P, st, { maxCand = MAX_CAND, maxRaw = MAX_RAW } = {}
       else if (r.areaState) pending.push({ cell: i, pol, state: r.areaState });
     }
   }
-  // The candidates are taken easy ones first and only the first maxCand are priced, so an area argument (cut off, odd open ends) is only looked for
-  // when there are fewer easy chains than that.
-  if (cands.length < maxCand) {
+  const consider = (list, limit) => {
+    list.sort((a, b) => a.area - b.area || a.rawE - b.rawE || a.raw - b.raw || (a.pol === SHADED ? -1 : 1));
+    for (const c of list.slice(0, limit)) {
+      const pr = pruned(P, st, [['c', c.cell, c.pol]], c.area ? fullContradiction : undefined);
+      if (!pr) continue;
+      const cost = pr.cls.cost;
+      const area = !!(pr.cls.broke && pr.cls.broke.kind === 'area');
+      if (!best || cost < best.cost || (cost === best.cost && c.pol === SHADED && best.pol !== SHADED)) {
+        best = { cell: c.cell, pol: c.pol, cost, pr, area, cls: pr.cls, cands: cands.length };
+      }
+    }
+  };
+  let best = null;
+  consider(cands, maxCand);
+  // Check area contradictions (cut-off / odd open ends) whenever fewer than maxCand easy chains existed OR the best easy chain is Expert
+  // (so a compact Hard parity/chokepoint area contradiction beats a tangled Expert supposition chain).
+  if (pending.length && (cands.length < maxCand || !best || best.cls.tier === 'Expert')) {
+    const areaCands = [];
     for (const q of pending) {
       if (!fullContradiction(P, q.state)) continue;
       const r = scan(P, st, [['c', q.cell, q.pol]], maxRaw, AREA_FACTS, false, true);
-      if (r && r.ok) cands.push({ cell: q.cell, pol: q.pol, area: true, rawE: r.facts.filter((f) => f.k === 'e').length, raw: r.facts.length });
+      if (r && r.ok) areaCands.push({ cell: q.cell, pol: q.pol, area: true, rawE: r.facts.filter((f) => f.k === 'e').length, raw: r.facts.length });
     }
-  }
-  cands.sort((a, b) => a.area - b.area || a.rawE - b.rawE || a.raw - b.raw || (a.pol === SHADED ? -1 : 1));
-  let best = null;
-  for (const c of cands.slice(0, maxCand)) {
-    const pen = c.area ? AREA_PENALTY : 0;
-    const pr = pruned(P, st, [['c', c.cell, c.pol]], c.area ? fullContradiction : undefined);
-    if (!pr) continue;
-    const cost = IMAGINE_COST(pr) + pen;
-    if (!best || cost < best.cost || (cost === best.cost && c.pol === SHADED && best.pol !== SHADED)) best = { cell: c.cell, pol: c.pol, cost, pr, area: c.area, cands: cands.length };
+    if (areaCands.length) {
+      cands.push(...areaCands);
+      consider(areaCands, maxCand);
+    }
   }
   return best;
 }

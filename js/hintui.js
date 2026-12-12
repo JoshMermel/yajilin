@@ -4,7 +4,7 @@ import { describeHexStep } from './hexhint.js';
 import { runHintTask } from './hintwork.js';
 import { makeHintRunner } from './hintrunner.js';
 import { promoteHint } from './hintstep.js';
-import { explainStep, ROLES, KEYED_ROLES, ruleName } from './explain.js';
+import { explainStep, ROLES, KEYED_ROLES, ruleName, nudgeRuleName } from './explain.js';
 import { $ } from './dom.js';
 import { toast, retireToast, holdToast } from './toast.js';
 
@@ -21,7 +21,7 @@ export function nudgeOf(roles = {}, marks = []) {
   if (!shown.clue.length && !shown.range.length && !shown.path.length && !shown.focus.length) shown.focus = [...new Set(marks)];
   const n = shown.focus.length, parts = [];
   if (shown.clue.length) parts.push(shown.clue.length === 1 ? 'the highlighted clue' : 'the highlighted clues');
-  if (shown.range.length) parts.push(shown.clue.length === 1 ? 'the cells it counts' : 'the cells they count');
+  if (shown.range.length) parts.push(shown.clue.length === 0 ? 'the tinted area' : shown.clue.length === 1 ? 'the cells it counts' : 'the cells they count');
   if (shown.path.length) parts.push('the ends of the path');
   if (n) parts.push(n === 1 ? 'the ringed cell' : 'the ringed cells');
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
@@ -154,21 +154,40 @@ export function setupHint({ state, board, analyse, solutionOf }) {
     t.classList.add('hint');
     t.replaceChildren();
     const line = (cls, text) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = text; t.appendChild(d); };
-    const legend = (roles, chain = [], imagined = null) => {
+    const legend = (roles, chain = [], imagined = null, segOn = [], segOff = []) => {
       const used = KEYED_ROLES.filter((r) => (roles[r] || []).length);
-      const forced = chain.length || (imagined && (imagined.shaded.length || imagined.loop.length));
-      if (!used.length && !forced) return;
+      const hasChain = chain.length > 0;
+      const hasImagCells = !!(imagined && (imagined.shaded.length || imagined.loop.length));
+      if (!used.length && !hasChain && !hasImagCells) return;
       const d = document.createElement('div');
       d.className = 'hint-legend';
       for (const r of used) {
         const span = document.createElement('span');
         const chip = document.createElement('span');
-        chip.className = 'chip';
-        chip.style.background = r === 'problem' ? 'repeating-linear-gradient(45deg, var(--hint-problem) 0 2px, transparent 2px 4px)' : `var(--hint-${r})`;
+        chip.className = r === 'problem' ? 'chip chip--problem' : 'chip';
+        if (r !== 'problem') chip.style.background = `var(--hint-${r})`;
         span.append(chip, ROLES[r]);
         d.appendChild(span);
       }
-      if (forced) {     // what the imagined move would force: lines, boxes and dots, all in the problem colour (dashed)
+      if (hasChain) {
+        const span = document.createElement('span'), chip = document.createElement('span');
+        chip.className = 'chip chip--chain';
+        span.append(chip, 'imagined path');
+        d.appendChild(span);
+        if (segOn.length) {
+          const s2 = document.createElement('span'), c2 = document.createElement('span');
+          c2.className = 'chip chip--draw';
+          s2.append(c2, 'draw');
+          d.appendChild(s2);
+        }
+        if (segOff.length) {
+          const s3 = document.createElement('span'), c3 = document.createElement('span');
+          c3.className = 'chip chip--cross'; c3.textContent = '✕';
+          s3.append(c3, 'cross out');
+          d.appendChild(s3);
+        }
+      }
+      if (hasImagCells) {
         const span = document.createElement('span'), chip = document.createElement('span');
         chip.className = 'chip'; chip.style.background = 'transparent'; chip.style.border = '2px dashed var(--hint-problem)';
         span.append(chip, 'what it would force');
@@ -188,7 +207,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
         const s = h.step;
         roles = s.explain && s.explain.roles ? { ...s.explain.roles, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [] };
         marks = [...s.shaded, ...s.loop, ...s.segOn.flatMap((x) => [P.edgeA[x], P.edgeB[x]])];
-        title = ruleName(s.kind === 'rule' ? s.rule : s.kind);
+        title = nudgeRuleName(s.kind === 'rule' ? s.rule : s.kind);
       } else {
         const f = h.res.firings[h.idx];
         const e = explainStep(P, { rule: h.res.rule, tier: h.res.tier, weight: h.res.weight, sets: f.sets, info: f.info }, h.st);
@@ -221,7 +240,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       } else {
         line('', describeHexStep(s, name));
       }
-      legend(overlay.roles, s.chain, imag);
+      legend(overlay.roles, s.chain, imag, s.segOn, []);
     } else if (h.kind === 'stuck') {
       overlay = { undecided: h.undecided };
       line('hint-meta', 'stuck');
@@ -238,7 +257,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
         const shown = p.reliesTexts.slice(-2);
         line('hint-more', `Relies on: ${shown.join(' ')}${p.reliesTexts.length > shown.length ? ` (and ${p.reliesTexts.length - shown.length} more)` : ''}`);
       }
-      legend(p.roles, p.chain, p.imagined);
+      legend(p.roles, p.chain, p.imagined, e.targets.segOn, p.segOff);
       if (h.res.firings.length > 1) line('hint-more', `${h.idx + 1} of ${h.res.firings.length} steps${p.promoted ? '' : ' of this rule'}; press Hint for the next.`);
     }
     t.hidden = false;

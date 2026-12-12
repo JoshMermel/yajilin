@@ -244,10 +244,24 @@ export class Board {
       for (const x of hint.segOn || []) {
         const [x1, y1, x2, y2] = seg(x);
         const len = Math.hypot(x2 - x1, y2 - y1), k = (S * 0.3) / len;
-        g += `<line class="ghost-seg" stroke-width="${S * 0.12}" x1="${x1 + (x2 - x1) * k}" y1="${y1 + (y2 - y1) * k}" x2="${x2 - (x2 - x1) * k}" y2="${y2 - (y2 - y1) * k}"/>`;
+        const gx1 = x1 + (x2 - x1) * k, gy1 = y1 + (y2 - y1) * k, gx2 = x2 - (x2 - x1) * k, gy2 = y2 - (y2 - y1) * k;
+        g += `<line class="ghost-seg-halo" stroke-width="${S * 0.21}" x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}"/>`;
+        g += `<line class="ghost-seg" stroke-width="${S * 0.14}" x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}"/>`;
       }
-      // the lines an imagined box would force (Hint's lookahead steps): the whole segment, dashed, under the ghost marks
-      for (const x of hint.chain || []) { const [x1, y1, x2, y2] = seg(x); g += `<line class="chain-seg" stroke-width="${S * 0.1}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }
+      // the lines an imagined move would force (Hint's lookahead steps): thin dotted orange under the ghost marks
+      for (const x of hint.chain || []) { const [x1, y1, x2, y2] = seg(x); g += `<line class="chain-seg" stroke-width="${S * 0.09}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }
+      // re-draw ONLY the existing player dots touched by the hint overlay so they stay visible through tints/chains without changing unrelated dots
+      const touched = new Set();
+      for (const r of ['range', 'clue', 'path', 'problem', 'focus']) for (const i of roles[r] || []) touched.add(i);
+      for (const x of [...(hint.chain || []), ...(hint.segOn || []), ...(hint.segOff || [])]) {
+        const a = x >> 1, b = (x & 1) ? a + P.cols : a + 1;
+        touched.add(a); touched.add(b);
+      }
+      for (const i of touched) {
+        if (marks.cells[i] === 2 && deg[i] === 0) {
+          g += `<circle class="dot-hint${marks.auto && marks.auto[i] ? ' auto' : ''}" cx="${cx(i % P.cols)}" cy="${cy((i / P.cols) | 0)}" r="${S * 0.068}"/>`;
+        }
+      }
       for (const x of hint.segOff || []) {
         const [x1, y1, x2, y2] = seg(x), mx = (x1 + x2) / 2, my = (y1 + y2) / 2, d = S * 0.17;
         const path = `M${mx - d} ${my - d} L${mx + d} ${my + d} M${mx - d} ${my + d} L${mx + d} ${my - d}`;
@@ -383,10 +397,23 @@ export class Board {
       for (const i of hint.loop || []) { const [x, y] = ctr(i); g += `<circle class="ghost-dot" cx="${x}" cy="${y}" r="${S * 0.1}"/>`; }
       for (const i of (hint.imagined && hint.imagined.shaded) || []) g += `<polygon class="imag-shade" stroke-linejoin="round" points="${points(i, 0.5)}"/>`;
       for (const i of (hint.imagined && hint.imagined.loop) || []) { const [x, y] = ctr(i); g += `<circle class="imag-dot" cx="${x}" cy="${y}" r="${S * 0.1}"/>`; }
-      for (const x of hint.chain || []) { const [x1, y1, x2, y2] = seg(x); g += `<line class="chain-seg" stroke-width="${S * 0.1}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }
+      for (const x of hint.chain || []) { const [x1, y1, x2, y2] = seg(x); g += `<line class="chain-seg" stroke-width="${S * 0.09}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }
+      const touched = new Set();
+      for (const r of ['range', 'clue', 'path', 'problem', 'focus']) for (const i of roles[r] || []) touched.add(i);
+      for (const x of [...(hint.chain || []), ...(hint.segOn || []), ...(hint.segOff || [])]) {
+        touched.add(P.edgeA[x]); touched.add(P.edgeB[x]);
+      }
+      for (const i of touched) {
+        if (marks.cells[i] === 2 && deg[i] === 0) {
+          const [x, y] = ctr(i);
+          g += `<circle class="dot-hint${marks.auto && marks.auto[i] ? ' auto' : ''}" cx="${x}" cy="${y}" r="${S * 0.068}"/>`;
+        }
+      }
       for (const x of hint.segOn || []) {                                      // ghost segments stop short of the centres, so a dot or box in the cell stays visible
         const [x1, y1, x2, y2] = seg(x), k = (S * 0.3) / Math.hypot(x2 - x1, y2 - y1);
-        g += `<line class="ghost-seg" stroke-width="${S * 0.12}" x1="${x1 + (x2 - x1) * k}" y1="${y1 + (y2 - y1) * k}" x2="${x2 - (x2 - x1) * k}" y2="${y2 - (y2 - y1) * k}"/>`;
+        const gx1 = x1 + (x2 - x1) * k, gy1 = y1 + (y2 - y1) * k, gx2 = x2 - (x2 - x1) * k, gy2 = y2 - (y2 - y1) * k;
+        g += `<line class="ghost-seg-halo" stroke-width="${S * 0.21}" x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}"/>`;
+        g += `<line class="ghost-seg" stroke-width="${S * 0.14}" x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}"/>`;
       }
       for (const i of hint.wrongCells || []) g += `<polygon class="wrong" stroke-linejoin="round" points="${points(i, 0.92)}"/>`;
       for (const x of hint.wrongEdges || []) { const [x1, y1, x2, y2] = seg(x); g += `<line class="wrong-seg" stroke-width="${S * 0.2}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }

@@ -146,16 +146,16 @@ test('promoteHint: promotes a harder silent segment lookahead feeding a Beginner
   const p = promoteHint(e, taskRes.relies[0]);
 
   assert.equal(p.promoted, true);
-  assert.equal(p.nudgeTitle, 'A line would force lines · Medium');
+  assert.equal(p.nudgeTitle, 'Line lookahead · Medium');
   assert.equal(p.title, 'A line would force lines → Dead end · Medium');
   assert.deepEqual(nudgeOf(p.nudgeRoles, [idx('E7')]).roles.focus.slice().sort((a, b) => a - b), [idx('E7'), idx('E8')].sort((a, b) => a - b));
   assert.equal(nudgeOf(p.nudgeRoles, [idx('E7')]).roles.problem, undefined, 'nudge does not spoil where it breaks');
   assert.deepEqual(p.roles.focus, [idx('E7')]);
   assert.deepEqual(p.roles.problem, [idx('D8')]);
-  assert.ok(p.chain.includes(edge('E7', 'E8')), 'hypothetical edge is drawn dashed');
-  assert.ok(p.chain.includes(edge('D7', 'E7')), 'forced edge is drawn dashed');
-  assert.deepEqual(p.segOff, [], 'no red X drawn on top of the dashed hypothetical line');
-  assert.match(p.text, /^A line between E7 and E8 would force lines \(dashed\) that leave D8 with just one way out, so there is no line between them\. Then E7 has fewer than two ways out/);
+  assert.ok(p.chain.includes(edge('E7', 'E8')), 'hypothetical edge is drawn dotted');
+  assert.ok(p.chain.includes(edge('D7', 'E7')), 'forced edge is drawn dotted');
+  assert.deepEqual(p.segOff, [], 'no red X drawn on top of the dotted hypothetical line');
+  assert.match(p.text, /^A line between E7 and E8 would force lines \(dotted\) that (?:leave D8 with just one way out|fill .+, leaving D8 with just one way out), so there is no line between E7 and E8\. Then E7 has fewer than two ways out/);
   assert.deepEqual(p.reliesTexts, []);
 });
 

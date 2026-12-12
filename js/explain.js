@@ -1,8 +1,8 @@
 // Turns a step of the human-style solver (see rating.js) into something the Hint button can show:
 // a sentence, the cells to look at (each with a role, so the board can color them differently) and the marks the step makes.
 import { SHADED, LOOP, CLUE, E_ON, E_OFF, E_UNKNOWN, edgeCells, colName, cloneState } from './logic.js';
-import { ruleLabel, followLines, boxProof, hypothesisProof, roomGroups, contradiction, oddOpenEnds, chokepointCheck } from './rating.js';
-import { replayImagine } from './imagine.js';
+import { ruleLabel, followLines, boxProof, hypothesisProof, roomGroups, contradiction, oddOpenEnds, oddOpenGroup, chokepointCheck, balanceDetail } from './rating.js';
+import { replayImagine, groupImagineFacts, isFoldedAtomicUnit0 } from './imagine.js';
 
 const ARROWS = ['↑', '→', '↓', '←', '↗', '↘', '↙', '↖'];
 /** A cell's name like a spreadsheet's: column letter, then row number (E3). */
@@ -34,16 +34,32 @@ const RULE_NAMES = {
   shadedNeighbor: 'Boxes never touch', clueDone: 'Clue has all its boxes', clueFull: 'Clue needs every open cell', clueTight: 'Clue fits exactly', regionTight: 'Region fits exactly',
   rangeSameOne: 'Two clues, one way', rangeSame: 'Two clues, one way', rangeFacingKnown: 'Two clues facing', rangeFacing: 'Two clues facing',
   deadEnd: 'Dead end', forcedExits: 'Only two ways out', tightCell: 'A box would strand a neighbour', noEarlyClose: 'No early close',
-  sameSegmentExits: 'Ends of one path', closingCell: 'Ends of one path', cluePlacements: 'Placing a clue\'s boxes', placementDeadEnd: 'Placing a clue\'s boxes',
+  sameSegmentExits: 'Ends of one path', closingCell: 'Ends of one path', closingNeighbor: 'Would close a mini-loop', cornerPinch: 'Corner pinch', cluePlacements: 'Placing a clue\'s boxes', placementDeadEnd: 'Placing a clue\'s boxes',
   regionBlocks: 'Region forces a dot', regionExit: 'Region limits ways out', regionLoopExit: 'Region forces a line', regionPairs: 'Two regions together',
   twoEndsJoin: 'Open ends of an area', pairedEnds: 'Open ends of an area', parityPocket: 'Odd open ends', parityForces: 'Odd open ends', crossingParity: 'Crossing a border',
-  colorBalance: 'Chessboard colours', chokepoint: 'Only one way in', chokepointArea: 'Only one way in',
+  colorBalance: 'Chessboard colors', chokepoint: 'Only one way in', chokepointArea: 'Only one way in',
   segmentForcesLines: 'A line would force lines', segmentClosesLoop: 'A line would close the loop', segmentStarvesClue: 'A line would starve a clue',
   boxStarvesClueByPlacements: 'A box would starve a clue', imagine: 'Imagine a move', imagineLong: 'Imagine a move (long)', imagineDeep: 'Imagine a move (very long)', tryCell: 'Trial and error', tryEdge: 'Trial and error', uniqueRoute: 'Only one solution',
   'arrow-done': 'Clue has all its boxes', 'arrow-full': 'Clue needs every open cell', 'next-to-box': 'Boxes never touch', 'no-room': 'Dead end', 'two-exits': 'Only two ways out', forced: 'Forced together',
   'region-tight': 'Region fits exactly', 'region-placements': 'Placing a region\'s boxes', 'region-blocks': 'Region forces a dot', 'region-exit': 'Region limits ways out', 'region-loop-exit': 'Region forces a line',
 };
 export const ruleName = (id) => RULE_NAMES[id] || id;
+
+/** Neutral stage-1 titles that never leak polarity (box vs dot) or move type (draw vs cross out). */
+const NUDGE_RULE_NAMES = {
+  tightCell: 'Check a neighbor',
+  cornerPinch: 'Check a corner',
+  closingNeighbor: 'Ends of one path',
+  regionBlocks: 'Placing a region\'s boxes',
+  regionLoopExit: 'Region limits ways out',
+  boxStarvesClueByPlacements: 'Lookahead on a clue',
+  segmentForcesLines: 'Line lookahead',
+  segmentClosesLoop: 'Line lookahead',
+  segmentStarvesClue: 'Line lookahead',
+  'region-blocks': 'Placing a region\'s boxes',
+  'region-loop-exit': 'Region limits ways out',
+};
+export const nudgeRuleName = (id) => NUDGE_RULE_NAMES[id] || ruleName(id);
 
 /** The cells a loop cell could still connect to, ignoring `ignore` (treated as shaded). Needs the solver position `st`. */
 function waysOut(P, st, i, ignore = -1) {
@@ -243,9 +259,14 @@ export function explainStep(P, step, st = null) {
       } else text = `${lead} ${onlyRoomFor(info.room)}. ${verdict}`;
       break;
     }
+    case 'cornerPinch':
+      role('focus', info.cell); role('problem', info.corner); role('range', info.a, info.b);
+      chain = info.edges || [];
+      text = `If ${N(info.cell)} were a box, both ${N(info.a)} and ${N(info.b)} would be dots with only two ways out, forcing both to connect to ${N(info.corner)} (dotted) — which already has a line, giving ${N(info.corner)} three lines. So ${N(info.cell)} must be a dot.`;
+      break;
     case 'closingNeighbor':
       role('focus', info.cell); role('problem', info.neighbor); role('path', info.a, info.b);
-      text = `A box at ${N(info.cell)} would leave ${N(info.neighbor)} with only two ways out, ${N(info.a)} and ${N(info.b)}, the ends of one path: using both would close the loop early.`;
+      text = `A box at ${N(info.cell)} would leave ${N(info.neighbor)} with only two ways out, ${N(info.a)} and ${N(info.b)}, the ends of one path: using both would close the loop early. So ${N(info.cell)} must be a dot.`;
       break;
     case 'pairedEnds':
     case 'twoEndsJoin': {
@@ -292,11 +313,11 @@ export function explainStep(P, step, st = null) {
         if (info.clue !== undefined) { role('clue', clueCell(P, info.clue)); role('range', P.rays[info.clue]); }
         else role('range', P.regionCells[info.region]);
         const who = info.clue !== undefined ? `the ${clueName(P, info.clue)}` : 'the marked region';
-        text = `Colour the board like a chessboard. The loop alternates colours, so light boxes minus dark boxes stays fixed across the board. With the other regions counted, only some colour placements remain for ${who}. ${verdict}`;
+        text = `Color the board like a chessboard. The loop alternates colors, so light boxes minus dark boxes stays fixed across the board. With the other regions counted, only some color placements remain for ${who}. ${verdict}`;
         break;
       }
       role('range', info.cells);
-      text = `Colour the board like a chessboard. The loop alternates colours, so it uses as many light cells as dark ones. ${P.regional ? 'With the region numbers, that' : 'That'} fixes how many boxes each colour holds: light ${boxes([info.range[0] + info.diff, info.range[1] + info.diff])}, dark ${boxes(info.range)}. ${verdict}`;
+      text = `Color the board like a chessboard. The loop alternates colors, so it uses as many light cells as dark ones. ${P.regional ? 'With the region numbers, that' : 'That'} fixes how many boxes each color holds: light ${boxes([info.range[0] + info.diff, info.range[1] + info.diff])}, dark ${boxes(info.range)}. ${verdict}`;
       break;
     }
     case 'regionPairs': {
@@ -415,19 +436,28 @@ export function explainStep(P, step, st = null) {
     case 'segmentForcesLines':
     case 'segmentClosesLoop': {
       const [a, b] = edgeCells(P, info.edge); role('focus', a, b); role('problem', info.stranded);
-      if (st) {                                              // the lines the assumption forces that the contradiction needs, drawn dashed so the player can follow them
+      let s2 = null, bad = info.stranded;
+      if (st) {                                              // the lines the assumption forces that the contradiction needs, drawn dotted so the player can follow them
         const pr = hypothesisProof(P, st, [['e', info.edge, info.assumed === 'off' ? E_OFF : E_ON]]);
-        if (pr) chain = pr.edges.filter((x) => x !== info.edge);
+        if (pr) { chain = pr.edges.filter((x) => x !== info.edge); s2 = pr.s2; bad = pr.bad; }
         else {
-          const s2 = cloneState(st); s2.e[info.edge] = info.assumed === 'off' ? E_OFF : E_ON; followLines(P, s2);
+          s2 = cloneState(st); s2.e[info.edge] = info.assumed === 'off' ? E_OFF : E_ON; bad = followLines(P, s2);
           for (let x = 0; x < P.numEdges; x++) if (s2.e[x] === E_ON && st.e[x] !== E_ON && x !== info.edge) chain.push(x);
         }
       }
-      const dashed = chain.length ? ' (dashed)' : '';
+      const dotted = chain.length ? ' (dotted)' : '';
       const closes = rule === 'segmentClosesLoop';
+      const filled = (s2 && !closes && bad >= 0 ? filledNeighbours(P, st, s2, bad) : [])
+        .filter((j) => !(info.assumed === 'off' && ((bad === a && j === b) || (bad === b && j === a))));
+      let outcome = segmentResult(P, st, info, closes);
+      if (filled.length) {
+        const failTail = failureAt(P, s2, bad).replace(/^leave \S+ with /, 'with ');
+        outcome = `fill ${andList(filled.map(N))}, leaving ${N(bad)} ${failTail}`;
+      }
+      const green = chain.length ? ' (green)' : '';
       text = info.assumed === 'off'
-        ? `Without a line between ${N(a)} and ${N(b)}, the forced lines${dashed} would ${segmentResult(P, st, info, closes)}. So the loop runs between them.`
-        : `A line between ${N(a)} and ${N(b)} would force lines${dashed} that ${segmentResult(P, st, info, closes)}. So there is no line between them.`;
+        ? `Without a line between ${N(a)} and ${N(b)}, the forced lines${dotted} would ${outcome}. So the loop must run between ${N(a)} and ${N(b)}${green}.`
+        : `A line between ${N(a)} and ${N(b)} would force lines${dotted} that ${outcome}. So there is no line between ${N(a)} and ${N(b)}.`;
       break;
     }
     case 'parityForces':
@@ -437,12 +467,12 @@ export function explainStep(P, step, st = null) {
       const odd = `${plural(k, 'open end')} (purple), which can't be paired up`;
       if (info.cell !== undefined) {
         role('focus', info.cell);
-        text = `A box at ${N(info.cell)} would cut off ${rule === 'parityPocket' ? `a small pocket (${plural(info.area, 'cell')}, tinted)` : 'an area'} with ${odd}. So ${N(info.cell)} is a dot.`;
+        text = `A box at ${N(info.cell)} would cut off ${rule === 'parityPocket' ? `a small pocket (${plural(info.area, 'cell')}, tinted)` : 'an area'} with ${odd}. So ${N(info.cell)} must be a dot.`;
       } else {
         const [a, b] = edgeCells(P, info.edge); role('focus', a, b);
         text = info.assumed === 'off'
-          ? `Without a line between ${N(a)} and ${N(b)}, an area would be cut off with ${odd}. So the loop runs between them.`
-          : `A line between ${N(a)} and ${N(b)} would cut off an area with ${odd}. So there is no line between them.`;
+          ? `Without a line between ${N(a)} and ${N(b)}, an area would be cut off with ${odd}. So the loop must run between ${N(a)} and ${N(b)}.`
+          : `A line between ${N(a)} and ${N(b)} would cut off an area with ${odd}. So there is no line between ${N(a)} and ${N(b)}.`;
       }
       break;
     }
@@ -453,7 +483,7 @@ export function explainStep(P, step, st = null) {
       role('range', cells);
       const [a, b] = edgeCells(P, info.edge); role('path', a, b);
       const what = `${colName(c0)}${r0 + 1} to ${colName(c1)}${r1 + 1}`;
-      text = `The loop crosses the edge of the rectangle ${what} an even number of times. ${plural(info.crossings, 'crossing')} ${info.crossings === 1 ? 'is' : 'are'} drawn and only the one between ${N(a)} and ${N(b)} is undecided, so ${info.value === E_ON ? 'there is a line there' : 'there is no line there'}.`;
+      text = `The loop crosses the edge of the rectangle ${what} an even number of times. ${plural(info.crossings, 'crossing')} ${info.crossings === 1 ? 'is' : 'are'} drawn and only the one between ${N(a)} and ${N(b)} is undecided, so ${info.value === E_ON ? `the loop must run between ${N(a)} and ${N(b)}` : `there is no line between ${N(a)} and ${N(b)}`}.`;
       break;
     }
     case 'segmentStarvesClue': {
@@ -466,74 +496,189 @@ export function explainStep(P, step, st = null) {
       }
       const what = info.assumed === 'off' ? `Without a line between ${N(a)} and ${N(b)}, the forced lines` : `A line between ${N(a)} and ${N(b)} would force lines that`;
       const more = plural(info.need, 'more box', 'more boxes');
-      text = `${what} ${info.assumed === 'off' ? 'would leave' : 'leave'} the ${clueName(P, k)} short of room: it would still need ${more}, but ${onlyRoomFor(info.room)}. So there is ${info.assumed === 'off' ? 'a line' : 'no line'} there.`;
+      text = `${what} ${info.assumed === 'off' ? 'would leave' : 'leave'} the ${clueName(P, k)} short of room: it would still need ${more}, but ${onlyRoomFor(info.room)}. So ${info.assumed === 'off' ? `the loop must run between ${N(a)} and ${N(b)}` : `there is no line between ${N(a)} and ${N(b)}`}.`;
       break;
     }
     case 'chokepoint':
     case 'chokepointArea': {
       role('range', info.part);
       if (info.cut >= 0) role('problem', info.cut);
-      const move = info.cell !== undefined ? `A box at ${N(info.cell)}` : info.assumed === 'off' ? `Without a line between ${edgeName(info.edge)}` : `A line between ${edgeName(info.edge)}`;
+      if (info.samePath && info.trapEnds?.length) role('path', ...info.trapEnds);
       if (info.cell !== undefined) role('focus', info.cell); else { const [a, b] = edgeCells(P, info.edge); role('focus', a, b); }
+      const subj = info.cell !== undefined ? `A box at ${N(info.cell)}` : info.assumed === 'off' ? `Without a line between ${edgeName(info.edge)}` : `A line between ${edgeName(info.edge)}`;
       const area = rule === 'chokepoint' ? `the marked area (${plural(info.part.length, 'cell')})` : `a large area (${plural(info.part.length, 'cell')}, marked)`;
-      const result = info.cell !== undefined ? `So ${N(info.cell)} is a dot.` : info.assumed === 'off' ? 'So the line is there.' : 'So there is no line there.';
-      text = info.cut >= 0
-        ? `${move}, ${area} could only be reached through ${N(info.cut)}. It holds loop cells, and a loop cannot go in and come back out through one cell. ${result}`
-        : `${move}, ${area} would be cut off from the rest of the board, yet it holds loop cells. ${result}`;
-      if (info.cell !== undefined) text = text.replace(/^A box at (\S+), /, 'With a box at $1, ');
+      const result = info.cell !== undefined
+        ? `So ${N(info.cell)} must be a dot.`
+        : info.assumed === 'off'
+          ? `So the loop must run between ${edgeName(info.edge)}.`
+          : `So there is no line between ${edgeName(info.edge)}.`;
+      if (info.cut >= 0 && info.samePath === 'cutEnd' && info.trapEnds?.length) {
+        text = info.assumed === 'off'
+          ? `${subj}, open end ${N(info.trapEnds[0])} would be trapped behind ${N(info.cut)} — the other end of its own path — forcing a mini-loop. ${result}`
+          : `${subj} traps open end ${N(info.trapEnds[0])} behind ${N(info.cut)} — the other end of its own path — forcing a mini-loop. ${result}`;
+      } else if (info.cut >= 0 && info.samePath === 'bothInPart' && info.trapEnds?.length >= 2) {
+        text = info.assumed === 'off'
+          ? `${subj}, both ends of a path (${N(info.trapEnds[0])} and ${N(info.trapEnds[1])}) would be trapped behind ${N(info.cut)}, forcing a mini-loop. ${result}`
+          : `${subj} traps both ends of a path (${N(info.trapEnds[0])} and ${N(info.trapEnds[1])}) behind ${N(info.cut)}, forcing a mini-loop. ${result}`;
+      } else if (info.cut >= 0) {
+        const prefix = info.cell !== undefined ? `With a box at ${N(info.cell)}, ` : `${subj}, `;
+        text = `${prefix}${area} only touches the rest of the board at ${N(info.cut)} — not enough exits for a single loop to enter and leave. ${result}`;
+      } else {
+        const prefix = info.cell !== undefined ? `With a box at ${N(info.cell)}, ` : `${subj}, `;
+        text = `${prefix}${area} would be cut off from the rest of the board, yet it holds loop cells. ${result}`;
+      }
       break;
     }
     case 'imagine':
     case 'imagineLong':
     case 'imagineDeep': {
-      // An imagined box or dot, followed by the easy rules until something breaks (js/imagine.js). The chain is told step by step from the pruned facts.
+      // An imagined box or dot, followed by the easy rules until something breaks (js/imagine.js).
+      // Connected forcedExits runs collapse into a single channel sentence; atomic step-0 reactions fold into the opening clause.
       role('focus', info.cell);
       const box = info.hyp === 'box';
-      const verdict = `So ${N(info.cell)} is a ${box ? 'dot' : 'box'}.`;
-      if (!st) { text = `${box ? 'A box' : 'A dot'} at ${N(info.cell)} would lead, by easy steps, to a contradiction. ${verdict}`; break; }
+      const hypPol = box ? SHADED : LOOP;
+      const verdict = `So ${N(info.cell)} must be ${box ? 'a dot' : 'a box'}.`;
+      if (!st) { text = `If ${N(info.cell)} were ${box ? 'a box' : 'a dot'}, easy steps would reach a contradiction. ${verdict}`; break; }
       const rp = replayImagine(P, st, info);
       const list = (xs) => (xs.length > 2 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs.join(' and '));
+      const units = groupImagineFacts(P, rp.facts);
+      const folded0 = isFoldedAtomicUnit0(P, info.cell, hypPol, units[0]);
       const said = [], dotted = new Set(), boxed = new Set();
-      let saidLines = false;
       chain = info.facts.filter((f) => f.k === 'e' && f.v === E_ON).map((f) => f.i).sort((a, b) => a - b);
-      for (const n of new Set(rp.facts.map((f) => f.step))) {
-        const fs = rp.facts.filter((f) => f.step === n);
-        const rule = fs[0].rule;
-        const cellsOf = (v) => [...new Set(fs.filter((f) => f.k === 'c' && f.v === v).map((f) => f.i))];
-        const byClue = (v) => { const m = new Map(); for (const f of fs) if (f.k === 'c' && f.v === v && f.clue !== undefined) m.set(f.clue, [...(m.get(f.clue) || []), f.i]); return [...m]; };   // the clue each fact came from
-        if (rule === 'shadedNeighbor') {
-          const dots = cellsOf(LOOP).filter((i) => !dotted.has(i)); dots.forEach((i) => dotted.add(i));
-          if (dots.length) said.push(`${list(dots.map(N))} would be ${dots.length === 1 ? 'a dot' : 'dots'}, since boxes never touch`);
-        } else if (rule === 'clueDone') {
-          for (const [k, cs] of byClue(LOOP)) {
-            cs.forEach((i) => dotted.add(i)); role('clue', clueCell(P, k)); role('range', P.rays[k]);
-            said.push(`the ${clueName(P, k)} would have all its boxes, so the rest of its ${P.clues[k].region ? 'region' : 'line'} would be dots`);
-          }
-        } else if (rule === 'clueFull' || rule === 'clueTight') {
-          for (const [k, cs] of byClue(SHADED)) {
-            const bs = [...new Set(cs)].filter((i) => !boxed.has(i)); bs.forEach((i) => boxed.add(i));
-            role('clue', clueCell(P, k)); role('range', P.rays[k]);
-            if (bs.length) said.push(`the ${clueName(P, k)} would need ${bs.length === 1 ? `a box at ${N(bs[0])}` : `boxes at ${list(bs.map(N))}`}`);
-          }
-        } else if (rule === 'deadEnd') {
-          const bs = cellsOf(SHADED).filter((i) => !boxed.has(i)); bs.forEach((i) => boxed.add(i));
-          if (bs.length) said.push(`${list(bs.map(N))} would be left with fewer than two ways out, so ${bs.length === 1 ? 'a box' : 'boxes'}`);
-        } else if (rule === 'forcedExits' && !saidLines && chain.length) {
-          saidLines = true; said.push('the lines that follow (dashed)');       // (said where the first forced line comes in the chain)
+
+      // Build opening clause (folding atomic step 0 when applicable)
+      let opener = `If ${N(info.cell)} were ${box ? 'a box' : 'a dot'}`;
+      let startIdx = 0;
+      if (folded0 && units.length) {
+        const u0 = units[0];
+        const cs0 = [...new Set(u0.facts.filter((f) => f.k === 'c').map((f) => f.i))];
+        if (u0.rule === 'shadedNeighbor') {
+          const ds = cs0.filter((i) => !dotted.has(i)); ds.forEach((i) => dotted.add(i));
+          if (ds.length) opener = `If ${N(info.cell)} were a box (making ${list(ds.map(N))} ${ds.length === 1 ? 'a dot' : 'dots'})`;
+          startIdx = 1;
+        } else if (u0.rule === 'clueFull') {
+          const bs = cs0.filter((i) => !boxed.has(i)); bs.forEach((i) => boxed.add(i));
+          role('clue', clueCell(P, u0.clue)); role('range', P.rays[u0.clue]);
+          if (bs.length) opener = `If ${N(info.cell)} were a dot, the ${clueName(P, u0.clue)} would need ${bs.length === 1 ? `a box at ${N(bs[0])}` : `boxes at ${list(bs.map(N))}`}`;
+          startIdx = 1;
+        } else if (u0.rule === 'clueDone') {
+          cs0.forEach((i) => dotted.add(i));
+          role('clue', clueCell(P, u0.clue)); role('range', P.rays[u0.clue]);
+          opener = `If ${N(info.cell)} were a box, the ${clueName(P, u0.clue)} would have all its boxes (making the rest of its ${P.clues[u0.clue].region ? 'region' : 'line'} dots)`;
+          startIdx = 1;
         }
       }
-      imagined = { shaded: [...boxed].filter((i) => i !== info.cell), loop: [...dotted].filter((i) => i !== info.cell) };      // (hatching is for where it breaks, below)
+
+      // Walk remaining units, collapsing truly vertex-connected forcedExits runs into one channel description
+      for (let idx = startIdx; idx < units.length; idx++) {
+        const u = units[idx];
+        const r = u.rule;
+        const cellsOf = (v) => [...new Set(u.facts.filter((f) => f.k === 'c' && f.v === v).map((f) => f.i))];
+        if (r === 'shadedNeighbor') {
+          const ds = cellsOf(LOOP).filter((i) => !dotted.has(i)); ds.forEach((i) => dotted.add(i));
+          if (ds.length) said.push(`${list(ds.map(N))} would be ${ds.length === 1 ? 'a dot' : 'dots'} (boxes never touch)`);
+        } else if (r === 'clueDone') {
+          cellsOf(LOOP).forEach((i) => dotted.add(i));
+          role('clue', clueCell(P, u.clue)); role('range', P.rays[u.clue]);
+          said.push(`the ${clueName(P, u.clue)} would have all its boxes, making the rest of its ${P.clues[u.clue].region ? 'region' : 'line'} dots`);
+        } else if (r === 'clueFull' || r === 'clueTight') {
+          const bs = cellsOf(SHADED).filter((i) => !boxed.has(i)); bs.forEach((i) => boxed.add(i));
+          role('clue', clueCell(P, u.clue)); role('range', P.rays[u.clue]);
+          if (bs.length) said.push(`the ${clueName(P, u.clue)} would need ${bs.length === 1 ? `a box at ${N(bs[0])}` : `boxes at ${list(bs.map(N))}`}`);
+        } else if (r === 'deadEnd') {
+          const bs = [];
+          for (;;) {
+            const cur = units[idx];
+            for (const f of cur.facts) {
+              if (f.k === 'c' && f.v === SHADED && !boxed.has(f.i)) { boxed.add(f.i); bs.push(f.i); }
+            }
+            if (idx + 1 < units.length && units[idx + 1].rule === 'deadEnd') { idx++; continue; }
+            break;
+          }
+          if (bs.length) said.push(`${list(bs.map(N))} would have fewer than two ways out, forcing ${bs.length === 1 ? 'a box' : 'boxes'}`);
+        } else if (r === 'forcedExits') {
+          // Collapse consecutive vertex-connected forcedExits into a single channel run
+          const runUnits = [u];
+          const edgesOf = (unit) => unit.facts.filter((f) => f.k === 'e' && f.v === E_ON).map((f) => f.i);
+          const channelEnds = new Set(edgesOf(u).flatMap((x) => edgeCells(P, x)));
+          while (idx + 1 < units.length && units[idx + 1].rule === 'forcedExits') {
+            const nxt = units[idx + 1];
+            const nxtEnds = edgesOf(nxt).flatMap((x) => edgeCells(P, x));
+            if (nxtEnds.some((v) => channelEnds.has(v))) {
+              runUnits.push(nxt);
+              for (const v of nxtEnds) channelEnds.add(v);
+              idx++;
+            } else {
+              break;
+            }
+          }
+          const runEdges = [...new Set(runUnits.flatMap(edgesOf))];
+          if (!runEdges.length) continue;
+          const deg = new Map();
+          for (const x of runEdges) {
+            const [a, b] = edgeCells(P, x);
+            deg.set(a, (deg.get(a) || 0) + 1);
+            deg.set(b, (deg.get(b) || 0) + 1);
+          }
+          const tips = [...deg.entries()].filter(([, d]) => d === 1).map(([c]) => c);
+          if (runEdges.length === 1) {
+            const [a, b] = edgeCells(P, runEdges[0]);
+            const from = u.src === b ? b : a, to = from === a ? b : a;
+            said.push(`a forced line runs from ${N(from)} to ${N(to)} (dotted)`);
+          } else if (tips.length === 2) {
+            const start = u.src !== undefined && tips.includes(u.src) ? u.src : tips[0];
+            const end = start === tips[0] ? tips[1] : tips[0];
+            said.push(`the forced channel from ${N(start)} runs to ${N(end)} (dotted)`);
+          } else {
+            said.push(`forced lines from ${N(u.src ?? edgeCells(P, runEdges[0])[0])} (dotted)`);
+          }
+        }
+      }
+
+      imagined = { shaded: [...boxed].filter((i) => i !== info.cell), loop: [...dotted].filter((i) => i !== info.cell) };
       let why = brokenAt(P, rp.state);
       if (info.area) {
-        const c = chokepointCheck(P, rp.state);
-        if (c && !why.cells.length && !why.ends) {
-          role('range', c.part); if (c.cut >= 0) role('problem', c.cut);
-          why = { text: c.cut >= 0 ? `${N(c.cut)} would be the only way into a part of the board (marked) that holds loop cells, and the loop cannot get in and back out through one cell` : 'a part of the board (marked) would be cut off from the rest of the loop' , cells: [] };
+        const g = oddOpenGroup(P, rp.state);
+        if (g) {
+          role('path', g.ends); role('range', g.cells);
+          why = { text: `an area (${plural(g.cells.length, 'cell')}, tinted) would be cut off with ${plural(g.ends.length, 'open end')} (purple), which can't be paired up`, cells: [] };
+        } else {
+          const c = chokepointCheck(P, rp.state);
+          if (c) {
+            role('range', c.part);
+            if (c.cut >= 0) role('problem', c.cut);
+            if (c.samePath && c.trapEnds?.length) role('path', ...c.trapEnds);
+            if (c.cut >= 0 && c.samePath === 'cutEnd' && c.trapEnds?.length) {
+              why = { text: `open end ${N(c.trapEnds[0])} would be trapped behind ${N(c.cut)} — the other end of its own path — forcing a mini-loop`, cells: [] };
+            } else if (c.cut >= 0 && c.samePath === 'bothInPart' && c.trapEnds?.length >= 2) {
+              why = { text: `both ends of a path (${N(c.trapEnds[0])} and ${N(c.trapEnds[1])}) would be trapped behind ${N(c.cut)}, forcing a mini-loop`, cells: [] };
+            } else if (c.cut >= 0) {
+              why = { text: `the marked area (${plural(c.part.length, 'cell')}) would only touch the rest of the board at ${N(c.cut)} — not enough exits for a single loop to enter and leave`, cells: [] };
+            } else {
+              why = { text: `the marked area (${plural(c.part.length, 'cell')}) would be cut off from the rest of the loop`, cells: [] };
+            }
+          } else if (P.regional && !why.cells.length && !why.ends) {
+            const bd = balanceDetail(P, rp.state);
+            if (bd && bd.kind === 'emptyRegion') {
+              if (bd.clue !== undefined) {
+                role('clue', clueCell(P, bd.clue)); role('range', P.rays[bd.clue]);
+                why = { text: `the ${clueName(P, bd.clue)} would have no way to fit its boxes without touching`, cells: [] };
+              } else {
+                role('range', P.regionCells[bd.region]);
+                why = { text: 'the marked region would have no valid way to place its boxes', cells: [] };
+              }
+            } else {
+              why = { text: 'coloring the board like a chessboard, the loop alternates colors and needs equal light and dark squares — so the remaining boxes across the regions could no longer leave the two colors balanced', cells: [] };
+            }
+          }
         }
       }
       if (why.cells) role('problem', ...why.cells);
       if (why.ends) role('path', ...why.ends);
-      text = `Imagine ${box ? 'a box' : 'a dot'} at ${N(info.cell)}${said.length ? `: ${said.join('; then ')}` : ''}, and then ${why.text}. ${verdict}`;
+      const sep = opener.includes(',') ? '; ' : ', ';
+      text = said.length
+        ? `${opener}${sep}${said.join('; then ')}; and then ${why.text}. ${verdict}`
+        : `${opener}${sep}${why.text}. ${verdict}`;
       break;
     }
     case 'tryCell':

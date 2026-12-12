@@ -185,7 +185,7 @@ export function explainImagine(P, base, assume, name) {
         if (newBoxes.length) lead = `${plural(newBoxes.length, 'Box', 'Boxes')} ${list(newBoxes.map(name))} ${plural(newBoxes.length, 'leaves', 'leave')} ${name(i)} with only two ways out (${list(wayNames)})`;
         else if (newFull.length) lead = `Filling ${list(newFull.map(name))} leaves ${name(i)} with only two ways out (${list(wayNames)})`;
         else lead = `${name(i)} has only two ways out (${list(wayNames)})`;
-        const linePart = newEdges.length >= 2 ? ', forcing lines to both (dashed)' : newEdges.length === 1 ? `, forcing a line to ${name(newEdges[0].w)} (dashed)` : '';
+        const linePart = newEdges.length >= 2 ? ', forcing lines to both (dotted)' : newEdges.length === 1 ? `, forcing a line to ${name(newEdges[0].w)} (dotted)` : '';
         const loopPart = putOnLoop.length ? ` — putting ${list(putOnLoop.map(name))} on the loop` : '';
         return `${lead}${linePart}${loopPart}.`;
       }

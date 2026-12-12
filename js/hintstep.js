@@ -6,7 +6,7 @@
 // working position and the search goes on, until it reaches a step that tells the player something to mark (a box, a dot, a
 // segment). The facts skipped on the way are returned; reliesOn then picks the ones a shown step really needs, so the toast can say so.
 import { nextSteps, applySets, RULES, TIERS } from './rating.js';
-import { explainStep, ruleName } from './explain.js';
+import { explainStep, ruleName, nudgeRuleName } from './explain.js';
 import { E_ON, E_UNKNOWN, cloneState } from './logic.js';
 
 /** Does this firing give the player something to mark? A box, a dot or a segment; not only "there is no segment here". */
@@ -59,8 +59,8 @@ export function reliesOn(P, st, rule, firing, background) {
 const CHAIN_PREREQ_RULES = new Set(['segmentForcesLines', 'segmentClosesLoop', 'segmentStarvesClue']);
 const tierRank = (tier) => TIERS.indexOf(tier);
 const uniq = (...lists) => [...new Set(lists.flat().filter((x) => x !== undefined && x !== null))];
-const lowerStart = (s) => (/^(?:The|A|An|In|Every|Some|Without|Boxes|Colour|With) /.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
-const stripDashed = (s) => s.replace(/ \(dashed\)/g, '');
+const lowerStart = (s) => (/^(?:The|A|An|In|Every|Some|Without|Boxes|Color|Colour|With) /.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+const stripDashed = (s) => s.replace(/ \((?:dashed|dotted)\)/g, '');
 
 /**
  * Does a silent prerequisite outrank the markable step that follows it?
@@ -85,11 +85,12 @@ export function promoteHint(e, used = []) {
     if (!lead || tierRank(b.tier) > tierRank(lead.tier) || (tierRank(b.tier) === tierRank(lead.tier) && b.weight >= lead.weight)) lead = b;
   }
   const baseTitle = `${ruleName(e.rule)} · ${e.tier}`;
+  const baseNudgeTitle = `${nudgeRuleName(e.rule)} · ${e.tier}`;
   if (!lead) {
     return {
       promoted: false,
       title: baseTitle,
-      nudgeTitle: baseTitle,
+      nudgeTitle: baseNudgeTitle,
       nudgeRoles: e.roles,
       text: e.text,
       roles: e.roles,
@@ -120,7 +121,7 @@ export function promoteHint(e, used = []) {
     promoted: true,
     lead,
     title,
-    nudgeTitle: `${ruleName(lead.rule)} · ${lead.tier}`,
+    nudgeTitle: `${nudgeRuleName(lead.rule)} · ${lead.tier}`,
     nudgeRoles: lead.roles || {},
     text: `${leadText} Then ${lowerStart(e.text)}`,
     roles,

@@ -64,11 +64,11 @@ test('an explained imagine step reads as a step-by-step story: it names the prem
         for (const i of [...im.shaded, ...im.loop]) assert.ok(st.cell[i] === 0 && !s.focus.includes(i), `imagined cell ${i} is undecided and not the focus`);
         if (/boxes never touch/.test(text)) assert.ok(im.loop.length > 0, 'the forced dots are shown');
         if (/becomes a box|become boxes/.test(text)) assert.ok(im.shaded.length > 0, 'the forced boxes are shown');
-        // Whenever the text says a cell forces lines to both exits (dashed), both exit edges must actually be in chain
+        // Whenever the text says a cell forces lines to both exits (dotted), both exit edges must actually be in chain
         for (const item of ex.items) {
-          if (/forcing lines to both \(dashed\)/.test(item)) {
+          if (/forcing lines to both \(dotted\)/.test(item)) {
             seenBoth++;
-            assert.ok(ex.chain.length >= 2, `both dashed lines drawn for: ${item}`);
+            assert.ok(ex.chain.length >= 2, `both dotted lines drawn for: ${item}`);
           }
         }
       }

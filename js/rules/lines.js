@@ -418,6 +418,51 @@ function nearChanges(P, st, probe) {
  * themselves are fine (no three lines, no stranded cell, the loop not closed: that is segmentForcesLines) but some clue's line is then left
  * without room for the boxes it still needs (lineRoom), the segment is the other way. info: { edge, assumed, clue, need, room }.
  */
+/**
+ * Corner pinch (2x2 shared-corner squeeze): if a box at `i` leaves both orthogonal neighbours `a` and `b` (sharing opposite corner `corner`)
+ * with only two remaining exits each, both would have to connect to `corner`. When `corner` already has a line leaving the 2x2, that would
+ * give `corner` three lines — so `i` must be a dot. Symmetric and purely local (no chain-order ambiguity).
+ */
+export function cornerPinch(P, st) {
+  const { rows, cols, N } = P;
+  const out = [];
+  const exitsWithout = (u, skip) => {
+    let n = 0;
+    for (let d = 0; d < 4; d++) {
+      const x = P.ed[u * 4 + d];
+      if (x < 0) continue;
+      const j = P.nb[u * 4 + d];
+      if (j === skip || st.e[x] === E_OFF || st.cell[j] === SHADED) continue;
+      if (st.e[x] !== E_ON && onCount(P, st, j) >= 2) continue;
+      n++;
+    }
+    return n;
+  };
+  for (let i = 0; i < N; i++) {
+    if (st.cell[i] !== UNKNOWN) continue;
+    const r = (i / cols) | 0, c = i % cols;
+    for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+      const a = (r + dr) * cols + c;
+      const b = r * cols + (c + dc);
+      const corner = nr * cols + nc;
+      if (st.cell[a] === CLUE || st.cell[a] === SHADED) continue;
+      if (st.cell[b] === CLUE || st.cell[b] === SHADED) continue;
+      if (st.cell[corner] === CLUE || st.cell[corner] === SHADED) continue;
+      if (onCount(P, st, corner) !== 1 || onCount(P, st, a) >= 2 || onCount(P, st, b) >= 2) continue;
+      const eac = 2 * Math.min(a, corner);           // a and corner share row nr
+      const ebc = 2 * Math.min(b, corner) + 1;       // b and corner share col nc
+      if (st.e[eac] !== E_UNKNOWN || st.e[ebc] !== E_UNKNOWN) continue;
+      if (exitsWithout(a, i) === 2 && exitsWithout(b, i) === 2) {
+        out.push(firing([setCell(i, LOOP)], { cell: i, a, b, corner, edges: [eac, ebc] }));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export function segmentStarvesClue(P, st) {
   const out = [];
   const clues = orthogonalClues(P);

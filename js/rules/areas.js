@@ -1,7 +1,7 @@
 // Rules about whole areas of the board: parity, colour balance and chokepoints.
 // Part of the human-style solver: the rule table and the solving loop are in ../rating.js.
 import { UNKNOWN, SHADED, LOOP, CLUE, E_UNKNOWN, E_ON, E_OFF, cloneState } from '../logic.js';
-import { oddOpenGroup, validEdge, firing, setCell, setEdge } from './position.js';
+import { oddOpenGroup, validEdge, firing, setCell, setEdge, components } from './position.js';
 import { touchesShaded, regionPlacements } from './ranges.js';
 
 /**
@@ -106,7 +106,7 @@ function regionBalance(P, st) {
     let fixedDiff = 0;
     for (const i of cells) if (st.cell[i] === SHADED) fixedDiff += color(i) === 0 ? 1 : -1;
     const rs = k !== undefined ? regionPlacements(P, st, cells, P.lo[k], P.hi[k]) : regionPlacements(P, st, cells, 0, cells.length);
-    if (rs && rs.empty) return { broken: true };
+    if (rs && rs.empty) return { broken: true, emptyRegion: g, emptyClue: k };
     if (!rs) {
       let lOpen = 0, dOpen = 0;
       for (const i of cells) if (st.cell[i] === UNKNOWN && !touchesShaded(P, st, i)) { if (color(i) === 0) lOpen++; else dOpen++; }
@@ -130,12 +130,22 @@ function regionBalance(P, st) {
   return { broken: false, D, info, sumMin, sumMax };
 }
 
-/** The chessboard balance cannot be met (a regional puzzle): part of the contradiction check, so trial and error knows it too. */
-export const balanceBroken = (P, st) => {
+/** Detailed chessboard-balance failure reason, or null if balance is still possible. */
+export function balanceDetail(P, st) {
   const b = balanceState(P, st);
-  if (b.lo > b.hi) return true;
-  return !!(P.regional && regionBalance(P, st).broken);
-};
+  if (b.lo > b.hi) return { kind: 'global' };
+  if (P.regional) {
+    const rb = regionBalance(P, st);
+    if (rb.broken) {
+      if (rb.emptyRegion !== undefined) return { kind: 'emptyRegion', region: rb.emptyRegion, clue: rb.emptyClue };
+      return { kind: 'regionBalance', D: rb.D, sumMin: rb.sumMin, sumMax: rb.sumMax };
+    }
+  }
+  return null;
+}
+
+/** The chessboard balance cannot be met (a regional puzzle): part of the contradiction check, so trial and error knows it too. */
+export const balanceBroken = (P, st) => balanceDetail(P, st) !== null;
 
 export function colorBalanceFirings(P, st) {
   const { light, dark, D, lo, hi } = balanceState(P, st);
@@ -270,6 +280,30 @@ export function chokepointCheck(P, st) {
     }
     sub[u] += sub[v]; size[u] += size[v];
   }
+  const annotate = (cut, part) => {
+    let samePath = null, trapEnds = [];
+    if (cut >= 0) {
+      const partEnds = part.filter((i) => onc[i] === 1);
+      if (partEnds.length) {
+        const { find } = components(P, st);
+        if (onc[cut] === 1) {
+          const rCut = find(cut);
+          const mate = partEnds.find((i) => find(i) === rCut);
+          if (mate !== undefined) { samePath = 'cutEnd'; trapEnds = [mate]; }
+        }
+        if (!samePath && partEnds.length >= 2) {
+          const byRoot = new Map();
+          for (const i of partEnds) {
+            const r = find(i);
+            if (byRoot.has(r)) { samePath = 'bothInPart'; trapEnds = [byRoot.get(r), i]; break; }
+            byRoot.set(r, i);
+          }
+        }
+        if (!samePath) trapEnds = partEnds;
+      }
+    }
+    return { cut, part, samePath, trapEnds };
+  };
   const subtree = (v) => order.slice(order.indexOf(v), order.indexOf(v) + size[v]);
   if (found) {
     const inside = subtree(found.inside);
@@ -277,11 +311,11 @@ export function chokepointCheck(P, st) {
     // of it: comparing against that picked a sliver of the root's side as the "smaller part".)
     const outside = [root], seen = new Set([root, found.cut]);
     for (let q = 0; q < outside.length; q++) for (let d = 0; d < 4; d++) { const j = step(outside[q], d); if (j >= 0 && !seen.has(j)) { seen.add(j); outside.push(j); } }
-    return { cut: found.cut, part: inside.length <= outside.length ? inside : outside };
+    return annotate(found.cut, inside.length <= outside.length ? inside : outside);
   }
   if (rootLoopKids.length >= 2) {                                 // the root itself is the cut: its smallest loop-holding branch
     const parts = rootLoopKids.map(subtree).sort((a, b) => a.length - b.length);
-    return { cut: root, part: parts[0] };
+    return annotate(root, parts[0]);
   }
   if (sub[root] < total) {                                        // some loop cells cannot be reached at all: no way in
     const reached = new Set(order);
@@ -289,7 +323,7 @@ export function chokepointCheck(P, st) {
     const start = [...Array(N).keys()].find((i) => live(i) && isLoop(i) && !reached.has(i));
     const seen = new Set([start]), queue = [start];
     while (queue.length) { const v = queue.shift(); other.push(v); for (let d = 0; d < 4; d++) { const j = step(v, d); if (j >= 0 && !seen.has(j)) { seen.add(j); queue.push(j); } } }
-    return { cut: -1, part: other.length <= order.length ? other : order };
+    return annotate(-1, other.length <= order.length ? other : order);
   }
   return null;
 }
@@ -304,14 +338,14 @@ function chokepoints(P, st) {
     if (st.cell[a] === SHADED || st.cell[b] === SHADED) continue;
     const t = cloneState(st); t.e[x] = E_OFF;
     const c = chokepointCheck(P, t);
-    if (c) out.push(firing([setEdge(x, E_ON)], { edge: x, assumed: 'off', cut: c.cut, part: c.part, area: c.part.length }));
+    if (c) out.push(firing([setEdge(x, E_ON)], { edge: x, assumed: 'off', cut: c.cut, part: c.part, area: c.part.length, samePath: c.samePath, trapEnds: c.trapEnds }));
   }
   for (let i = 0; i < P.N; i++) {
     if (st.cell[i] !== UNKNOWN) continue;
     const t = cloneState(st); t.cell[i] = SHADED;
     for (let d = 0; d < 4; d++) { const x = P.ed[i * 4 + d]; if (x >= 0 && t.e[x] === E_UNKNOWN) t.e[x] = E_OFF; }
     const c = chokepointCheck(P, t);
-    if (c) out.push(firing([setCell(i, LOOP)], { cell: i, assumed: 'shaded', cut: c.cut, part: c.part, area: c.part.length }));
+    if (c) out.push(firing([setCell(i, LOOP)], { cell: i, assumed: 'shaded', cut: c.cut, part: c.part, area: c.part.length, samePath: c.samePath, trapEnds: c.trapEnds }));
   }
   return out.sort((p, q) => p.info.area - q.info.area);
 }

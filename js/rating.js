@@ -22,21 +22,21 @@
 // Bookkeeping (cost 1, charged once per step in which it had something to do): a segment touching a shaded cell is off, a segment makes its
 // two cells loop, a loop cell with two segments has no others.
 import { UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF, initialState, cloneState, checkSolved } from './logic.js';
-import { onCount, applySets, validEdge, firing, setCell, setEdge } from './rules/position.js';
+import { onCount, applySets, validEdge, firing, setCell, setEdge, oddOpenGroup } from './rules/position.js';
 import { contradiction } from './rules/contradiction.js';
 import { bookkeepingShadedEdges, bookkeepingEdgeEnds, bookkeepingFullCells, clueDone, clueFull, shadedNeighbor, deadEnd, forcedExits, tightCell, deadEndNeighbor, boxStarvesClue, boxStarvesClueByLines } from './rules/counting.js';
 import { clueTight, regionTight, cluePlacements, placementDeadEnd, regionBlocks, regionExit, regionLoopExit, rangeSameOne, rangeSame, rangeFacingKnown, rangeFacing, regionPairs } from './rules/ranges.js';
-import { shadeForcesLines, shadeClosesLoop, boxStarvesClueByPlacements, boxProof, SHORT_CHAIN, shadeShortChain, segmentForcesLines, segmentClosesLoop, FEW_LINES, segmentNeeded, segmentStarvesClue, followLines, lineRoom } from './rules/lines.js';
+import { shadeForcesLines, shadeClosesLoop, boxStarvesClueByPlacements, boxProof, SHORT_CHAIN, shadeShortChain, segmentForcesLines, segmentClosesLoop, FEW_LINES, segmentNeeded, segmentStarvesClue, cornerPinch, followLines, lineRoom } from './rules/lines.js';
 import { sameSegmentExits, closingCell, closingNeighbor, uniqueRoute, noEarlyClose, twoEndsJoin, pairedEndsMany } from './rules/ends.js';
-import { crossingParity, colorBalance, parityForces, POCKET_ENDS, parityPocket, CHOKE_AREA, chokepoint, chokepointArea, POCKET_AREA } from './rules/areas.js';
-import { bestImagine, setFullContradiction } from './imagine.js';
+import { crossingParity, colorBalance, parityForces, POCKET_ENDS, parityPocket, CHOKE_AREA, chokepoint, chokepointArea, POCKET_AREA, balanceBroken, chokepointCheck } from './rules/areas.js';
+import { bestImagine, setFullContradiction, setAreaContradictionDetail } from './imagine.js';
 
 // The rules live in js/rules/, one file per family; what other modules use of them is passed on from here.
 export { applySets, oddOpenEnds, oddOpenGroup } from './rules/position.js';
 export { contradiction } from './rules/contradiction.js';
 export { rangeBounds, rangeDeduce, regionDeduce, regionTight, regionBlocks, regionExit, regionLoopExit, regionPairs } from './rules/ranges.js';
 export { followLines, lineRoom, roomGroups, boxProof, hypothesisProof, SHORT_CHAIN, FEW_LINES } from './rules/lines.js';
-export { colorBalanceFirings, POCKET_ENDS, chokepointCheck, CHOKE_AREA, POCKET_AREA } from './rules/areas.js';
+export { colorBalanceFirings, POCKET_ENDS, chokepointCheck, balanceDetail, CHOKE_AREA, POCKET_AREA } from './rules/areas.js';
 
 export const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert', 'Unsolved'];
 
@@ -123,7 +123,8 @@ export const RULES = [
   { id: 'regionLoopExit', tier: 'Medium', band: 'Medium', weight: 18, find: regionLoopExit, label: 'a region\'s boxes block some ways out of a loop cell, forcing the remaining line(s)' },
   { id: 'shadeShortChain', superseded: true, tier: 'Hard', band: 'Medium', weight: 15, find: shadeShortChain, label: `a box here would force a couple of lines (at most ${SHORT_CHAIN} that matter) that give some cell three lines: this cell is a dot` },
   { id: 'boxStarvesClue', superseded: true, tier: 'Medium', band: 'Medium', weight: 16, find: boxStarvesClue, label: 'a box here would turn its neighbors into dots and leave a clue no room for its number of boxes: this cell is a dot' },
-  { id: 'closingNeighbor', superseded: true, tier: 'Hard', band: 'Medium', weight: 20, find: closingNeighbor, label: 'a box here would turn a neighbor into a dot whose only two ways out are the ends of one path: this cell is a dot' },
+  { id: 'cornerPinch', tier: 'Medium', band: 'Medium', weight: 22, find: cornerPinch, label: 'a box here would leave two adjacent neighbours with only two ways out, forcing both into the shared opposite corner that already has a line: this cell is a dot' },
+  { id: 'closingNeighbor', tier: 'Medium', band: 'Medium', weight: 23, find: closingNeighbor, label: 'a box here would turn a neighbor into a dot whose only two ways out are the ends of one path: this cell is a dot' },
   { id: 'rangeSame', tier: 'Medium', band: 'Medium', weight: 24, find: rangeSame, label: 'two clues point the same way: the cells between them hold the difference of their numbers' },
   { id: 'rangeFacingKnown', tier: 'Medium', band: 'Medium', weight: 28, find: rangeFacingKnown, label: 'two clues point at each other and one part of the line has a known number of boxes: that fixes the other two parts' },
   { id: 'boxStarvesClueByLines', superseded: true, tier: 'Hard', band: 'Medium', weight: 27, find: boxStarvesClueByLines, label: 'a box here would turn its neighbors into dots and force the lines of a neighbor left with two ways out, and that leaves a clue no room for its number: this cell is a dot' },
@@ -200,17 +201,45 @@ export function closure(P, st, upto = FIRST_LOOKAHEAD) {
 
 // ---- the what-ifs: an imagined box or dot (js/imagine.js), a segment imagined drawn or missing, and a clue left short of room
 setFullContradiction(contradiction);
+setAreaContradictionDetail((P, st) => {
+  const g = oddOpenGroup(P, st);
+  if (g) return { kind: 'area', subkind: 'oddEnds', ends: g.ends, area: g.cells };
+  const c = chokepointCheck(P, st);
+  if (c) return { kind: 'area', subkind: 'chokepoint', cut: c.cut, area: c.part, samePath: c.samePath, trapEnds: c.trapEnds };
+  if (balanceBroken(P, st)) return { kind: 'area', subkind: 'balanceBroken' };
+  return null;
+});
 const LONG = 10;                                     // each forced line past HARD_LINES costs this much more
 const lineCost = (n) => 5 * n + LONG * Math.max(0, n - HARD_LINES);
-/** What an imagined box or dot costs: the lines it needs matter most, the cells it passes through a little, and an area argument is harder to see. */
-export const whatIfCost = ({ nE, nB, nD }, area = false) => 8 + lineCost(nE) + 2 * (nB + nD) + (area ? 12 : 0);
+/** What an imagined box or dot costs: the lines it needs matter most, the cells it passes through a little, and an area/multi-clue/jump argument is harder to see. */
+export const whatIfCost = ({ nE, nB, nD }, area = false, cls = null) => 8 + lineCost(nE) + 2 * (nB + nD)
+  + (area ? (cls && cls.areaSimple ? 8 : 16) : 0)
+  + (cls && cls.clueCount > 1 ? 12 * (cls.clueCount - 1) : 0)
+  + (cls ? 10 * ((cls.disjointJumps || 0) + (cls.tipSwitches || 0)) : 0);
 const WIDE = 2.5;                                    // where an area argument or a starved clue comes in the order: after two forced lines, before three
 const IMAGINE_ID = { Medium: 'imagine', Hard: 'imagineLong', Expert: 'imagineDeep' };
 /** The firing for an imagined chain found by bestImagine: a box imagined means the cell is a dot, a dot imagined means it is a box. */
-const imagineFiring = (f) => ({
-  sets: [setCell(f.cell, f.pol === SHADED ? LOOP : SHADED)],
-  info: { cell: f.cell, hyp: f.pol === SHADED ? 'box' : 'dot', cost: whatIfCost(f.pr, f.area), area: f.area, nE: f.pr.nE, nB: f.pr.nB, nD: f.pr.nD, facts: f.pr.facts.map(({ k, i, v, rule }) => ({ k, i, v, rule })), forbid: f.pr.forbid },
-});
+const imagineFiring = (f) => {
+  const cls = f.cls || f.pr.cls;
+  return {
+    sets: [setCell(f.cell, f.pol === SHADED ? LOOP : SHADED)],
+    info: {
+      cell: f.cell,
+      hyp: f.pol === SHADED ? 'box' : 'dot',
+      cost: whatIfCost(f.pr, f.area, cls),
+      area: f.area,
+      nE: f.pr.nE, nB: f.pr.nB, nD: f.pr.nD,
+      mentalSteps: cls ? cls.mentalSteps : 0,
+      clueCount: cls ? cls.clueCount : 0,
+      disjointJumps: cls ? cls.disjointJumps : 0,
+      tipSwitches: cls ? cls.tipSwitches : 0,
+      specDotForced: cls ? !!cls.specDotForced : false,
+      areaSimple: cls ? !!cls.areaSimple : false,
+      facts: f.pr.facts.map(({ k, i, v, rule, clue, src }) => ({ k, i, v, rule, ...(clue !== undefined ? { clue } : {}), ...(src !== undefined ? { src } : {}) })),
+      forbid: f.pr.forbid,
+    },
+  };
+};
 /** The `find` of the imagine rules: the first chain, as a firing (or none). Needs a position the easy rules have nothing more to do in. */
 function imagineFind(P, st) {
   const f = bestImagine(P, st);
@@ -219,8 +248,14 @@ function imagineFind(P, st) {
 function imagineStep(P, st) {
   const f = bestImagine(P, st);
   if (!f) return null;
-  const tier = tierOfLines(f.pr.nE, f.area), firing0 = imagineFiring(f);
-  return { rule: IMAGINE_ID[tier], tier, lines: f.pr.nE, rank: Math.max(f.pr.nE, f.area ? WIDE : 0), weight: firing0.info.cost, firings: [firing0] };
+  const cls = f.cls || f.pr.cls;
+  const tier = cls ? cls.tier : tierOfLines(f.pr.nE, f.area);
+  const rank = tier === 'Medium' ? Math.min(MEDIUM_LINES, f.pr.nE)
+    : tier === 'Hard'
+      ? (!f.area && cls && cls.mentalSteps <= 1 && cls.clueCount === 0 && f.pr.nE <= 2 ? 2 : (f.area ? WIDE : HARD_LINES))
+      : Math.max(HARD_LINES + 1, f.pr.nE + (cls && cls.clueCount > 1 ? 2 : 0) + (cls ? (cls.disjointJumps + cls.tipSwitches) : 0));
+  const firing0 = imagineFiring(f);
+  return { rule: IMAGINE_ID[tier], tier, lines: f.pr.nE, rank, weight: firing0.info.cost, firings: [firing0] };
 }
 /** The lines a segment move needs before the loop closes early: the new lines on the cycle and what they rest on. */
 function closingLines(P, st, info) {
@@ -255,7 +290,9 @@ function segmentStep(P, st, skip) {
     for (const f of found) {
       if (best && best.rank <= MEDIUM_LINES) break;
       const n = Math.min(id === 'segmentForcesLines' ? segmentNeeded(P, st, f.info) : closingLines(P, st, f.info), f.info.forced);
-      if (!best || n < best.rank) best = { rule: id, tier: tierOfLines(n), lines: n, rank: n, weight: rule.weight + lineCost(n), firings: [f] };
+      const tier = n <= MEDIUM_LINES ? 'Medium' : n <= 2 ? 'Hard' : 'Expert';
+      const rank = tier === 'Expert' ? Math.max(HARD_LINES + 1, n) : n;
+      if (!best || rank < best.rank) best = { rule: id, tier, lines: n, rank, weight: rule.weight + lineCost(n), firings: [f] };
     }
   }
   return best;
@@ -320,7 +357,13 @@ export function nextSteps(P, st, bookkeeping = null, without = null) {
   const cell = Object.values(IMAGINE_ID).some((id) => skip.has(id)) ? null : imagineStep(P, st);
   if (upTo(MEDIUM_LINES, cell)) return cell;
   const segment = segmentStep(P, st, skip);
-  const brief = shortest(upTo(2, cell), upTo(2, segment)) || first(patternsOf('Hard')) || upTo(HARD_LINES, cell) || upTo(HARD_LINES, segment);
+  // Prefer clean structural Hard patterns (parity pockets, chokepoints, region pairs, etc.) ahead of Hard supposition chains
+  const hardPure = patternsOf('Hard').filter((r) => !r.assumesUnique);
+  const hardUnique = patternsOf('Hard').filter((r) => r.assumesUnique);
+  const brief = upTo(MEDIUM_LINES, segment)
+    || first(hardPure)
+    || shortest(upTo(HARD_LINES, cell), upTo(HARD_LINES, segment))
+    || first(hardUnique);
   if (brief) return brief;
   return shortest(cell, segment, starveStep(P, st, skip)) || first(patternsOf('Expert'));
 }

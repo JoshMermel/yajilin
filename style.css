@@ -150,6 +150,8 @@ button.ghost { background: transparent; }
 @media (prefers-reduced-motion: reduce) { .solve-wave { display: none; } }
 .dot { fill: var(--dot); }
 .dot.auto { opacity: 0.5; } /* placed automatically: goes away with its reason */
+.dot-hint { fill: var(--clue-ink); stroke: var(--cell-bg); stroke-width: 2.8; paint-order: stroke; pointer-events: none; }
+.dot-hint.auto { opacity: 0.72; }
 .hover { fill: var(--cell-hover); pointer-events: none; }
 
 /* ---- hint overlay: each role its own color or texture ---- */
@@ -168,8 +170,9 @@ button.ghost { background: transparent; }
 .imag-shade { fill: var(--hint-problem); fill-opacity: 0.18; stroke: var(--hint-problem); stroke-width: 2; stroke-dasharray: 4 3; pointer-events: none; }
 .imag-dot { fill: none; stroke: var(--hint-problem); stroke-width: 2.5; pointer-events: none; }
 .ghost-dot { fill: none; stroke: var(--hint-ink); stroke-width: 2.5; pointer-events: none; }
-.chain-seg { stroke: var(--hint-problem); stroke-linecap: round; stroke-dasharray: 6 5; opacity: 0.9; pointer-events: none; }
-.ghost-seg { stroke: var(--hint-ink); stroke-linecap: round; stroke-dasharray: 5 4; pointer-events: none; }
+.chain-seg { stroke: var(--hint-problem); stroke-linecap: round; stroke-dasharray: 1.5 5.5; opacity: 0.9; pointer-events: none; }
+.ghost-seg-halo { stroke: var(--cell-bg); stroke-linecap: round; stroke-dasharray: 8 4; pointer-events: none; }
+.ghost-seg { stroke: var(--color-solved); stroke-linecap: round; stroke-dasharray: 8 4; pointer-events: none; }
 .ghost-x { stroke: var(--color-error); stroke-width: 4; stroke-linecap: round; fill: none; pointer-events: none; }
 .ghost-x-halo { stroke: var(--bg-white); stroke-width: 8; stroke-linecap: round; fill: none; pointer-events: none; }
 .over { fill: none; stroke: var(--color-error); stroke-width: 3; pointer-events: none; }
@@ -183,6 +186,10 @@ button.ghost { background: transparent; }
 .given-ring { fill: none; stroke: var(--cell-bg); stroke-width: 2.5; pointer-events: none; }
 .hint-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 0.75rem; opacity: 0.9; }
 .hint-legend .chip { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.6); }
+.hint-legend .chip--problem { background: repeating-linear-gradient(45deg, var(--hint-problem) 0 2px, transparent 2px 4px); }
+.hint-legend .chip--chain { width: 16px; height: 0; border: 0; border-top: 3px dotted var(--hint-problem); background: none; vertical-align: 3px; border-radius: 0; }
+.hint-legend .chip--draw { width: 16px; height: 0; border: 0; border-top: 3px dashed var(--color-solved); background: none; vertical-align: 3px; border-radius: 0; }
+.hint-legend .chip--cross { width: auto; height: auto; border: 0; background: none; vertical-align: 0; color: var(--color-error); font-weight: 800; line-height: 1; }
 .wrong-seg { stroke: var(--color-error); stroke-linecap: round; opacity: 0.45; pointer-events: none; }
 .wrong { fill: none; stroke: var(--color-error); stroke-width: 3; stroke-dasharray: 5 3; }
 
