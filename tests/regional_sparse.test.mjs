@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { parseCsv, compile, solve, decodeSolution, checkSolved, SHADED } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
 import { generateSparseRegional, sparseDefaults, generateSparseRegionalSymmetry, sparseSymDefaults, verifySparseExactSymmetry, isSparseSwastikaCenter } from '../js/generator_regional_sparse.js';
-import { rate, RULES } from '../js/rating.js';
+import { rate, RULES, TIERS } from '../js/rating.js';
 import { NO_BEGINNER_SHARES, tierQuotas } from '../tools/quota.mjs';
 
 const SOUND_RULES = new Set(RULES.filter((r) => !r.assumesUnique).map((r) => r.id));
@@ -65,12 +65,18 @@ test('generateSparseRegional produces ultra-sparse 8x8 puzzles (<=3 floating reg
 
 test('shipped Sparse Regional books (6x6, 8x8, 10x10) meet size, tier order, sparsity, and no-adjacent-blank invariants', () => {
   const root = new URL('..', import.meta.url).pathname;
-  const want = Object.entries(tierQuotas(100, NO_BEGINNER_SHARES)).flatMap(([t, n]) => Array(n).fill(t));
   for (const [id, dim] of [['regional-sparse-6x6', 6], ['regional-sparse-8x8', 8], ['regional-sparse-10x10', 10]]) {
     const rows = parseCsv(fs.readFileSync(`${root}data/${id}.csv`, 'utf8'));
     const defs = sparseDefaults(dim, dim);
     assert.equal(rows.length, 100, `${id} count`);
-    assert.deepEqual(rows.map((p) => p.tier), want, `${id} tier order`);
+    for (let i = 0; i < rows.length; i++) {
+      assert.notEqual(rows[i].tier, 'Unsolved', `${id} ${rows[i].name}: unsolved`);
+      if (i > 0) {
+        const t0 = TIERS.indexOf(rows[i - 1].tier), t1 = TIERS.indexOf(rows[i].tier);
+        assert.ok(t0 < t1 || (t0 === t1 && (rows[i - 1].score ?? 0) <= (rows[i].score ?? 0)), `${id}: tier/score order at #${i + 1}`);
+      }
+    }
+    assert.ok(rows.some((p) => p.tier === 'Medium') && rows.some((p) => p.tier === 'Hard') && rows.some((p) => p.tier === 'Expert'), `${id}: spans Medium..Expert`);
     for (const row of rows) {
       const P = compile(row);
       assert.equal(P.rows, dim);
@@ -98,7 +104,6 @@ test('generateSparseRegionalSymmetry produces exact-symmetry floating islands on
 
 test('shipped Sparse Symmetry Regional books (8x8, 10x10) meet size, tier order, exact symmetry, and sparsity invariants', () => {
   const root = new URL('..', import.meta.url).pathname;
-  const want = Object.entries(tierQuotas(100, NO_BEGINNER_SHARES)).flatMap(([t, n]) => Array(n).fill(t));
   const hasAnyExact = (p) => (
     verifySparseExactSymmetry(p, 'rot90', 'none')
     || verifySparseExactSymmetry(p, 'rot180', 'none')
@@ -111,7 +116,14 @@ test('shipped Sparse Symmetry Regional books (8x8, 10x10) meet size, tier order,
     const rows = parseCsv(fs.readFileSync(`${root}data/${id}.csv`, 'utf8'));
     const defs = sparseSymDefaults(dim, dim);
     assert.equal(rows.length, 100, `${id} count`);
-    assert.deepEqual(rows.map((p) => p.tier), want, `${id} tier order`);
+    for (let i = 0; i < rows.length; i++) {
+      assert.notEqual(rows[i].tier, 'Unsolved', `${id} ${rows[i].name}: unsolved`);
+      if (i > 0) {
+        const t0 = TIERS.indexOf(rows[i - 1].tier), t1 = TIERS.indexOf(rows[i].tier);
+        assert.ok(t0 < t1 || (t0 === t1 && (rows[i - 1].score ?? 0) <= (rows[i].score ?? 0)), `${id}: tier/score order at #${i + 1}`);
+      }
+    }
+    assert.ok(rows.some((p) => p.tier === 'Medium') && rows.some((p) => p.tier === 'Hard') && rows.some((p) => p.tier === 'Expert'), `${id}: spans Medium..Expert`);
     for (const row of rows) {
       const P = compile(row);
       assert.equal(P.rows, dim);

@@ -243,18 +243,39 @@ export function regionTight(P, st) {
   return out;
 }
 
+/** Fast O(|ray|) check for a 2-open-cell need=1 pair (avoids enumerating larger regions inside Beginner domino rules). */
+function simplePairPlacements(P, st, cells, kmin, kmax) {
+  let have = 0;
+  const elig = [];
+  for (const i of cells) {
+    if (st.cell[i] === SHADED) have++;
+    else if (st.cell[i] === UNKNOWN && !touchesShaded(P, st, i)) {
+      if (elig.length >= 2) return null;
+      elig.push(i);
+    }
+  }
+  const lo = Math.max(0, kmin - have), hi = Math.min(kmax - have, elig.length);
+  if (elig.length !== 2 || lo !== 1 || hi !== 1) return null;
+  const at = new Map([[elig[0], 0], [elig[1], 1]]);
+  return { elig, at, sols: [1, 2], lo: 1, hi: 1, have };
+}
+
 /**
  * Medium (regional and Koburin puzzles): a cell outside a numbered region/neighborhood touches at least one box in every valid placement
  * of that clue (e.g. an outside cell touching both open cells of a 1-region, or a diagonal cell touching two open neighbors of a Koburin 2),
  * so it cannot be a box and must be a dot.
  */
-export function regionBlocks(P, st) {
+function regionBlocksFiltered(P, st, onlyPair) {
   if (!P.regional && !P.koburin) return [];
   const out = [];
   P.clues.forEach((cl, k) => {
     if (cl.n < 0 || (!cl.region && !cl.koburin)) return;
-    const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
+    const rs = onlyPair === true
+      ? simplePairPlacements(P, st, P.rays[k], P.lo[k], P.hi[k])
+      : regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
     if (!rs || rs.empty || rs.lo < 1) return;
+    const isSimplePair = rs.elig.length === 2 && rs.lo === 1 && rs.hi === 1;
+    if (onlyPair !== null && isSimplePair !== onlyPair) return;
     const { elig, at, sols } = rs;
     const inClue = new Set(P.rays[k]);
     const cands = new Set();
@@ -272,27 +293,32 @@ export function regionBlocks(P, st) {
         if (q !== undefined) { mask |= 1 << q; touch.push(v); }
       }
       if (touch.length >= 2 && sols.every((s) => (s & mask) !== 0)) {
-        out.push(firing([setCell(j, LOOP)], { clue: k, cell: j, touch: touch.sort((a, b) => a - b), need: rs.lo }));
+        out.push(firing([setCell(j, LOOP)], { clue: k, cell: j, touch: touch.sort((a, b) => a - b), need: rs.lo, simplePair: isSimplePair }));
       }
     }
   });
   return out;
 }
+export const dominoBlocks = (P, st) => regionBlocksFiltered(P, st, true);
+export const regionBlocks = (P, st) => regionBlocksFiltered(P, st, false);
 
 /**
- * Medium (regional and Koburin puzzles): inside a numbered region/neighborhood, if leaving an open cell u unshaded forces one or more of its
- * neighbours in the clue to be boxes (e.g. a 1-domino, a 2x2 with 2 boxes, a 1x4 with 2 boxes, or a Minesweeper ring), the loop can never
- * use those edges from u. If u is then left with fewer than two other exits, u must be a box; if exactly two, both remaining exits
- * must be dots (whether u is a box or uses both exits).
+ * Inside a numbered region/neighborhood, if leaving an open cell u unshaded forces one or more of its neighbours in the clue to be boxes
+ * (e.g. a 1-domino, a 2x2 with 2 boxes, a 1x4 with 2 boxes, or a Minesweeper ring), the loop can never use those edges from u.
+ * Split into `dominoExit` (Beginner: trivial 2-open-cell need=1 pair) and `regionExit` (Medium: larger/multi-box regions).
  */
-export function regionExit(P, st) {
+function regionExitFiltered(P, st, onlyPair) {
   if (!P.regional && !P.koburin) return [];
   const out = [];
   const onc = segmentCounts(P, st);
   P.clues.forEach((cl, k) => {
     if (cl.n < 0 || (!cl.region && !cl.koburin)) return;
-    const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
+    const rs = onlyPair === true
+      ? simplePairPlacements(P, st, P.rays[k], P.lo[k], P.hi[k])
+      : regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
     if (!rs || rs.empty || rs.lo < 1 || rs.sols.length < 2) return;
+    const isSimplePair = rs.elig.length === 2 && rs.lo === 1 && rs.hi === 1;
+    if (onlyPair !== null && isSimplePair !== onlyPair) return;
     const { elig, at, sols } = rs;
     for (let q = 0; q < elig.length; q++) {
       const u = elig[q], uBit = 1 << q;
@@ -314,15 +340,17 @@ export function regionExit(P, st) {
         rem.push(v);
       }
       if (rem.length < 2) {
-        out.push(firing([setCell(u, SHADED)], { clue: k, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem }));
+        out.push(firing([setCell(u, SHADED)], { clue: k, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem, simplePair: isSimplePair }));
       } else if (rem.length === 2) {
         const sets = rem.filter((v) => st.cell[v] === UNKNOWN).map((v) => setCell(v, LOOP));
-        if (sets.length) out.push(firing(sets, { clue: k, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem: rem.sort((a, b) => a - b) }));
+        if (sets.length) out.push(firing(sets, { clue: k, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem: rem.sort((a, b) => a - b), simplePair: isSimplePair }));
       }
     }
   });
   return out;
 }
+export const dominoExit = (P, st) => regionExitFiltered(P, st, true);
+export const regionExit = (P, st) => regionExitFiltered(P, st, false);
 
 /**
  * Medium (regional puzzles): a loop cell u has two or more undecided exits into a numbered region, and every valid
@@ -572,6 +600,60 @@ export const rangeFacing = (P, st) => facing(P, st, false);
  * are too many to list are skipped.
  */
 const PAIR_CAP = 200000, PAIR_CELLS = 26;
+
+/**
+ * Medium (Koburin puzzles): 2-clue overlap / subset subtraction (classic Minesweeper 1-1 and 1-2 logic).
+ * For two overlapping Koburin clues A and B with eligible open cells E_A, E_B and remaining box counts needA, needB:
+ *   - If needA - needB === |E_A \ E_B|, then every cell in E_A \ E_B must be a box and every cell in E_B \ E_A must be a dot.
+ *   - Symmetrically if needB - needA === |E_B \ E_A|.
+ * Leaves full 2D non-touching joint enumeration to `regionPairs` (Hard).
+ */
+export function koburinDiff(P, st) {
+  if (!P.koburin) return [];
+  const elig = [], need = [];
+  const owners = Array.from({ length: P.N }, () => []);
+  P.clues.forEach((cl, k) => {
+    if (!cl.koburin || cl.n < 0) { elig.push(null); need.push(-1); return; }
+    let have = 0;
+    const es = [];
+    for (const i of P.rays[k]) {
+      if (st.cell[i] === SHADED) have++;
+      else if (st.cell[i] === UNKNOWN && !touchesShaded(P, st, i)) es.push(i);
+    }
+    const nd = cl.n - have;
+    if (nd < 1 || nd > es.length) { elig.push(null); need.push(-1); return; }
+    const set = new Set(es);
+    elig.push(set); need.push(nd);
+    for (const i of es) owners[i].push(k);
+  });
+  const seen = new Set(), out = [];
+  for (let i = 0; i < P.N; i++) {
+    const os = owners[i];
+    for (let p = 0; p < os.length; p++) {
+      for (let q = p + 1; q < os.length; q++) {
+        const ka = Math.min(os[p], os[q]), kb = Math.max(os[p], os[q]);
+        const key = `${ka},${kb}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const ea = elig[ka], eb = elig[kb];
+        const onlyA = [], onlyB = [];
+        for (const c of ea) if (!eb.has(c)) onlyA.push(c);
+        for (const c of eb) if (!ea.has(c)) onlyB.push(c);
+        if (!onlyA.length && !onlyB.length) continue;
+        let hi = -1, lo = -1, boxes = null, dots = null;
+        if (need[ka] - need[kb] === onlyA.length) { hi = ka; lo = kb; boxes = onlyA; dots = onlyB; }
+        else if (need[kb] - need[ka] === onlyB.length) { hi = kb; lo = ka; boxes = onlyB; dots = onlyA; }
+        if (hi < 0) continue;
+        const sets = [...boxes.map((c) => setCell(c, SHADED)), ...dots.map((c) => setCell(c, LOOP))];
+        if (sets.length) {
+          const cells = [...new Set([...ea, ...eb])];
+          out.push(firing(sets, { clue: hi, other: lo, boxes, dots, diff: need[hi] - need[lo], cells }));
+        }
+      }
+    }
+  }
+  return out;
+}
 
 export function regionPairs(P, st) {
   if (!P.regional && !P.koburin) return [];

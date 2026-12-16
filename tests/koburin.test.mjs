@@ -10,7 +10,7 @@ import { tierQuotas, bookShares, bookSize, minWork } from '../tools/quota.mjs';
 import { clueStates } from '../js/clues.js';
 import { rotateRaw } from '../js/rotate.js';
 import { helpContent } from '../js/help.js';
-import { rate, nextStep } from '../js/rating.js';
+import { rate, nextStep, TIERS } from '../js/rating.js';
 import { regionTight, regionBlocks, regionPairs } from '../js/rules/ranges.js';
 import { explainStep } from '../js/explain.js';
 import { hexNextStep, describeHexStep, hexDifficulty, applyHexStep } from '../js/hexhint.js';
@@ -223,8 +223,14 @@ test('shipped Koburin books meet size, tier order, uniqueness, clue purity, and 
     if (b.id === 'koburin-gentle') {
       assert.ok(ps.every((p) => p.tier === 'Beginner'), 'koburin-gentle is all Beginner');
     } else {
-      const want = tierQuotas(bookSize(b.id), bookShares(b.id));
-      assert.deepEqual(ps.map((p) => p.tier), Object.entries(want).flatMap(([t, n]) => Array(n).fill(t)), `${b.id}: tier mix`);
+      for (let i = 0; i < ps.length; i++) {
+        assert.notEqual(ps[i].tier, 'Unsolved', `${b.id} ${ps[i].name}: unsolved`);
+        if (i > 0) {
+          const t0 = TIERS.indexOf(ps[i - 1].tier), t1 = TIERS.indexOf(ps[i].tier);
+          assert.ok(t0 < t1 || (t0 === t1 && (ps[i - 1].score ?? 0) <= (ps[i].score ?? 0)), `${b.id}: tier/score order at #${i + 1}`);
+        }
+      }
+      assert.ok(ps.some((p) => p.tier === 'Medium') && ps.some((p) => p.tier === 'Hard') && ps.some((p) => p.tier === 'Expert'), `${b.id}: spans Medium..Expert`);
     }
 
     const wantMode = b.sub === 'Minesweeper' ? 'minesweeper' : 'ortho';

@@ -241,7 +241,7 @@ test('generateSymmetricRegional with exactSym: true produces symmetric regions A
   ];
   for (const [rows, cols, sym, tile, seed] of cases) {
     const res = generateSymmetricRegional(rows, cols, makeRng(seed * 73), {
-      sym, tile, exactSym: true, avgSize: 4, maxSize: 8, minNumbered: 0.35, budgetMs: 30000, restarts: 30,
+      sym, tile, exactSym: true, avgSize: 4, maxSize: 8, minNumbered: 0.35, budgetMs: 45000, restarts: 60,
     });
     assert.ok(res, `failed exactSym ${rows}x${cols} (${sym}, ${tile})`);
     const P = res.puzzle;

@@ -147,26 +147,38 @@ export function balanceDetail(P, st) {
 /** The chessboard balance cannot be met (a regional puzzle): part of the contradiction check, so trial and error knows it too. */
 export const balanceBroken = (P, st) => balanceDetail(P, st) !== null;
 
-export function colorBalanceFirings(P, st) {
+/** Global chessboard color balance (counts light vs. dark boxes across the whole board). */
+export function globalColorBalance(P, st) {
   const { light, dark, D, lo, hi } = balanceState(P, st);
   if (lo > hi) return [];                                           // no way to balance: the contradiction check's business
-  const out = [], sets = [];
+  const sets = [];
   const force = (cells, value) => { for (const i of cells) sets.push(setCell(i, value)); };
   if (lo === hi) {
     if (hi === dark.box && dark.cells.length) force(dark.cells, LOOP);
     else if (hi === dark.box + dark.cells.length && dark.cells.length) force(dark.cells, SHADED);
     if (hi + D === light.box && light.cells.length) force(light.cells, LOOP);
     else if (hi + D === light.box + light.cells.length && light.cells.length) force(light.cells, SHADED);
-  } else {                                                          // a range: only an end of it can still force a whole colour
+  } else {                                                          // a range: only an end of it can still force a whole color
     if (hi === dark.box && dark.cells.length) force(dark.cells, LOOP);
     if (lo === dark.box + dark.cells.length && dark.cells.length) force(dark.cells, SHADED);
     if (hi + D === light.box && light.cells.length) force(light.cells, LOOP);
     if (lo + D === light.box + light.cells.length && light.cells.length) force(light.cells, SHADED);
   }
-  if (sets.length) out.push(firing(sets, { cells: sets.map((x) => x[1]), light: [light.box, light.box + light.cells.length], dark: [dark.box, dark.box + dark.cells.length], diff: D, range: [lo, hi] }));
-  if (out.length || !P.regional) return out;
+  return sets.length
+    ? [firing(sets, { cells: sets.map((x) => x[1]), light: [light.box, light.box + light.cells.length], dark: [dark.box, dark.box + dark.cells.length], diff: D, range: [lo, hi] })]
+    : [];
+}
+
+/** Per-region chessboard balance: constrains a region using the min/max (light - dark) range of all other regions.
+ *  `activeRegions` counts only unconstrained regions (mn < mx), since fixed-diff regions are just a constant offset. */
+export function regionBalanceFirings(P, st) {
+  if (!P.regional) return [];
+  const { light, dark, D, lo, hi } = balanceState(P, st);
+  if (lo > hi) return [];
   const rb = regionBalance(P, st);
   if (rb.broken) return [];
+  const activeRegions = rb.info.filter((y) => y.mn < y.mx).length;
+  const out = [];
   for (const x of rb.info) {
     if (!x.rs || !x.rs.elig.length) continue;
     const reqMin = rb.D - (rb.sumMax - x.mx), reqMax = rb.D - (rb.sumMin - x.mn);
@@ -183,14 +195,19 @@ export function colorBalanceFirings(P, st) {
     }
     if (rsets.length) out.push(firing(rsets, {
       cells: rsets.map((s) => s[1]),
-      region: x.g, clue: x.k, req: [reqMin, reqMax],
+      region: x.g, clue: x.k, req: [reqMin, reqMax], activeRegions,
       light: [light.box, light.box + light.cells.length], dark: [dark.box, dark.box + dark.cells.length], diff: D, range: [lo, hi],
     }));
   }
   return out;
 }
 
-export const colorBalance = (P, st) => colorBalanceFirings(P, st);         // regional puzzles, and arrow puzzles too (rare there: no total box count)
+export function colorBalanceFirings(P, st) {
+  const g = globalColorBalance(P, st);
+  return g.length ? g : regionBalanceFirings(P, st);
+}
+
+export const colorBalance = (P, st) => globalColorBalance(P, st);
 
 /**
  * A move that cuts off a region with an odd number of open ends is impossible: imagine the cell shaded (or the segment

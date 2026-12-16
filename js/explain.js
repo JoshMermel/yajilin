@@ -38,13 +38,16 @@ const RULE_NAMES = {
   rangeSameOne: 'Two clues, one way', rangeSame: 'Two clues, one way', rangeFacingKnown: 'Two clues facing', rangeFacing: 'Two clues facing',
   deadEnd: 'Dead end', forcedExits: 'Only two ways out', tightCell: 'A box would strand a neighbour', noEarlyClose: 'No early close',
   sameSegmentExits: 'Ends of one path', closingCell: 'Ends of one path', closingNeighbor: 'Would close a mini-loop', cornerPinch: 'Corner pinch', cluePlacements: 'Placing a clue\'s boxes', placementDeadEnd: 'Placing a clue\'s boxes',
+  dominoBlocks: 'Pair forces a dot', dominoExit: 'Pair limits ways out', koburinDiff: 'Two overlapping clues',
   regionBlocks: 'Region forces a dot', regionExit: 'Region limits ways out', regionLoopExit: 'Region forces a line', regionPairs: 'Two regions together',
   twoEndsJoin: 'Open ends of an area', pairedEnds: 'Open ends of an area', parityPocket: 'Odd open ends', parityForces: 'Odd open ends', crossingParity: 'Crossing a border',
-  colorBalance: 'Chessboard colors', chokepoint: 'Only one way in', chokepointArea: 'Only one way in',
+  colorBalance: 'Chessboard colors', regionBalance: 'Regional color balance', chokepoint: 'Only one way in', chokepointArea: 'Only one way in',
   segmentForcesLines: 'A line would force lines', segmentClosesLoop: 'A line would close the loop', segmentStarvesClue: 'A line would starve a clue',
   boxStarvesClueByPlacements: 'A box would starve a clue', imagine: 'Imagine a move', imagineLong: 'Imagine a move (long)', imagineDeep: 'Imagine a move (very long)', tryCell: 'Trial and error', tryEdge: 'Trial and error', uniqueRoute: 'Only one solution',
   'arrow-done': 'Clue has all its boxes', 'arrow-full': 'Clue needs every open cell', 'next-to-box': 'Boxes never touch', 'no-room': 'Dead end', 'two-exits': 'Only two ways out', forced: 'Forced together',
-  'region-tight': 'Region fits exactly', 'region-placements': 'Placing a region\'s boxes', 'region-blocks': 'Region forces a dot', 'region-exit': 'Region limits ways out', 'region-loop-exit': 'Region forces a line',
+  'region-tight': 'Region fits exactly', 'domino-blocks': 'Pair forces a dot', 'domino-exit': 'Pair limits ways out', 'koburin-diff': 'Two overlapping clues',
+  'region-placements': 'Placing a region\'s boxes', 'region-blocks': 'Region forces a dot', 'region-exit': 'Region limits ways out', 'region-loop-exit': 'Region forces a line',
+  'parity-pocket': 'Odd open ends',
 };
 export const ruleName = (id) => RULE_NAMES[id] || id;
 
@@ -53,12 +56,14 @@ const NUDGE_RULE_NAMES = {
   tightCell: 'Check a neighbor',
   cornerPinch: 'Check a corner',
   closingNeighbor: 'Ends of one path',
+  dominoBlocks: 'Check a pair',
   regionBlocks: 'Placing a region\'s boxes',
   regionLoopExit: 'Region limits ways out',
   boxStarvesClueByPlacements: 'Lookahead on a clue',
   segmentForcesLines: 'Line lookahead',
   segmentClosesLoop: 'Line lookahead',
   segmentStarvesClue: 'Line lookahead',
+  'domino-blocks': 'Check a pair',
   'region-blocks': 'Placing a region\'s boxes',
   'region-loop-exit': 'Region limits ways out',
 };
@@ -307,7 +312,8 @@ export function explainStep(P, step, st = null) {
       text = `${N(a)} and ${N(b)} are the two ends of one path. A line between them would close the loop early, so there is none.`;
       break;
     }
-    case 'colorBalance': {
+    case 'colorBalance':
+    case 'regionBalance': {
       const boxes = (a) => (a[0] === a[1] ? `${a[0]}` : `${a[0]} to ${a[1]}`);
       const allBoxes = step.sets.every((x) => x[2] === SHADED), allDots = step.sets.every((x) => x[2] !== SHADED);
       const n = info.cells.length;
@@ -318,11 +324,24 @@ export function explainStep(P, step, st = null) {
         if (info.clue !== undefined) { role('clue', clueCell(P, info.clue)); role('range', P.rays[info.clue]); }
         else role('range', P.regionCells[info.region]);
         const who = info.clue !== undefined ? `the ${clueName(P, info.clue)}` : 'the marked region';
-        text = `Color the board like a chessboard. The loop alternates colors, so light boxes minus dark boxes stays fixed across the board. With the other regions counted, only some color placements remain for ${who}. ${verdict}`;
+        const scope = info.activeRegions ? `across the ${plural(info.activeRegions, 'unconstrained region')}` : 'across the board';
+        text = `Color the board like a chessboard. The loop alternates colors, so light boxes minus dark boxes stays fixed ${scope}. With the other regions counted, only some color placements remain for ${who}. ${verdict}`;
         break;
       }
       role('range', info.cells);
       text = `Color the board like a chessboard. The loop alternates colors, so it uses as many light cells as dark ones. ${P.regional ? 'With the region numbers, that' : 'That'} fixes how many boxes each color holds: light ${boxes([info.range[0] + info.diff, info.range[1] + info.diff])}, dark ${boxes(info.range)}. ${verdict}`;
+      break;
+    }
+    case 'koburinDiff': {
+      role('clue', clueCell(P, info.clue), clueCell(P, info.other)); role('range', info.cells);
+      const hiName = clueName(P, info.clue), loName = clueName(P, info.other);
+      if (!info.boxes.length) {
+        text = `Every open cell of the ${hiName} is also counted by the ${loName}, and both need the same number of remaining boxes — so ${settled()}.`;
+      } else if (!info.dots.length) {
+        text = `The ${hiName} needs ${plural(info.diff, 'more box', 'more boxes')} than the ${loName}, and has only ${plural(info.boxes.length, 'open cell')} outside the ${loName}'s neighborhood — so ${settled()}.`;
+      } else {
+        text = `Comparing the ${hiName} and the ${loName}: the ${hiName} needs ${plural(info.diff, 'more box', 'more boxes')} than the ${loName}, which only fits if ${settled()}.`;
+      }
       break;
     }
     case 'regionPairs': {
@@ -352,9 +371,27 @@ export function explainStep(P, step, st = null) {
       text = `The ${clueName(P, k)} needs ${plural(info.need, 'more box', 'more boxes')} and there is only one way to fit them without touching, so ${settled()}.`;
       break;
     }
+    case 'dominoBlocks': {
+      const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('focus', info.cell); role('problem', info.touch);
+      const where = P.clues[k].koburin ? `Around the ${clueName(P, k)}` : 'In the highlighted region';
+      text = `${where}, either ${orList(info.touch.map(N))} is a box. Both touch ${N(info.cell)}, so ${N(info.cell)} is a dot.`;
+      break;
+    }
     case 'regionBlocks': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('focus', info.cell); role('problem', info.touch);
       text = `Every way to place the ${info.need === 1 ? 'box' : 'boxes'} of the ${clueName(P, k)} puts a box next to ${N(info.cell)} (at ${orList(info.touch.map(N))}), so ${N(info.cell)} is a dot.`;
+      break;
+    }
+    case 'dominoExit': {
+      const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('problem', info.forcedNb);
+      const nb = N(info.forcedNb[0]), where = P.clues[k].koburin ? `Around the ${clueName(P, k)}` : 'In the highlighted region';
+      if (info.rem.length < 2) {
+        role('focus', info.cell);
+        text = `${where}, either ${N(info.cell)} or ${nb} is a box. If ${nb} is, ${N(info.cell)} has ${info.rem.length === 0 ? 'no way out' : 'only one exit'} — so ${N(info.cell)} is a box.`;
+      } else {
+        role('focus', ...step.sets.map((s) => s[1])); role('problem', info.cell);
+        text = `${where}, either ${N(info.cell)} or ${nb} is a box. If ${nb} is, ${N(info.cell)} must use ${N(info.rem[0])} and ${N(info.rem[1])} — either way, ${settled()}.`;
+      }
       break;
     }
     case 'regionExit': {

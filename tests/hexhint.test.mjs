@@ -53,17 +53,35 @@ test('hex hints: a solved position has no step, and a contradictory one has none
   assert.equal(hexNextStep(P, bad), null);
 });
 
-import { hexDifficulty, hexTier } from '../js/hexhint.js';
+import { hexDifficulty, hexTier, chokepointCheckHex, oddOpenGroupHex } from '../js/hexhint.js';
+import { scoreSteps } from '../js/rating.js';
 
-test('hexDifficulty counts the imagine steps of playing with the hints; the tier follows the score', () => {
+test('hexDifficulty logs per-rule steps, matches followHints counts, and uses scoreSteps', () => {
   for (const [id, k] of [['hex-side-3', 2], ['hex-side-4', 60], ['hex-side-5', 99]]) {
     const P = load(id, k), sol = decodeSolution(P, P.solution);
     const d = hexDifficulty(P), r = followHints(P, sol);
     assert.equal(d.imagine, r.kinds.imagine);
-    assert.equal(d.forced, r.kinds.forced + r.kinds.rule);
+    assert.equal(d.steps.filter((s) => !s.rule.startsWith('imagine')).length, r.kinds.forced + r.kinds.rule);
+    assert.equal(d.score, scoreSteps(d.steps, d.tier));
+    assert.ok(d.rules && d.counts && Object.keys(d.counts).length > 0, `${id} #${k + 1} logs per-rule counts`);
   }
   // tiered like the square what-ifs: by the most forced lines any imagine step follows
   assert.deepEqual([[], [0], [1, 0], [1, 2], [3], [4, 1]].map(hexTier), ['Beginner', 'Medium', 'Medium', 'Hard', 'Hard', 'Expert']);
+});
+
+test('hex structural helpers (oddOpenGroupHex and chokepointCheckHex) detect odd pockets and cut vertices cleanly', () => {
+  const P = load('hex-side-4', 60);
+  const st = initialState(P);
+  // Empty board has no open ends or loop cells
+  assert.equal(oddOpenGroupHex(P, st), null);
+  assert.equal(chokepointCheckHex(P, st), null);
+  // One isolated loop edge creates 2 open ends in the same component (even) -> null
+  const e0 = P.edgeA.findIndex((a, x) => a >= 0 && P.clueAt[a] < 0 && P.clueAt[P.edgeB[x]] < 0);
+  assert.ok(e0 >= 0);
+  st.e[e0] = E_ON;
+  st.cell[P.edgeA[e0]] = LOOP;
+  st.cell[P.edgeB[e0]] = LOOP;
+  assert.equal(oddOpenGroupHex(P, st), null);
 });
 
 test('hex hints: a step never marks what the player has already drawn (a cell a segment touches is on the loop), and a rule step has a reason and a place to look', () => {

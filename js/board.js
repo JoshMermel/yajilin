@@ -356,6 +356,7 @@ export class Board {
       for (const i of hint.undecided || []) g += `<polygon class="hint-undecided" points="${points(i)}"/>`;
       for (const i of roles.range || []) g += `<polygon class="hint-range" points="${points(i)}"/>`;
       for (const i of roles.clue || []) g += `<polygon class="hint-clue" points="${points(i)}"/>`;
+      for (const i of roles.path || []) g += `<polygon class="hint-path" points="${points(i)}"/>`;
       for (const i of roles.problem || []) g += `<polygon class="hint-problem" points="${points(i)}"/>`;
       for (const i of roles.focus || []) g += `<polygon class="hint-focus" points="${points(i)}"/>`;
     }

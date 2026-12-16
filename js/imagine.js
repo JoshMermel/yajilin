@@ -206,8 +206,8 @@ export function isFoldedAtomicUnit0(P, hypCell, hypPol, unit0) {
  *   - imagine (Medium): immediate local breakage (<= 1 mental step, <= 1 line, <= 1 clue, contiguous, no area/early-close)
  *   - imagineLong (Hard):
  *       (a) compact simple area contradiction (oddEnds <= 3 ends & <= 12 cells, or chokepoint <= 12 cells) reached with <= 1 clue and <= 1 pure channel/folded step, OR
- *       (b) connected thread (<= 1 distinct clue, 0 disjoint jumps, 0 disconnected tip switches, <= 2 mental steps, <= 5 lines) -> local or earlyClose breakage
- *   - imagineDeep (Expert): 2+ distinct clues interacting, disconnected jumps/tip switches, 3+ mental steps, > 5 lines, large area, or regional color balance.
+ *       (b) single connected channel or folded single-clue thread (<= 1 distinct clue, 0 disjoint jumps, 0 disconnected tip switches, <= 1 mental step, <= 5 lines, no multi-line speculative-dot chain) -> local or earlyClose breakage
+ *   - imagineDeep (Expert): 2+ distinct clues interacting, disconnected jumps/tip switches, multi-line speculative-dot chains, 2+ mental steps, > 5 lines, large area, or regional color balance.
  */
 export function classifyImagine(P, hypCell, hypPol, facts, endState, allowArea = false) {
   const cols = P.cols;
@@ -348,7 +348,7 @@ export function classifyImagine(P, hypCell, hypPol, facts, endState, allowArea =
     const cost = 100 + 20 * mentalSteps + 10 * clueCount + (specDotForced ? 18 : 0) + (earlyClose ? 12 : 0) + 4 * nE + (nB + nD);
     return { tier: 'Hard', rule: 'imagineLong', cost, mentalSteps, clueCount, disjointJumps, tipSwitches, specDotForced, maxDist, areaSimple, broke };
   }
-  // 3. Expert (imagineDeep): 2+ clues, disconnected focus jumps/tip switches, multi-line speculative-dot chains, 3+ mental steps, long snake (>5 lines), or complex/large area
+  // 3. Expert (imagineDeep): 2+ clues, disconnected focus jumps/tip switches, multi-line speculative-dot chains, 2+ mental steps, long snake (>5 lines), or complex/large area
   const cost = 300
     + 50 * Math.max(0, clueCount - 1)
     + 40 * (disjointJumps + tipSwitches)

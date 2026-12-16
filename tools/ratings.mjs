@@ -27,7 +27,7 @@ export const ratingKey = (p) => toCsvRow({ ...p, name: '', solution: '', rules: 
 /** One puzzle's rating: { rules, tier, score, work }, or null for a hex puzzle the hints cannot finish. */
 export function rateOne(p) {
   const P = compile({ ...p, clues: p.clues.map((c) => ({ ...c })) });
-  if (P.hex) { const d = hexDifficulty(P); return d ? { rules: p.rules || '', tier: d.tier, score: d.score, work: d.work } : null; }
+  if (P.hex) { const d = hexDifficulty(P); return d ? { rules: d.rules || '', tier: d.tier, score: d.score, work: d.work } : null; }
   const r = rate(P);
   return { rules: r.rules, tier: r.tier, score: r.score, work: r.work };
 }

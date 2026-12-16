@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, initialState, solve, decodeSolution, checkSolved, cluesToString, cluesFromString, parseCsv, toCsv, toCsvRow, puzzleHash, SHADED, LOOP, UNKNOWN, E_ON, E_OFF } from '../js/logic.js';
-import { rate, solvedByRules, regionDeduce, regionTight, regionBlocks, regionExit, regionLoopExit, contradiction } from '../js/rating.js';
+import { rate, solvedByRules, regionDeduce, regionTight, dominoBlocks, regionBlocks, dominoExit, regionExit, regionLoopExit, contradiction } from '../js/rating.js';
 import { generateRegional, growRegions, makeRng } from '../js/generator.js';
 
 // Regional puzzles (experiment): no arrows, no clue cells; the board is cut into regions (`regions`, one id per cell) and a region clue
@@ -203,28 +203,42 @@ test('regionTight (Beginner): unique packing of >= 2 boxes settles an L-tromino,
   assert.equal(regionTight(Q, initialState(Q)).length, 0);
 });
 
-test('regionBlocks (Medium): an outside cell touching a box in every placement of a region is a dot', () => {
-  // 4x4: region 0 is L-tromino (0, 1, 4) with clue 1; with corner cell 0 known to be LOOP, the box is at 1 or 4.
-  // Cell 5 (B2, in region 2) touches BOTH 1 and 4, so B2 must be a dot.
+test('dominoBlocks (Beginner) and regionBlocks (Medium): an outside cell touching a box in every placement is a dot', () => {
+  // 4x4: region 0 is L-tromino (0, 1, 4) with clue 1; with corner cell 0 known to be LOOP, only 2 open cells {1, 4} remain (need=1) -> dominoBlocks (Beginner).
   const P = compile({ name: 'rb', rows: 4, cols: 4, clues: [G(0, 0, 1)], regions: REGIONS });
   const st = initialState(P);
   st.cell[0] = LOOP;
-  const fs = regionBlocks(P, st);
-  assert.equal(fs.length, 1);
-  assert.deepEqual(fs[0].sets, [['c', 5, LOOP]]);
-  assert.match(explainStep(P, { rule: 'regionBlocks', tier: 'Medium', weight: 15, sets: fs[0].sets, info: fs[0].info }).text, /puts a box next to B2 \(at B1 or A2\), so B2 is a dot\./);
+  const db = dominoBlocks(P, st);
+  assert.equal(db.length, 1);
+  assert.deepEqual(db[0].sets, [['c', 5, LOOP]]);
+  assert.match(explainStep(P, { rule: 'dominoBlocks', tier: 'Beginner', weight: 6, sets: db[0].sets, info: db[0].info }).text, /In the highlighted region, either B1 or A2 is a box\. Both touch B2, so B2 is a dot\./);
+  assert.equal(regionBlocks(P, st).length, 0, '2-open-cell need=1 belongs to Beginner dominoBlocks');
+
+  // 2x2 region (region 2: cells 5, 6, 9, 10) needing 2 boxes -> 4 open cells -> regionBlocks (Medium) blocks no extra? Wait: a 3-cell region needing 2 boxes is tight;
+  // a 4-cell L-tetromino (0, 1, 2, 4) needing 2 boxes has 2 placements: {0,2} and {1,4} and {2,4}? Every placement puts a box in {1,4} or {0,4}...
+  // Actually: in a 4x4 with region 0 = {0, 1, 2, 4} needing 2 boxes, placements are {0,2}, {1,4}, {2,4}. Every placement touches cell 5 (B2) via {1,4}? No, {0,2} doesn't touch 5.
+  // Use a 4-cell row {0, 1, 2, 3} needing 2 boxes: placements are {0,2}, {0,3}, {1,3}; cell 4 touches {0} only; instead a 3-cell non-touching shape with 1 box: no, 2x2 (5,6,9,10) needing 2 boxes has placements {5,10} and {6,9} — cell 1 (B1) touches 5, cell 2 touches 6; neither touches both.
+  // A 3-cell corner + extra cell: region {0, 1, 4, 8} needing 2 boxes with 8 touching 4: placements are {0,8}, {1,4}, {1,8}; every placement puts a box in {1, 8} or {4}? Check {0,8} touches 4 (inside); check {0, 1, 4} needing 1 box? That's 3 open cells, need=1! No cell touches all 3.
+  // Region {1, 4, 6} (disconnected not needed) -> Region {0, 1, 2, 4} with 0=LOOP leaves {1, 2, 4} needing 2 -> placements {1,4} and {2,4}: every placement has 4, and cell 5 touches 1 and 4 -> wait 4 is forced by regionTight? No, 2 placements so NOT tight, and cell 5 touches 4 or 1 in every placement!
+  const reg4 = [0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+  const Q = compile({ name: 'rbM', rows: 4, cols: 4, clues: [G(0, 0, 2)], regions: reg4 });
+  const stQ = initialState(Q); stQ.cell[0] = LOOP;                     // 3 open cells {1, 2, 4}, need=2 -> placements {1,4} and {2,4} (cell 5 touches 1 & 4)
+  const rb = regionBlocks(Q, stQ);
+  assert.ok(rb.some((f) => f.info.cell === 5), '3-open-cell need=2 fires Medium regionBlocks');
+  assert.match(explainStep(Q, { rule: 'regionBlocks', tier: 'Medium', weight: 15, sets: rb[0].sets, info: rb[0].info }).text, /puts a box next to B2/);
 });
 
-test('regionExit (Medium): a 1-domino in a corner forces a box, a 1-domino on an edge forces outside dots, and a 2x2 with 2 boxes surrounds itself with dots', () => {
-  // Corner 1-domino: (0,0)-(0,1) on a 4x4 -> (0,0) has only (1,0) outside the domino -> (0,0) is a box
+test('dominoExit (Beginner) and regionExit (Medium): a 1-domino in a corner forces a box, and a 2x2 with 2 boxes surrounds itself with dots', () => {
+  // Corner 1-domino: (0,0)-(0,1) on a 4x4 -> 2 open cells need=1 -> Beginner dominoExit forces (0,0) shaded
   const regCorner = [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
   const P1 = compile({ name: 're1', rows: 4, cols: 4, clues: [G(0, 0, 1)], regions: regCorner });
-  const f1 = regionExit(P1, initialState(P1));
+  const f1 = dominoExit(P1, initialState(P1));
   assert.ok(f1.some((f) => f.sets.some(([, i, v]) => i === 0 && v === SHADED)), 'corner cell of 1-domino is a box');
   const boxStep = f1.find((f) => f.info.rem.length < 2);
-  assert.match(explainStep(P1, { rule: 'regionExit', tier: 'Medium', weight: 16, sets: boxStep.sets, info: boxStep.info }).text, /if A1 were a dot then B1 would have to be a box.*So A1 is a box\./);
+  assert.match(explainStep(P1, { rule: 'dominoExit', tier: 'Beginner', weight: 6, sets: boxStep.sets, info: boxStep.info }).text, /In the highlighted region, either A1 or B1 is a box\. If B1 is, A1 has only one exit — so A1 is a box\./);
+  assert.equal(regionExit(P1, initialState(P1)).length, 0, '1-domino belongs to Beginner dominoExit');
 
-  // Interior 2x2 with 2 boxes (region 2: cells 5, 6, 9, 10 in 4x4 REGIONS) -> all 8 orthogonal neighbours are dots!
+  // Interior 2x2 with 2 boxes (region 2: cells 5, 6, 9, 10 in 4x4 REGIONS) -> Medium regionExit -> all 8 orthogonal neighbours are dots!
   const P2 = compile({ name: 're2', rows: 4, cols: 4, clues: [G(1, 1, 2)], regions: REGIONS });
   const f2 = regionExit(P2, initialState(P2));
   const dots = [...new Set(f2.flatMap((f) => f.sets.filter(([, , v]) => v === LOOP).map(([, i]) => i)))].sort((a, b) => a - b);

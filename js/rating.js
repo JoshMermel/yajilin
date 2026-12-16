@@ -25,18 +25,18 @@ import { UNKNOWN, SHADED, LOOP, E_UNKNOWN, E_ON, E_OFF, initialState, cloneState
 import { onCount, applySets, validEdge, firing, setCell, setEdge, oddOpenGroup } from './rules/position.js';
 import { contradiction } from './rules/contradiction.js';
 import { bookkeepingShadedEdges, bookkeepingEdgeEnds, bookkeepingFullCells, clueDone, clueFull, shadedNeighbor, deadEnd, forcedExits, tightCell, deadEndNeighbor, boxStarvesClue, boxStarvesClueByLines } from './rules/counting.js';
-import { clueTight, regionTight, cluePlacements, placementDeadEnd, regionBlocks, regionExit, regionLoopExit, rangeSameOne, rangeSame, rangeFacingKnown, rangeFacing, regionPairs } from './rules/ranges.js';
+import { clueTight, regionTight, cluePlacements, placementDeadEnd, dominoBlocks, regionBlocks, dominoExit, regionExit, regionLoopExit, rangeSameOne, rangeSame, rangeFacingKnown, rangeFacing, koburinDiff, regionPairs } from './rules/ranges.js';
 import { shadeForcesLines, shadeClosesLoop, boxStarvesClueByPlacements, boxProof, SHORT_CHAIN, shadeShortChain, segmentForcesLines, segmentClosesLoop, FEW_LINES, segmentNeeded, segmentStarvesClue, cornerPinch, followLines, lineRoom } from './rules/lines.js';
 import { sameSegmentExits, closingCell, closingNeighbor, uniqueRoute, noEarlyClose, twoEndsJoin, pairedEndsMany } from './rules/ends.js';
-import { crossingParity, colorBalance, parityForces, POCKET_ENDS, parityPocket, CHOKE_AREA, chokepoint, chokepointArea, POCKET_AREA, balanceBroken, chokepointCheck } from './rules/areas.js';
+import { crossingParity, colorBalance, regionBalanceFirings, parityForces, POCKET_ENDS, parityPocket, CHOKE_AREA, chokepoint, chokepointArea, POCKET_AREA, balanceBroken, chokepointCheck } from './rules/areas.js';
 import { bestImagine, setFullContradiction, setAreaContradictionDetail } from './imagine.js';
 
 // The rules live in js/rules/, one file per family; what other modules use of them is passed on from here.
 export { applySets, oddOpenEnds, oddOpenGroup } from './rules/position.js';
 export { contradiction } from './rules/contradiction.js';
-export { rangeBounds, rangeDeduce, regionDeduce, regionTight, regionBlocks, regionExit, regionLoopExit, regionPairs } from './rules/ranges.js';
+export { rangeBounds, rangeDeduce, regionDeduce, regionTight, dominoBlocks, regionBlocks, dominoExit, regionExit, regionLoopExit, koburinDiff, regionPairs } from './rules/ranges.js';
 export { followLines, lineRoom, roomGroups, boxProof, hypothesisProof, SHORT_CHAIN, FEW_LINES } from './rules/lines.js';
-export { colorBalanceFirings, POCKET_ENDS, chokepointCheck, balanceDetail, CHOKE_AREA, POCKET_AREA } from './rules/areas.js';
+export { colorBalanceFirings, regionBalanceFirings, POCKET_ENDS, chokepointCheck, balanceDetail, CHOKE_AREA, POCKET_AREA } from './rules/areas.js';
 
 export const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert', 'Unsolved'];
 
@@ -97,6 +97,7 @@ function lookahead(kind) {
 // the order a person meets the rules in is by the base cost). Two per line, end or step past what the rule's Medium split allows.
 const extraShadeLines = (P, st, f) => { const pr = boxProof(P, st, f.info.cell); return 2 * Math.max(0, (pr ? pr.edges.length : f.info.forced) - FEW_LINES); };
 const extraParity = (P, st, f) => 2 * Math.max(0, f.info.ends.length - POCKET_ENDS);
+const extraRegionBalance = (_P, _st, f) => 6 * Math.max(0, (f.info.activeRegions || 2) - 2);
 const extraTrial = (P, st, f) => 2 * (f.cost || 0);                  // trial and error: two per step of the chain it follows
 
 export const RULES = [
@@ -112,49 +113,53 @@ export const RULES = [
   { id: 'deadEnd', tier: 'Beginner', band: 'Beginner', weight: 4, find: deadEnd, label: 'a cell with fewer than two exits is a box' },
   { id: 'forcedExits', tier: 'Beginner', band: 'Beginner', weight: 4, find: forcedExits, label: 'a loop cell with two exits left uses both' },
   { id: 'tightCell', tier: 'Beginner', band: 'Beginner', weight: 5, find: tightCell, label: 'a box here would turn a corner-like neighbor into a dot with just one way out: this cell is a dot' },
-  { id: 'noEarlyClose', tier: 'Beginner', band: 'Beginner', weight: 6, find: noEarlyClose, label: 'a segment would close the loop too early' },
-  { id: 'sameSegmentExits', tier: 'Beginner', band: 'Beginner', weight: 7, find: sameSegmentExits, label: 'two of a dot\'s three ways out lead to the ends of one path: it uses the third' },
-  { id: 'closingCell', tier: 'Beginner', band: 'Beginner', weight: 7, find: closingCell, label: 'a cell whose only two ways out are the ends of one path would close the loop early: it is a box' },
+  { id: 'noEarlyClose', tier: 'Beginner', band: 'Beginner', weight: 5, find: noEarlyClose, label: 'a segment would close the loop too early' },
+  { id: 'sameSegmentExits', tier: 'Beginner', band: 'Beginner', weight: 6, find: sameSegmentExits, label: 'two of a dot\'s three ways out lead to the ends of one path: it uses the third' },
+  { id: 'closingCell', tier: 'Beginner', band: 'Beginner', weight: 6, find: closingCell, label: 'a cell whose only two ways out are the ends of one path would close the loop early: it is a box' },
+  { id: 'dominoBlocks', tier: 'Beginner', band: 'Beginner', weight: 6, find: dominoBlocks, label: 'a cell touching both open cells of a 1-pair must be a dot' },
+  { id: 'dominoExit', tier: 'Beginner', band: 'Beginner', weight: 6, find: dominoExit, label: 'the two adjacent open cells of a 1-pair cannot join each other, forcing a box or its two remaining exits as dots' },
   { id: 'deadEndNeighbor', superseded: true, tier: 'Medium', band: 'Medium', weight: 10, find: deadEndNeighbor, label: 'a box here would strand a neighbor: this cell is a dot' },
+  { id: 'cornerPinch', tier: 'Medium', band: 'Medium', weight: 10, find: cornerPinch, label: 'a box here would leave two adjacent neighbours with only two ways out, forcing both into the shared opposite corner that already has a line: this cell is a dot' },
+  { id: 'closingNeighbor', tier: 'Medium', band: 'Medium', weight: 11, find: closingNeighbor, label: 'a box here would turn a neighbor into a dot whose only two ways out are the ends of one path: this cell is a dot' },
   { id: 'cluePlacements', tier: 'Medium', band: 'Medium', weight: 12, find: cluePlacements, label: 'every way to place a clue\'s boxes includes (or leaves out) this cell' },
   { id: 'placementDeadEnd', tier: 'Medium', band: 'Medium', weight: 14, find: placementDeadEnd, label: 'every way to place a clue\'s boxes that leaves no neighbor stranded includes (or leaves out) this cell' },
+  { id: 'koburinDiff', tier: 'Medium', band: 'Medium', weight: 14, find: koburinDiff, label: 'two overlapping Koburin clues differ by as many boxes as cells unique to one clue' },
   { id: 'regionBlocks', tier: 'Medium', band: 'Medium', weight: 15, find: regionBlocks, label: 'every way to place a region\'s boxes puts a box next to this cell: it is a dot' },
   { id: 'regionExit', tier: 'Medium', band: 'Medium', weight: 16, find: regionExit, label: 'a region\'s boxes block an adjacent cell inside it, leaving fewer than two ways out (a box) or just two (both dots)' },
   { id: 'regionLoopExit', tier: 'Medium', band: 'Medium', weight: 18, find: regionLoopExit, label: 'a region\'s boxes block some ways out of a loop cell, forcing the remaining line(s)' },
   { id: 'shadeShortChain', superseded: true, tier: 'Hard', band: 'Medium', weight: 15, find: shadeShortChain, label: `a box here would force a couple of lines (at most ${SHORT_CHAIN} that matter) that give some cell three lines: this cell is a dot` },
   { id: 'boxStarvesClue', superseded: true, tier: 'Medium', band: 'Medium', weight: 16, find: boxStarvesClue, label: 'a box here would turn its neighbors into dots and leave a clue no room for its number of boxes: this cell is a dot' },
-  { id: 'cornerPinch', tier: 'Medium', band: 'Medium', weight: 22, find: cornerPinch, label: 'a box here would leave two adjacent neighbours with only two ways out, forcing both into the shared opposite corner that already has a line: this cell is a dot' },
-  { id: 'closingNeighbor', tier: 'Medium', band: 'Medium', weight: 23, find: closingNeighbor, label: 'a box here would turn a neighbor into a dot whose only two ways out are the ends of one path: this cell is a dot' },
-  { id: 'rangeSame', tier: 'Medium', band: 'Medium', weight: 24, find: rangeSame, label: 'two clues point the same way: the cells between them hold the difference of their numbers' },
-  { id: 'rangeFacingKnown', tier: 'Medium', band: 'Medium', weight: 28, find: rangeFacingKnown, label: 'two clues point at each other and one part of the line has a known number of boxes: that fixes the other two parts' },
+  { id: 'rangeSame', tier: 'Medium', band: 'Medium', weight: 20, find: rangeSame, label: 'two clues point the same way: the cells between them hold the difference of their numbers' },
+  { id: 'rangeFacingKnown', tier: 'Medium', band: 'Medium', weight: 22, find: rangeFacingKnown, label: 'two clues point at each other and one part of the line has a known number of boxes: that fixes the other two parts' },
   { id: 'boxStarvesClueByLines', superseded: true, tier: 'Hard', band: 'Medium', weight: 27, find: boxStarvesClueByLines, label: 'a box here would turn its neighbors into dots and force the lines of a neighbor left with two ways out, and that leaves a clue no room for its number: this cell is a dot' },
-  { id: 'twoEndsJoin', tier: 'Hard', band: 'Medium', weight: 22, find: twoEndsJoin, label: 'a sealed-off area has just two open ends: they join each other, so their far ends cannot be joined' },
-  { id: 'parityPocket', tier: 'Hard', band: 'Medium', weight: 28, costly: true, find: parityPocket, label: `a move here would cut off a small pocket (at most ${POCKET_AREA} cells) with an odd number of open ends` },
-  { id: 'chokepoint', tier: 'Hard', band: 'Medium', weight: 23, costly: true, find: chokepoint, label: `a move here would leave one cell as the only way between two parts of the board that both hold loop cells (the smaller part at most ${CHOKE_AREA} cells): the loop could not get in and out` },
-  { id: 'regionPairs', tier: 'Hard', band: 'Hard', weight: 45, find: regionPairs, label: 'two neighbouring numbered regions together: every way to place both numbers of boxes without touching includes (or leaves out) this cell' },
-  { id: 'rangeFacing', tier: 'Hard', band: 'Hard', weight: 48, find: rangeFacing, label: 'two clues point at each other: how many boxes fit in each part of the line fixes how many it holds' },
-  { id: 'colorBalance', tier: 'Hard', band: 'Hard', weight: 50, find: colorBalance, label: 'the loop alternates colours, so the boxes leave light and dark cells level: that fixes how many boxes each colour holds' },
-  { id: 'crossingParity', tier: 'Hard', band: 'Hard', weight: 90, find: crossingParity, label: 'the loop crosses the border of a rectangle an even number of times' },
-  { id: 'pairedEnds', tier: 'Hard', band: 'Hard', weight: 110, find: pairedEndsMany, label: 'however the open ends of a sealed-off area pair up, two lines end up as one: their far ends cannot be joined' },
-  { id: 'chokepointArea', tier: 'Hard', band: 'Hard', weight: 62, costly: true, find: chokepointArea, label: 'a move here would leave one cell as the only way between two large parts of the board that both hold loop cells: the loop could not get in and out' },
+  { id: 'twoEndsJoin', tier: 'Hard', band: 'Medium', weight: 35, find: twoEndsJoin, label: 'a sealed-off area has just two open ends: they join each other, so their far ends cannot be joined' },
+  { id: 'parityPocket', tier: 'Hard', band: 'Medium', weight: 40, costly: true, find: parityPocket, label: `a move here would cut off a small pocket (at most ${POCKET_AREA} cells) with an odd number of open ends` },
+  { id: 'chokepoint', tier: 'Hard', band: 'Medium', weight: 38, costly: true, find: chokepoint, label: `a move here would leave one cell as the only way between two parts of the board that both hold loop cells (the smaller part at most ${CHOKE_AREA} cells): the loop could not get in and out` },
+  { id: 'regionPairs', tier: 'Hard', band: 'Hard', weight: 48, find: regionPairs, label: 'two neighbouring numbered regions together: every way to place both numbers of boxes without touching includes (or leaves out) this cell' },
+  { id: 'rangeFacing', tier: 'Hard', band: 'Hard', weight: 50, find: rangeFacing, label: 'two clues point at each other: how many boxes fit in each part of the line fixes how many it holds' },
+  { id: 'colorBalance', tier: 'Hard', band: 'Hard', weight: 52, find: colorBalance, label: 'the loop alternates colors, so the boxes leave light and dark cells level: that fixes how many boxes each color holds' },
+  { id: 'regionBalance', tier: 'Expert', band: 'Hard', weight: 95, find: regionBalanceFirings, extra: extraRegionBalance, label: 'chessboard color balance across multiple unconstrained regions narrows a region\'s placements' },
+  { id: 'crossingParity', tier: 'Hard', band: 'Hard', weight: 62, find: crossingParity, label: 'the loop crosses the border of a rectangle an even number of times' },
+  { id: 'pairedEnds', tier: 'Hard', band: 'Hard', weight: 70, find: pairedEndsMany, label: 'however the open ends of a sealed-off area pair up, two lines end up as one: their far ends cannot be joined' },
+  { id: 'chokepointArea', tier: 'Hard', band: 'Hard', weight: 56, costly: true, find: chokepointArea, label: 'a move here would leave one cell as the only way between two large parts of the board that both hold loop cells: the loop could not get in and out' },
   { id: 'shadeForcesLines', superseded: true, tier: 'Hard', band: 'Hard', weight: 70, find: shadeForcesLines, extra: extraShadeLines, label: 'a box here would force lines that leave a cell with three lines or too few ways out: this cell is a dot' },
-  { id: 'boxStarvesClueByPlacements', byLines: true, tier: 'Hard', band: 'Hard', weight: 30, find: boxStarvesClueByPlacements, label: 'a box here would force lines that leave a clue without room to place its boxes (counting the cells that would be left with one way out): this cell is a dot' },
-  { id: 'segmentStarvesClue', byLines: true, tier: 'Hard', band: 'Hard', weight: 32, costly: true, find: segmentStarvesClue, label: 'a segment here (or its absence) would force lines that leave a clue without room to place its boxes' },
+  { id: 'boxStarvesClueByPlacements', byLines: true, tier: 'Hard', band: 'Hard', weight: 55, find: boxStarvesClueByPlacements, label: 'a box here would force lines that leave a clue without room to place its boxes (counting the cells that would be left with one way out): this cell is a dot' },
+  { id: 'segmentStarvesClue', byLines: true, tier: 'Hard', band: 'Hard', weight: 58, costly: true, find: segmentStarvesClue, label: 'a segment here (or its absence) would force lines that leave a clue without room to place its boxes' },
   { id: 'shadeClosesLoop', superseded: true, tier: 'Hard', band: 'Hard', weight: 75, find: shadeClosesLoop, label: 'a box here would force lines that close the loop early: this cell is a dot' },
-  { id: 'segmentForcesLines', byLines: true, tier: 'Medium', band: 'Hard', weight: 14, find: segmentForcesLines, label: 'a segment here (or its absence) would force lines that leave a cell with three lines or too few ways out' },
-  { id: 'segmentClosesLoop', byLines: true, tier: 'Medium', band: 'Hard', weight: 16, find: segmentClosesLoop, label: 'a segment here (or its absence) would force lines that close the loop early' },
-  { id: 'parityForces', tier: 'Hard', band: 'Hard', weight: 95, find: parityForces, extra: extraParity, label: 'a move here would cut off a region with an odd number of open ends' },
+  { id: 'segmentForcesLines', byLines: true, tier: 'Medium', band: 'Hard', weight: 18, find: segmentForcesLines, label: 'a segment here (or its absence) would force lines that leave a cell with three lines or too few ways out' },
+  { id: 'segmentClosesLoop', byLines: true, tier: 'Medium', band: 'Hard', weight: 20, find: segmentClosesLoop, label: 'a segment here (or its absence) would force lines that close the loop early' },
+  { id: 'parityForces', tier: 'Hard', band: 'Hard', weight: 66, find: parityForces, extra: extraParity, label: 'a move here would cut off a region with an odd number of open ends' },
   { id: 'tryCell', tier: 'Expert', band: 'Hard', weight: 140, lookahead: true, find: lookahead('cell'), extra: extraTrial, label: 'trying a cell one way leads to a contradiction' },
   { id: 'tryEdge', tier: 'Expert', band: 'Hard', weight: 160, lookahead: true, find: lookahead('edge'), extra: extraTrial, label: 'trying a segment one way leads to a contradiction' },
-  { id: 'uniqueRoute', tier: 'Hard', band: 'Hard', weight: 125, assumesUnique: true, find: uniqueRoute, label: 'a way of joining the open ends here could be drawn two ways, which would give two solutions: so it is not the way' },
+  { id: 'uniqueRoute', tier: 'Hard', band: 'Hard', weight: 75, assumesUnique: true, find: uniqueRoute, label: 'a way of joining the open ends here could be drawn two ways, which would give two solutions: so it is not the way' },
   // The cell-hypothesis rules above flagged `superseded` (a box here would..., a dot here would...) are what the generator's solvability check and closure()
   // still use (they are sound and fast). The human rating and Hint use ONE rule instead: imagine a box or a dot in a cell, follow the easy rules until
-  // something breaks, and prune the chain to what matters (js/imagine.js). The forced lines it needs decide the tier, and the id says which tier that was:
-  // `imagine` (Medium), `imagineLong` (Hard), `imagineDeep` (Expert); the step's cost varies with the chain (whatIfCost). These sit after the lookahead rules
-  // so that no prefix of the table includes them. The rules flagged `byLines` are what-ifs too: their `tier` here is the lowest they can have.
-  { id: 'imagine', byLines: true, tier: 'Medium', band: 'Medium', weight: 8, virtual: true, costly: true, find: imagineFind, label: 'imagine a box (or a dot) here and follow the easy rules: after at most one forced line something breaks, so this cell is a dot (or a box)' },
-  { id: 'imagineLong', byLines: true, tier: 'Hard', band: 'Hard', weight: 8, virtual: true, costly: true, find: imagineFind, label: 'imagine a box (or a dot) here and follow the easy rules through a few forced lines, or to an area that cannot work: something breaks, so this cell is a dot (or a box)' },
-  { id: 'imagineDeep', byLines: true, tier: 'Expert', band: 'Hard', weight: 8, virtual: true, costly: true, find: imagineFind, label: 'imagine a box (or a dot) here and follow the easy rules through a long chain of forced lines: something breaks, so this cell is a dot (or a box)' },
+  // something breaks, and prune the chain to what matters (js/imagine.js). Cognitive complexity decides the tier, and the id says which tier that was:
+  // `imagine` (Medium), `imagineLong` (Hard), `imagineDeep` (Expert); the step's cost lives inside its tier's disjoint weight band (whatIfCost). These sit after
+  // the lookahead rules so that no prefix of the table includes them. The rules flagged `byLines` are what-ifs too: their `tier` here is the lowest they can have.
+  { id: 'imagine', byLines: true, tier: 'Medium', band: 'Medium', weight: 16, virtual: true, costly: true, find: imagineFind, label: 'imagine a box (or a dot) here and follow the easy rules: after at most one forced line something breaks, so this cell is a dot (or a box)' },
+  { id: 'imagineLong', byLines: true, tier: 'Hard', band: 'Hard', weight: 45, virtual: true, costly: true, find: imagineFind, label: 'imagine a box (or a dot) here and follow the easy rules through a few forced lines, or to an area that cannot work: something breaks, so this cell is a dot (or a box)' },
+  { id: 'imagineDeep', byLines: true, tier: 'Expert', band: 'Hard', weight: 95, virtual: true, costly: true, find: imagineFind, label: 'imagine a box (or a dot) here and follow the easy rules through a long chain of forced lines: something breaks, so this cell is a dot (or a box)' },
 ];
 
 // The order a person (the rating, the hints) tries the rules in: bookkeeping first, then a tier at a time, cheapest first within a tier (ties: table order).
@@ -209,13 +214,32 @@ setAreaContradictionDetail((P, st) => {
   if (balanceBroken(P, st)) return { kind: 'area', subkind: 'balanceBroken' };
   return null;
 });
-const LONG = 10;                                     // each forced line past HARD_LINES costs this much more
-const lineCost = (n) => 5 * n + LONG * Math.max(0, n - HARD_LINES);
-/** What an imagined box or dot costs: the lines it needs matter most, the cells it passes through a little, and an area/multi-clue/jump argument is harder to see. */
-export const whatIfCost = ({ nE, nB, nD }, area = false, cls = null) => 8 + lineCost(nE) + 2 * (nB + nD)
-  + (area ? (cls && cls.areaSimple ? 8 : 16) : 0)
-  + (cls && cls.clueCount > 1 ? 12 * (cls.clueCount - 1) : 0)
-  + (cls ? 10 * ((cls.disjointJumps || 0) + (cls.tipSwitches || 0)) : 0);
+/**
+ * Monotonic cognitive score for an imagined chain, mapped cleanly into its tier's disjoint weight band:
+ *   Medium: 16..24, Hard: 45..74, Expert: 95+
+ * When `cls` is omitted (e.g. hex `imagineEffort`), derives the tier via `tierOfLines(nE, area)`.
+ */
+export function whatIfCost({ nE = 0, nB = 0, nD = 0 }, area = false, cls = null) {
+  const tier = (cls && cls.tier) || tierOfLines(nE, area);
+  if (tier === 'Medium') {
+    return Math.min(24, 16 + 3 * nE + Math.min(5, nB + nD));
+  }
+  if (tier === 'Hard') {
+    if (area) {
+      const areaLen = cls && cls.broke && cls.broke.area ? cls.broke.area.length : 6;
+      return Math.min(74, 52 + 4 * nE + Math.min(10, areaLen) + Math.min(6, nB + nD));
+    }
+    const clues = cls ? (cls.clueCount || 0) : 0;
+    const early = cls && cls.broke && cls.broke.kind === 'earlyClose' ? 5 : 0;
+    return Math.min(74, 45 + 4 * nE + 3 * clues + early + Math.min(6, nB + nD));
+  }
+  const clues = cls ? (cls.clueCount || 0) : 0;
+  const jumps = cls ? ((cls.disjointJumps || 0) + (cls.tipSwitches || 0)) : 0;
+  const specDot = cls && cls.specDotForced ? 10 : 0;
+  const ms = cls ? Math.max(0, (cls.mentalSteps || 1) - 1) : 0;
+  const areaBonus = area ? (cls && cls.areaSimple ? 10 : 20) : 0;
+  return 95 + 15 * Math.max(0, clues - 1) + 12 * jumps + specDot + 8 * ms + areaBonus + 5 * nE + (nB + nD);
+}
 const WIDE = 2.5;                                    // where an area argument or a starved clue comes in the order: after two forced lines, before three
 const IMAGINE_ID = { Medium: 'imagine', Hard: 'imagineLong', Expert: 'imagineDeep' };
 /** The firing for an imagined chain found by bestImagine: a box imagined means the cell is a dot, a dot imagined means it is a box. */
@@ -292,7 +316,10 @@ function segmentStep(P, st, skip) {
       const n = Math.min(id === 'segmentForcesLines' ? segmentNeeded(P, st, f.info) : closingLines(P, st, f.info), f.info.forced);
       const tier = n <= MEDIUM_LINES ? 'Medium' : n <= 2 ? 'Hard' : 'Expert';
       const rank = tier === 'Expert' ? Math.max(HARD_LINES + 1, n) : n;
-      if (!best || rank < best.rank) best = { rule: id, tier, lines: n, rank, weight: rule.weight + lineCost(n), firings: [f] };
+      const weight = tier === 'Medium' ? (id === 'segmentClosesLoop' ? 20 : 18)
+        : tier === 'Hard' ? (id === 'segmentClosesLoop' ? 54 : 50)
+          : 95 + 10 * (n - 3);
+      if (!best || rank < best.rank) best = { rule: id, tier, lines: n, rank, weight, firings: [f] };
     }
   }
   return best;
@@ -317,7 +344,9 @@ function starveStep(P, st, skip) {
     for (const f of rule.find(P, st).slice(0, STARVE_LOOKS)) {
       const set = id === 'boxStarvesClueByPlacements' ? ['c', f.info.cell, SHADED] : ['e', f.info.edge, f.info.assumed === 'off' ? E_OFF : E_ON];
       const n = starvingLines(P, st, set, f.info.clue), rank = Math.max(n, WIDE);
-      if (!best || rank < best.rank) best = { rule: id, tier: tierOfLines(n, true), lines: n, rank, weight: rule.weight + lineCost(n), firings: [f] };
+      const tier = n <= 2 ? 'Hard' : 'Expert';
+      const weight = tier === 'Hard' ? (id === 'segmentStarvesClue' ? 58 : 55) + 4 * n : 95 + 10 * (n - 3);
+      if (!best || rank < best.rank) best = { rule: id, tier, lines: n, rank, weight, firings: [f] };
       if (best.rank <= WIDE) return best;
     }
   }
@@ -387,6 +416,26 @@ export function isComplete(P, st) {
 }
 
 /**
+ * Score a sequence of steps with harmonic diminishing returns on repeated Medium rules (100% / 50% / 33% / 25% floor per rule ID)
+ * so repeated Medium busywork never drowns out genuine Hard/Expert steps. Beginner puzzles count all steps; above Beginner leaves Beginner out.
+ */
+export function scoreSteps(steps, tier) {
+  const counted = tier === 'Beginner' ? steps : steps.filter((s) => s.tier !== 'Beginner');
+  const seenMed = {};
+  let total = 0;
+  for (const s of counted) {
+    const p = s.weight + (s.extra || 0);
+    if (s.tier === 'Medium') {
+      const k = (seenMed[s.rule] = (seenMed[s.rule] || 0) + 1);
+      total += Math.round(p * Math.max(0.25, 1 / k));
+    } else {
+      total += p;
+    }
+  }
+  return total;
+}
+
+/**
  * Solve like a human. Returns { solved, rules (the rule of the hardest step, or 'unsolved'), tier, score, work (steps above Beginner), steps, counts, state }.
  * `without`: rule ids to leave out. `steps` lists every counted step { rule, tier, weight, sets, info }; `counts` maps rule id -> times used.
  */
@@ -421,8 +470,7 @@ export function rate(P, { without = null } = {}) {
   const work = steps.filter((s) => s.tier !== 'Beginner').length;
   let unknown = 0;
   for (let i = 0; i < P.N; i++) if (st.cell[i] === UNKNOWN) unknown++;
-  const counted = tier === 'Beginner' ? steps : steps.filter((s) => s.tier !== 'Beginner');
-  const score = counted.reduce((a, s) => a + price(s), 0) + (solved ? 0 : unknown * UNDETERMINED_WEIGHT);
+  const score = scoreSteps(steps, tier) + (solved ? 0 : unknown * UNDETERMINED_WEIGHT);
   return { solved, rules, tier, score, work, steps, counts, state: st };
 }
 

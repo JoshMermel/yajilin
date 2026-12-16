@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, solve, initialState, cloneState, cluesFromString, SHADED, LOOP, E_ON, E_OFF, UNKNOWN } from '../js/logic.js';
-import { chokepointCheck, rate, RULES, RULE_IDS, SHORT_CHAIN, nextStep, closure, contradiction, TIERS, rangeDeduce, oddOpenEnds, solvedByRules, lineRoom, tierOfLines, whatIfCost } from '../js/rating.js';
+import { chokepointCheck, rate, scoreSteps, RULES, RULE_IDS, SHORT_CHAIN, nextStep, closure, contradiction, TIERS, rangeDeduce, oddOpenEnds, solvedByRules, lineRoom, tierOfLines, whatIfCost, koburinDiff, regionBalanceFirings } from '../js/rating.js';
 // The rules added in the 2026-11-21 review (dot hypotheses, segment starvation, the Medium splits of the chain and parity rules). Some older
 // pattern tests leave them out (rate(P, { without })), so they still show the rule they were written for; the new rules get their own tests.
 const NEW_RULES = ['cornerPinch', 'closingNeighbor', 'twoEndsJoin', 'parityPocket', 'segmentStarvesClue', 'chokepoint', 'chokepointArea', 'imagine', 'imagineLong', 'imagineDeep'];
@@ -62,7 +62,7 @@ test('a puzzle takes the hardest tier of its steps, and its score leaves out the
     assert.equal(r.tier, TIERS[top]);
     const above = r.steps.filter((s) => s.tier !== 'Beginner');
     assert.equal(r.work, above.length);
-    assert.equal(r.score, (r.tier === 'Beginner' ? r.steps : above).reduce((a, s) => a + s.weight + (s.extra || 0), 0));
+    assert.equal(r.score, scoreSteps(r.steps, r.tier));
   }
 });
 
@@ -783,7 +783,7 @@ test('imagine a dot: a dot that breaks something within a few easy steps makes t
     assert.deepEqual(s.sets, [['c', s.info.cell, SHADED]]);
     assert.equal(sol.cell[s.info.cell], SHADED, 'a dot that breaks something: the cell is a box');
     const { area } = s.info;
-    assert.equal(s.weight, whatIfCost(s.info, area, s.info));
+    assert.equal(s.weight, whatIfCost(s.info, area, { ...s.info, tier: s.tier }));
     assert.equal(s.rule, { Medium: 'imagine', Hard: 'imagineLong', Expert: 'imagineDeep' }[s.tier]);
   }
   // the cheapest chain wins, whichever way it goes
@@ -794,7 +794,7 @@ test('imagine a dot: a dot that breaks something within a few easy steps makes t
 test('the score charges the long cases more: trial and error by its chain, the Hard chain rules by the lines they need', () => {
   const P = compile({ name: 'd06', rows: 10, cols: 10, clues: cluesFromString('0:4:L:1;0:7:D:1;2:2:R:1;2:4:R:1;2:7:L:0;3:0:D:1;3:5:D:1;4:0:R:2;4:2:R:2;4:5:L:1;4:6:D:0;7:4:R:0;8:1:U:0;8:2:D:0;8:4:R:0;9:7:L:0') });
   const r = rate(P);
-  assert.equal(r.score, r.steps.filter((s) => s.tier !== 'Beginner').reduce((a, s) => a + s.weight + (s.extra || 0), 0));
+  assert.equal(r.score, scoreSteps(r.steps, r.tier));
   for (const s of r.steps) assert.ok(Number.isInteger(s.extra ?? 0) && (s.extra ?? 0) >= 0, s.rule);
   const extraOf = (id) => RULES.find((q) => q.id === id).extra;
   for (const id of ['tryCell', 'tryEdge', 'shadeForcesLines', 'parityForces']) assert.equal(typeof extraOf(id), 'function', id);
@@ -911,10 +911,61 @@ test('chokepointCheck detects same-path mini-loop traps (cutEnd and bothInPart) 
 
 test('nudgeRuleName never leaks polarity or move type in Stage-1 titles', async () => {
   const { nudgeRuleName } = await import('../js/explain.js');
-  for (const id of ['tightCell', 'cornerPinch', 'closingNeighbor', 'regionBlocks', 'regionLoopExit', 'segmentForcesLines', 'segmentClosesLoop', 'segmentStarvesClue', 'boxStarvesClueByPlacements']) {
+  for (const id of ['tightCell', 'cornerPinch', 'closingNeighbor', 'dominoBlocks', 'regionBlocks', 'regionLoopExit', 'segmentForcesLines', 'segmentClosesLoop', 'segmentStarvesClue', 'boxStarvesClueByPlacements']) {
     const title = nudgeRuleName(id);
     assert.doesNotMatch(title, /\b(box|dot|line would|starve|forces a)\b/i, `${id} -> "${title}" should stay neutral`);
   }
+});
+
+test('disjoint tier weight bands and monotonic whatIfCost across tiers', () => {
+  const bands = { Beginner: [1, 6], Medium: [10, 24], Hard: [35, 75], Expert: [90, Infinity] };
+  for (const r of RULES) {
+    if (r.free || r.superseded || r.virtual) continue;
+    const [lo, hi] = bands[r.tier];
+    assert.ok(r.weight >= lo && r.weight <= hi, `${r.id} (${r.tier}) weight ${r.weight} outside [${lo}, ${hi}]`);
+  }
+  const med = whatIfCost({ nE: 1, nB: 1, nD: 1 }, false, { tier: 'Medium' });
+  const hard = whatIfCost({ nE: 2, nB: 1, nD: 1 }, false, { tier: 'Hard', clueCount: 0 });
+  const hardArea = whatIfCost({ nE: 0, nB: 1, nD: 1 }, true, { tier: 'Hard', broke: { area: [0, 1, 2, 3] } });
+  const exp = whatIfCost({ nE: 2, nB: 1, nD: 1 }, false, { tier: 'Expert', clueCount: 2, disjointJumps: 1, mentalSteps: 2 });
+  assert.ok(med >= 16 && med <= 24, `Medium imagine ${med}`);
+  assert.ok(hard >= 45 && hard <= 74, `Hard imagine ${hard}`);
+  assert.ok(hardArea >= 45 && hardArea <= 74, `Hard area imagine ${hardArea}`);
+  assert.ok(exp >= 95, `Expert imagine ${exp}`);
+  assert.ok(med < hard && hard < exp);
+});
+
+test('scoreSteps applies harmonic diminishing returns (100%/50%/33%/25% floor) to repeated Medium rules only', () => {
+  const steps = [
+    { rule: 'clueDone', tier: 'Beginner', weight: 2, extra: 0 },
+    { rule: 'cornerPinch', tier: 'Medium', weight: 10, extra: 0 },
+    { rule: 'cornerPinch', tier: 'Medium', weight: 10, extra: 0 },
+    { rule: 'cornerPinch', tier: 'Medium', weight: 10, extra: 0 },
+    { rule: 'cornerPinch', tier: 'Medium', weight: 10, extra: 0 },
+    { rule: 'cornerPinch', tier: 'Medium', weight: 10, extra: 0 },
+    { rule: 'chokepoint', tier: 'Hard', weight: 38, extra: 0 },
+    { rule: 'chokepoint', tier: 'Hard', weight: 38, extra: 0 },
+  ];
+  // Medium cornerPinch x5: 10 + 5 + 3 + 3 + 3 = 24; Hard chokepoint x2: 38 + 38 = 76 -> total 100
+  assert.equal(scoreSteps(steps, 'Hard'), 100);
+  // Beginner tier counts Beginner steps directly without diminishing returns
+  assert.equal(scoreSteps([{ rule: 'clueDone', tier: 'Beginner', weight: 2 }, { rule: 'clueDone', tier: 'Beginner', weight: 2 }], 'Beginner'), 4);
+});
+
+test('koburinDiff (Medium 14) solves 2-clue overlap subtraction and explains cleanly', () => {
+  const P = compile({ name: 'kd', rows: 5, cols: 5, clues: cluesFromString('1:1:K:2;2:2:K:1', false) });
+  const st = initialState(P);
+  st.cell[2 * 5 + 3] = LOOP;
+  st.cell[3 * 5 + 2] = LOOP;
+  st.cell[0 * 5 + 1] = LOOP;
+  const fs = koburinDiff(P, st);
+  assert.equal(fs.length, 1);
+  assert.deepEqual(fs[0].sets, [['c', 1 * 5 + 0, SHADED]]);
+  const ex = explainStep(P, { rule: 'koburinDiff', tier: 'Medium', weight: 14, sets: fs[0].sets, info: fs[0].info }, st);
+  assert.match(ex.text, /2 clue at B2.*1 clue at C3.*A2 is a box/);
+  assert.equal(RULES.find((r) => r.id === 'koburinDiff').tier, 'Medium');
+  assert.equal(RULES.find((r) => r.id === 'regionBalance').tier, 'Expert');
+  assert.equal(RULES.find((r) => r.id === 'colorBalance').tier, 'Hard');
 });
 
 const REGL_ROW = 'REGL-SYMMETRIC-10x10-8,10,10,0:0:G:2;0:2:G:1;0:4:G:0;0:7:G:2;0:9:G:0;1:1:G:0;1:4:G:2;3:2:G:1;3:6:G:2;3:8:G:0;3:9:G:0;4:1:G:1;5:0:G:0;5:6:G:1;5:9:G:2;6:2:G:1;6:4:G:1;7:0:G:0;7:5:G:1;7:7:G:2;9:3:G:1,x6cx6acx6c69569x3a953c39x6aac5x5x6c3cx5569695x3c395x5x3cx3cx3c3cx3ac3c69x3cx69x556c6969x693939x3aa9x,dotForcesLines,Hard,834,,0.0.1.1.2.2.2.3.3.4.0.5.5.1.6.6.3.3.4.4.0.5.5.1.6.1.3.3.4.4.0.0.7.1.1.1.8.3.9.10.0.11.7.7.8.8.8.9.9.10.12.11.11.8.8.8.13.13.9.14.12.11.15.8.16.16.16.13.14.14.17.17.15.15.16.18.16.19.19.14.17.17.15.15.18.18.16.19.19.14.17.15.15.20.20.20.16.16.14.14';

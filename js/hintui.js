@@ -205,7 +205,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       let roles, marks, title;
       if (h.kind === 'hexstep') {
         const s = h.step;
-        roles = s.explain && s.explain.roles ? { ...s.explain.roles, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [] };
+        roles = s.explain && s.explain.roles ? { ...s.explain.roles, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [], path: s.path || [] };
         marks = [...s.shaded, ...s.loop, ...s.segOn.flatMap((x) => [P.edgeA[x], P.edgeB[x]])];
         title = nudgeRuleName(s.kind === 'rule' ? s.rule : s.kind);
       } else {
@@ -224,7 +224,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       const s = h.step, name = (i) => cellName(P, i);
       const why = s.explain && s.explain.roles;                    // an imagine step that is explained also marks the arrows, the cells it counts and the trouble
       const imag = s.explain && s.explain.imagined;
-      overlay = { roles: why ? { ...why, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [] }, shaded: s.shaded, loop: s.loop, segOn: s.segOn, chain: s.chain, imagined: imag };
+      overlay = { roles: why ? { ...why, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [], problem: s.problem || [], path: s.path || [] }, shaded: s.shaded, loop: s.loop, segOn: s.segOn, chain: s.chain, imagined: imag };
       line('hint-meta', ruleName(s.kind === 'rule' ? s.rule : s.kind));
       if (s.explain && s.explain.items && s.explain.items.length > 1) {
         line('hint-intro', s.explain.intro);

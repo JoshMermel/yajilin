@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseCsv, compile, initialState, decodeSolution, checkSolved, SHADED, LOOP, E_ON } from '../js/logic.js';
+import { parseCsv, compile, cluesFromString, initialState, decodeSolution, checkSolved, SHADED, LOOP, E_ON } from '../js/logic.js';
 import { nextSteps, applySets } from '../js/rating.js';
 import { nextMarkableStep, isMarkable, promoteHint } from '../js/hintstep.js';
 import { runHintTask } from '../js/hintwork.js';
@@ -114,7 +114,7 @@ test('reliesOn names only the skipped facts a step needs, not every fact passed 
 });
 
 test('promoteHint: promotes a harder silent segment lookahead feeding a Beginner dead end (BONUS-SYMMETRIC-LAYOUT-8X8-052)', () => {
-  const P = load('bonus-symmetric-layout-8x8').find((p) => p.name === 'BONUS-SYMMETRIC-LAYOUT-8X8-052');
+  const P = compile({ name: 'BONUS-SYMMETRIC-LAYOUT-8X8-052', rows: 8, cols: 8, clues: cluesFromString('0:0:R:0;0:6:D:1;0:7:D:0;1:0:D:0;2:2:R:0;2:3:L:0;2:5:R:0;3:5:U:0;4:2:L:0;5:2:U:0;5:4:R:0;5:5:D:0;6:7:U:0;7:0:R:1;7:1:U:0;7:7:L:1') });
   assert.ok(P);
   const idx = (s) => (parseInt(s.slice(1), 10) - 1) * P.cols + (s.charCodeAt(0) - 65);
   const edge = (a, b) => {
