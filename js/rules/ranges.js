@@ -20,7 +20,7 @@ const sameLine = (P, d, i, j) => {
 
 export const adjacent = (P, i, j) => (Math.abs(i - j) === 1 && ((i / P.cols) | 0) === ((j / P.cols) | 0)) || Math.abs(i - j) === P.cols;
 
-export const touchesShaded = (P, st, i) => { for (let d = 0; d < 4; d++) { const j = P.nb[i * 4 + d]; if (j >= 0 && st.cell[j] === SHADED) return true; } return false; };
+export const touchesShaded = (P, st, i) => { const K = P.K; for (let d = 0; d < K; d++) { const j = P.nb[i * K + d]; if (j >= 0 && st.cell[j] === SHADED) return true; } return false; };
 
 /** Fewest and most shaded cells a range of collinear cells can end up with, given what is known: [min, max]. */
 export function rangeBounds(P, st, cells) {
@@ -127,9 +127,10 @@ export function regionDeduce(P, st, cells, kmin, kmax) {
     if (groupOf[q0] >= 0) continue;
     const g = groups.length, members = [q0];
     groupOf[q0] = g;
+    const K = P.K;
     for (let h = 0; h < members.length; h++) {
-      for (let d = 0; d < 4; d++) {
-        const j = P.nb[elig[members[h]] * 4 + d];
+      for (let d = 0; d < K; d++) {
+        const j = P.nb[elig[members[h]] * K + d];
         const q = j >= 0 ? at.get(j) : undefined;
         if (q !== undefined && groupOf[q] < 0) { groupOf[q] = g; members.push(q); }
       }
@@ -144,7 +145,8 @@ export function regionDeduce(P, st, cells, kmin, kmax) {
   for (const members of groups) {
     const m = members.length;
     const local = new Map(members.map((q, x) => [elig[q], x]));
-    const nbMask = members.map((q) => { let mask = 0; for (let d = 0; d < 4; d++) { const x = local.get(P.nb[elig[q] * 4 + d]); if (x !== undefined) mask |= 1 << x; } return mask; });
+    const K = P.K;
+    const nbMask = members.map((q) => { let mask = 0; for (let d = 0; d < K; d++) { const x = local.get(P.nb[elig[q] * K + d]); if (x !== undefined) mask |= 1 << x; } return mask; });
     const cnt = counts(m + 1), wc = Array.from({ length: m }, () => counts(m + 1));
     let over = false;
     const rec = (x, chosen, size) => {
@@ -187,7 +189,7 @@ export function regionDeduce(P, st, cells, kmin, kmax) {
  */
 const REGION_SOL_CELLS = 20, REGION_SOL_CAP = 4000;
 
-export function regionPlacements(P, st, cells, kmin, kmax) {
+export function regionPlacements(P, st, cells, kmin, kmax, maxCells = P.hex ? 18 : REGION_SOL_CELLS) {
   let have = 0;
   const elig = [];
   for (const i of cells) {
@@ -197,11 +199,12 @@ export function regionPlacements(P, st, cells, kmin, kmax) {
   const lo = Math.max(0, kmin - have), hi = Math.min(kmax - have, elig.length);
   if (kmax - have < 0 || lo > hi) return { empty: true };
   if (!elig.length) return lo === 0 ? { elig, at: new Map(), sols: [0], lo, hi, have } : { empty: true };
-  if (elig.length > REGION_SOL_CELLS) return null;
+  if (elig.length > maxCells) return null;
   const at = new Map(elig.map((i, q) => [i, q]));
+  const K = P.K;
   const nbMask = elig.map((i) => {
     let m = 0;
-    for (let d = 0; d < 4; d++) { const q = at.get(P.nb[i * 4 + d]); if (q !== undefined) m |= 1 << q; }
+    for (let d = 0; d < K; d++) { const q = at.get(P.nb[i * K + d]); if (q !== undefined) m |= 1 << q; }
     return m;
   });
   const sols = [];
@@ -279,19 +282,20 @@ function regionBlocksFiltered(P, st, onlyPair) {
     const isSimplePair = rs.elig.length === 2 && rs.lo === 1 && rs.hi === 1;
     if (onlyPair !== null && isSimplePair !== onlyPair) return;
     const { elig, at, sols } = rs;
+    const K = P.K;
     const inClue = new Set(P.rays[k]);
     const cands = new Set();
     for (const i of elig) {
-      for (let d = 0; d < 4; d++) {
-        const j = P.nb[i * 4 + d];
+      for (let d = 0; d < K; d++) {
+        const j = P.nb[i * K + d];
         if (j >= 0 && st.cell[j] === UNKNOWN && !inClue.has(j)) cands.add(j);
       }
     }
     for (const j of [...cands].sort((a, b) => a - b)) {
       let mask = 0;
       const touch = [];
-      for (let d = 0; d < 4; d++) {
-        const v = P.nb[j * 4 + d], q = at.get(v);
+      for (let d = 0; d < K; d++) {
+        const v = P.nb[j * K + d], q = at.get(v);
         if (q !== undefined) { mask |= 1 << q; touch.push(v); }
       }
       if (touch.length >= 2 && sols.every((s) => (s & mask) !== 0)) {
@@ -322,21 +326,22 @@ function regionExitFiltered(P, st, onlyPair) {
     const isSimplePair = rs.elig.length === 2 && rs.lo === 1 && rs.hi === 1;
     if (onlyPair !== null && isSimplePair !== onlyPair) return;
     const { elig, at, sols } = rs;
+    const K = P.K;
     for (let q = 0; q < elig.length; q++) {
       const u = elig[q], uBit = 1 << q;
       const unshaded = sols.filter((s) => !(s & uBit));
       if (!unshaded.length) continue;
       const forcedNb = [];
-      for (let d = 0; d < 4; d++) {
-        const v = P.nb[u * 4 + d], q2 = at.get(v);
+      for (let d = 0; d < K; d++) {
+        const v = P.nb[u * K + d], q2 = at.get(v);
         if (q2 === undefined) continue;
         const vBit = 1 << q2;
         if (unshaded.every((s) => (s & vBit) !== 0)) forcedNb.push(v);
       }
       if (!forcedNb.length) continue;
       const rem = [];
-      for (let d = 0; d < 4; d++) {
-        const x = P.ed[u * 4 + d], v = P.nb[u * 4 + d];
+      for (let d = 0; d < K; d++) {
+        const x = P.ed[u * K + d], v = P.nb[u * K + d];
         if (x < 0 || v < 0 || forcedNb.includes(v) || st.e[x] === E_OFF || st.cell[v] === SHADED) continue;
         if (st.e[x] !== E_ON && onc[v] >= 2) continue;
         rem.push(v);
@@ -368,18 +373,19 @@ export function regionLoopExit(P, st) {
     const rs = regionPlacements(P, st, P.rays[k], P.lo[k], P.hi[k]);
     if (!rs || rs.empty || rs.lo < 1) return;
     const { elig, at, sols } = rs;
+    const K = P.K;
     const cands = new Set();
     for (const i of elig) {
-      for (let d = 0; d < 4; d++) {
-        const j = P.nb[i * 4 + d];
+      for (let d = 0; d < K; d++) {
+        const j = P.nb[i * K + d];
         if (j >= 0 && st.cell[j] === LOOP && onc[j] < 2) cands.add(j);
       }
     }
     for (const u of [...cands].sort((a, b) => a - b)) {
       const needLines = 2 - onc[u];
       const inR = [], outR = [];
-      for (let d = 0; d < 4; d++) {
-        const x = P.ed[u * 4 + d], v = P.nb[u * 4 + d];
+      for (let d = 0; d < K; d++) {
+        const x = P.ed[u * K + d], v = P.nb[u * K + d];
         if (x < 0 || v < 0 || st.e[x] !== E_UNKNOWN || st.cell[v] === SHADED || onc[v] >= 2) continue;
         const q = at.get(v);
         if (q !== undefined) inR.push({ x, v, bit: 1 << q });

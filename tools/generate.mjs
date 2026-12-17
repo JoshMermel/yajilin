@@ -15,9 +15,9 @@ import { compile, solve, decodeSolution, checkSolved, emptyLineArrows, toCsvRow,
 import { generatePuzzle, generateRegional, generateVoidsOnly, generateSparse, makeRng } from '../js/generator.js';
 import { generateLayout } from '../js/generator_layouts.js';
 import { ratePuzzle, RULES, solvedByRules } from '../js/rating.js';
+import { cliArg as arg } from './common.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const [cols, rows] = arg('size', '10x10').split('x').map(Number);
 const count = +arg('count', 3), seed = +arg('seed', 1), budget = +arg('budget', 300);
 const density = +arg('density', 0.3), shadeShare = +arg('shade', 0.55), clump = +arg('clump', 0.5);

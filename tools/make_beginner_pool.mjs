@@ -18,9 +18,9 @@ import { parseCsv, toCsvRow, CSV_HEADER } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
 import { generateBeginner, PLANT_PER_100, THEMES } from '../js/generator_beginner.js';
 import { BEGINNER_ARROW_LIMIT } from './quota.mjs';
+import { cliArg as arg } from './common.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const book = arg('book', ''), themed = book.match(/^(?:bonus|diagonal)-(\w+)-(\d+x\d+)$/);
 const themeName = themed && (book === `diagonal-all-${themed[2]}` ? 'diagonal' : themed[1]);
 if (book && !(themed && THEMES[themeName])) throw new Error(`--book takes a themed Bonus book or a Diagonal book (bonus-onedir-12x12, diagonal-mixed-16x16, ...), not "${book}"`);

@@ -4,8 +4,8 @@
 //
 // buildPrintRoot() fills the hidden #print-root element; style.css shows only that element while printing (see "Printing" there).
 // Everything except buildPrintRoot is pure (no DOM), so the layout and the drawing can be tested in node.
-import { SHADED, E_ON, hexStep, isHexPolygon, hexPolygonVoids } from './logic.js';
-import { hexClueLayout, arrowPathData, octagonPoints, HEX_UNIT } from './hexarrow.js';
+import { SHADED, E_ON, isHexPolygon, hexPolygonVoids } from './logic.js';
+import { hexClueLayout, arrowPathData, octagonPoints, HEX_UNIT, hexVertices, hexWallPaths, squareRegionPath } from './hexarrow.js';
 
 const INK = '#111', GRID = '#9a9a9a', CLUE_BG = '#dcdcdc', VOID_BG = '#b4b4b4';
 export const MAX_PRINT = 500;
@@ -181,12 +181,7 @@ export function boardSvg(P, sol = null) {
     }
   }
   if (P.regional) {                       // regions: heavy borders, and each number in the corner of one of its cells (on a white halo, over any box)
-    let d = '';
-    for (let i = 0; i < P.N; i++) {
-      const r = (i / cols) | 0, c = i % cols;
-      if (c + 1 < cols && P.regionOf[i] !== P.regionOf[i + 1]) d += `M${c + 1} ${r}v1`;
-      if (r + 1 < rows && P.regionOf[i] !== P.regionOf[i + cols]) d += `M${c} ${r + 1}h1`;
-    }
+    const d = squareRegionPath(P);
     if (d) g += `<path class="region-line" d="${d}" fill="none" stroke="${INK}" stroke-width="0.07" stroke-linecap="square"/>`;
     for (const cl of P.clues) if (cl.region) g += `<text class="num" x="${f(cl.c + 0.09)}" y="${f(cl.r + 0.36)}" font-size="0.32" font-weight="700" font-family="Helvetica, Arial, sans-serif" fill="${INK}" stroke="#fff" stroke-width="0.07" paint-order="stroke" stroke-linejoin="round">${cl.n}</text>`;
   }
@@ -199,7 +194,7 @@ function hexBoardSvg(P, sol) {
   const { rows, cols } = P, pad = 0.06, [W, Hh] = hexUnits(P);
   const poly = isHexPolygon(P), x0 = poly && (((rows - 1) >> 1) & 1) ? 0.5 : 0;
   const ctr = (i) => [0.5 + (i % cols) + (((i / cols) | 0) & 1) * 0.5, HR + ((i / cols) | 0) * 1.5 * HR];
-  const verts = (i, k = 1) => { const [x, y] = ctr(i), w = 0.5 * k, h = (HR / 2) * k, t = HR * k; return [[x, y - t], [x + w, y - h], [x + w, y + h], [x, y + t], [x - w, y + h], [x - w, y - h]]; };
+  const verts = (i, k = 1) => { const [x, y] = ctr(i); return hexVertices(x, y, 1, k); };
   const pts = (i, k = 1) => verts(i, k).map(([x, y]) => `${f(x)},${f(y)}`).join(' ');
   const outline = (i) => 'M' + verts(i).map(([x, y]) => `${f(x)} ${f(y)}`).join('L') + 'Z';
   const outer = poly ? hexPolygonVoids((rows - 1) >> 1) : null;
@@ -236,29 +231,8 @@ function hexBoardSvg(P, sol) {
       g += `<line class="loop" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${INK}" stroke-width="0.14" stroke-linecap="round"/>`;
     }
   }
-  let wall = '', regWall = '';                           // the board's outline (incl. interior void walls), and (regional) heavy borders between regions
-  for (let i = 0; i < P.N; i++) {
-    if (isOuter(i)) continue;
-    const v = verts(i), r = (i / cols) | 0, c = i % cols;
-    const sides = [[v[1], v[2]], [v[2], v[3]], [v[3], v[4]], [v[4], v[5]], [v[5], v[0]], [v[0], v[1]]];
-    for (let d = 0; d < 6; d++) {
-      const [nr, nc] = hexStep(r, c, d);
-      const out = nr < 0 || nc < 0 || nr >= rows || nc >= cols;
-      const j = out ? -1 : nr * cols + nc;
-      if (out || isOuter(j)) {
-        const [a, b] = sides[d];
-        wall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
-      } else if (d < 3) {
-        if (isVoid(i) !== isVoid(j)) {
-          const [a, b] = sides[d];
-          wall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
-        } else if (P.regional && !isVoid(i) && !isVoid(j) && P.regionOf[i] !== P.regionOf[j]) {
-          const [a, b] = sides[d];
-          regWall += `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
-        }
-      }
-    }
-  }
+  // the board's outline (incl. interior void walls), and (regional) heavy borders between regions
+  const { wall, voidWall, regWall } = hexWallPaths(P, verts, { isOuter, isWallCell: isVoid, fmt: f });
   if (regWall) g += `<path class="region-line" d="${regWall}" fill="none" stroke="${INK}" stroke-width="0.07" stroke-linejoin="round" stroke-linecap="round"/>`;
   if (P.regional) {
     for (const cl of P.clues) {
@@ -267,7 +241,7 @@ function hexBoardSvg(P, sol) {
       g += `<text class="num" x="${f(x)}" y="${f(y - HR * 0.28)}" font-size="0.31" font-weight="700" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" fill="${INK}" stroke="#fff" stroke-width="0.07" paint-order="stroke" stroke-linejoin="round">${cl.n}</text>`;
     }
   }
-  g += `<path class="print-frame" d="${wall}" fill="none" stroke="${INK}" stroke-width="0.08" stroke-linejoin="round" stroke-linecap="round"/>`;
+  g += `<path class="print-frame" d="${wall + voidWall}" fill="none" stroke="${INK}" stroke-width="0.08" stroke-linejoin="round" stroke-linecap="round"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="print-board" viewBox="${f(x0 - pad)} ${-pad} ${f(W + 2 * pad)} ${f(Hh + 2 * pad)}">${g}</svg>`;
 }
 

@@ -17,19 +17,9 @@ import {
 } from './logic.js';
 import { solvedByGeneratorRules, solvedByBeginnerRules, rate, RULES } from './rating.js';
 const FAST_UPTO = RULES.findIndex((r) => r.id === 'shadeForcesLines');
-import { tightLoop, shuffle } from './generator.js';
+import { tightLoop, shuffle, gridNeighbours as orthoNeighbors } from './generator.js';
 import { findHoles, hexAdjacency, probe } from './generator_hex.js';
 import { hexDifficulty } from './hexhint.js';
-
-/** Orthogonal grid neighbors of cell i on a rows x cols square board. */
-function orthoNeighbors(rows, cols, i) {
-  const r = (i / cols) | 0, c = i % cols, out = [];
-  for (let d = 0; d < 4; d++) {
-    const nr = r + DR[d], nc = c + DC[d];
-    if (nr >= 0 && nc >= 0 && nr < rows && nc < cols) out.push(nr * cols + nc);
-  }
-  return out;
-}
 
 /** 8-way (orthogonal + diagonal) neighbors of cell i on a rows x cols square board. */
 function kingNeighbors(rows, cols, i) {

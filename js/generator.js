@@ -42,13 +42,48 @@ export function loopIsUnique(rows, cols, holes, maxNodes = 150000) {
 }
 
 /** Grid neighbours of cell i. */
-function gridNeighbours(rows, cols, i) {
+export function gridNeighbours(rows, cols, i) {
   const r = (i / cols) | 0, c = i % cols, out = [];
   for (let d = 0; d < 4; d++) {
     const nr = r + DR[d], nc = c + DC[d];
     if (nr >= 0 && nc >= 0 && nr < rows && nc < cols) out.push(nr * cols + nc);
   }
   return out;
+}
+
+/** Region ids in reading order of their first cell. */
+export function renumberRegions(owner) {
+  const map = new Map(), out = new Int16Array(owner.length);
+  for (let i = 0; i < owner.length; i++) {
+    const g = owner[i];
+    if (!map.has(g)) map.set(g, map.size);
+    out[i] = map.get(g);
+  }
+  return out;
+}
+
+/** True iff `cells` (Array or Set of cell indices) is 4-connected on a rows x cols grid (ignoring optional `skip`). */
+export function isConnected(rows, cols, cells, skip = -1) {
+  const set = cells instanceof Set ? cells : new Set(cells);
+  let start = -1, target = 0;
+  for (const u of set) {
+    if (u === skip) continue;
+    if (start < 0) start = u;
+    target++;
+  }
+  if (target === 0) return skip >= 0;
+  if (target === 1) return true;
+  const seen = new Set([start]);
+  const stack = [start];
+  while (stack.length) {
+    const u = stack.pop();
+    for (const v of gridNeighbours(rows, cols, u)) {
+      if (v === skip || !set.has(v) || seen.has(v)) continue;
+      seen.add(v);
+      stack.push(v);
+    }
+  }
+  return seen.size === target;
 }
 
 /**

@@ -6,7 +6,7 @@
 //   * a press that moves into other cells  -> handlers.onStep(fromCell, toCell, isFirstStep) for each step
 // handlers.onStart() / handlers.onEnd() bracket every gesture, so a whole gesture is one undo step.
 import { colName, hexStep, hexDistance, isHexPolygon, hexPolygonVoids, hexAxialCol } from './logic.js';
-import { hexClueLayout, arrowPathData, octagonPoints } from './hexarrow.js';
+import { hexClueLayout, arrowPathData, octagonPoints, hexVertices, hexWallPaths, squareRegionPath } from './hexarrow.js';
 import { makeColorKeeper, assignPathColors } from './pathcolors.js';
 import { makeGrace } from './grace.js';
 import { otherEnd, loopOrder } from './lineends.js';
@@ -204,12 +204,7 @@ export class Board {
     }
     // regional puzzles: the regions' borders, heavier than the grid (one path for all of them)
     if (P.regional) {
-      let d = '';
-      for (let i = 0; i < P.N; i++) {
-        const r = (i / P.cols) | 0, c = i % P.cols;
-        if (c + 1 < P.cols && P.regionOf[i] !== P.regionOf[i + 1]) d += `M${PAD + (c + 1) * S} ${PAD + r * S}v${S}`;
-        if (r + 1 < P.rows && P.regionOf[i] !== P.regionOf[i + P.cols]) d += `M${PAD + c * S} ${PAD + (r + 1) * S}h${S}`;
-      }
+      const d = squareRegionPath(P, S, PAD);
       if (d) g += `<path class="region-line" d="${d}"/>`;
     }
     // a cell with three or four segments is an error
@@ -319,16 +314,11 @@ export class Board {
   hexMarkup(marks, info, show, hint = null) {
     const P = this.P, OFF = this.offset, { W, H } = this.size();
     const ctr = (i) => this.hexCenter((i / P.cols) | 0, i % P.cols);
-    const verts = (i, k = 1) => {
-      const [x, y] = ctr(i), w = (S / 2) * k, h = (HR / 2) * k, t = HR * k;
-      return [[x, y - t], [x + w, y - h], [x + w, y + h], [x, y + t], [x - w, y + h], [x - w, y - h]];
-    };
+    const verts = (i, k = 1) => { const [x, y] = ctr(i); return hexVertices(x, y, S, k); };
     const points = (i, k = 1) => verts(i, k).map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
     const outline = (i) => 'M' + verts(i).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + 'Z';
     const { deg, colorOf, find } = this.analyseLines(marks);
     const isOuter = (i) => this.isOuterHex(i);
-    const isGray = (i) => P.clueAt[i] >= 0;
-    const isVoid = (i) => P.clueAt[i] >= 0 && P.clues[P.clueAt[i]].n < 0;
     let g = '', bg = '';
     for (let i = 0; i < P.N; i++) if (!isOuter(i)) bg += outline(i);
     g += `<path class="cell-bg" d="${bg}"/>`;
@@ -362,29 +352,7 @@ export class Board {
     }
     g += `<path class="grid-line" fill="none" d="${bg}"/>`;
     // the walls: outer board frame, thick walls around gray cells (arrows and interior voids, matching square boards), and thick borders between regions
-    let wall = '', voidWall = '', regWall = '';
-    for (let i = 0; i < P.N; i++) {
-      if (isOuter(i)) continue;
-      const v = verts(i), r = (i / P.cols) | 0, c = i % P.cols;
-      const sides = [[v[1], v[2]], [v[2], v[3]], [v[3], v[4]], [v[4], v[5]], [v[5], v[0]], [v[0], v[1]]];       // the side facing direction d
-      for (let d = 0; d < 6; d++) {
-        const [nr, nc] = hexStep(r, c, d);
-        const out = nr < 0 || nc < 0 || nr >= P.rows || nc >= P.cols;
-        const j = out ? -1 : nr * P.cols + nc;
-        if (out || isOuter(j)) {
-          const [a, b] = sides[d];
-          wall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
-        } else if (d < 3) {
-          if (isGray(i) !== isGray(j)) {
-            const [a, b] = sides[d];
-            voidWall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
-          } else if (P.regional && !isVoid(i) && !isVoid(j) && P.regionOf[i] !== P.regionOf[j]) {
-            const [a, b] = sides[d];
-            regWall += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
-          }
-        }
-      }
-    }
+    const { wall, voidWall, regWall } = hexWallPaths(P, verts, { isOuter, isWallCell: (i) => P.clueAt[i] >= 0 });
     if (regWall) g += `<path class="region-line" stroke-linejoin="round" stroke-linecap="round" d="${regWall}"/>`;
     if (voidWall) g += `<path class="void-wall" stroke-linejoin="round" stroke-linecap="round" d="${voidWall}"/>`;
     g += `<path class="frame" stroke-linejoin="round" d="${wall}"/>`;

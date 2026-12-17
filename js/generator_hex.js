@@ -10,7 +10,7 @@
 //   3. Prune: turn arrows back into boxes while no two boxes touch and the solution stays unique.
 import { compile, initialState, cloneState, propagate, solve, encodeSolution, emptyLineArrows, mergeBlankRegions, SHADED, LOOP, CLUE, UNKNOWN, E_UNKNOWN, E_ON, E_OFF, hexStep, hexDistance, hexSymmetries, hexPolygonVoids, hexPolygonSymmetries } from './logic.js';
 import { hexDifficulty } from './hexhint.js';
-import { shuffle } from './generator.js';
+import { shuffle, renumberRegions } from './generator.js';
 
 /** Exact 3-coloring (0, 1, 2) of the odd-r hex lattice: neighbours always have distinct colors. */
 export function hexColor3(r, c) {
@@ -425,12 +425,6 @@ export function buildHexRegionalPuzzle(rows, cols, holes, loopState, owner, numb
   for (let x = 0; x < P.numEdges; x++) st.e[x] = loopState.e[x] === E_ON ? E_ON : E_OFF;
   P.solution = encodeSolution(P, st);
   return P;
-}
-
-function renumberRegions(owner) {
-  const map = new Map(), out = new Int16Array(owner.length);
-  owner.forEach((g, i) => { if (!map.has(g)) map.set(g, map.size); out[i] = map.get(g); });
-  return out;
 }
 
 /** Assign each void cell its own 1-cell region id (after playable regions) and renumber contiguously. */

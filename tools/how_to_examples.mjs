@@ -25,9 +25,9 @@ import { compile, parseCsv, toCsv, initialState, decodeSolution, SHADED, LOOP, E
 import { RULES, rate } from '../js/rating.js';
 import { nextMarkableStep } from '../js/hintstep.js';
 import { explainStep } from '../js/explain.js';
+import { cliArg as arg } from './common.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const KEEP = 6;                                       // candidates kept per rule
 
 /** The solver position for a set of marks (cells: 0 blank, 1 box, 2 dot; edges: 0/1), as hintui.js's solverState builds it. */

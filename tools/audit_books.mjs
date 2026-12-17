@@ -16,9 +16,9 @@ import { parseCsv, compile, initialState, solve, decodeSolution, checkSolved, sy
 import { RULES, solvedByRules, rate } from '../js/rating.js';
 import { probe } from '../js/generator_hex.js';
 import { hexDifficulty, hexNextStep, applyHexStep } from '../js/hexhint.js';
+import { cliArg as arg } from './common.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const manifest = JSON.parse(fs.readFileSync(root + 'data/manifest.json', 'utf8'));
 const loadBook = (entry) => parseCsv(fs.readFileSync(root + entry.file, 'utf8'));
 

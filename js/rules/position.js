@@ -6,11 +6,12 @@ import { SHADED, CLUE, E_UNKNOWN, E_ON, E_OFF } from '../logic.js';
 
 /** Number of exits of cell i: neighbours it could connect to (not off, not shaded). `ignore` is treated as shaded. */
 export function exits(P, st, i, ignore = -1) {
+  const K = P.K;
   let n = 0;
-  for (let d = 0; d < 4; d++) {
-    const x = P.ed[i * 4 + d];
+  for (let d = 0; d < K; d++) {
+    const x = P.ed[i * K + d];
     if (x < 0) continue;
-    const j = P.nb[i * 4 + d];
+    const j = P.nb[i * K + d];
     if (j === ignore || st.e[x] === E_OFF || st.cell[j] === SHADED) continue;
     if (st.e[x] !== E_ON && onCount(P, st, j) >= 2) continue; // a full cell takes no more segments
     n++;
@@ -21,17 +22,18 @@ export function exits(P, st, i, ignore = -1) {
 /** Segments on at every cell, as an array (for the rules that ask about many cells while the segments stay as they are). */
 export function segmentCounts(P, st) {
   const onc = new Int8Array(P.N);
-  for (let x = 0; x < P.numEdges; x++) if (st.e[x] === E_ON) { const a = x >> 1; onc[a]++; onc[(x & 1) ? a + P.cols : a + 1]++; }
+  for (let x = 0; x < P.numEdges; x++) if (st.e[x] === E_ON) { const a = P.edgeA[x]; if (a >= 0) { onc[a]++; onc[P.edgeB[x]]++; } }
   return onc;
 }
 
 /** exits() with the segment counts handed in (`onc` from segmentCounts: valid while no segment is added or removed). */
 export function exitsWith(P, st, i, onc) {
+  const K = P.K;
   let n = 0;
-  for (let d = 0; d < 4; d++) {
-    const x = P.ed[i * 4 + d];
+  for (let d = 0; d < K; d++) {
+    const x = P.ed[i * K + d];
     if (x < 0) continue;
-    const j = P.nb[i * 4 + d];
+    const j = P.nb[i * K + d];
     if (st.e[x] === E_OFF || st.cell[j] === SHADED) continue;
     if (st.e[x] !== E_ON && onc[j] >= 2) continue;          // a full cell takes no more segments
     n++;
@@ -40,8 +42,9 @@ export function exitsWith(P, st, i, onc) {
 }
 
 export function onCount(P, st, i) {
+  const K = P.K;
   let n = 0;
-  for (let d = 0; d < 4; d++) { const x = P.ed[i * 4 + d]; if (x >= 0 && st.e[x] === E_ON) n++; }
+  for (let d = 0; d < K; d++) { const x = P.ed[i * K + d]; if (x >= 0 && st.e[x] === E_ON) n++; }
   return n;
 }
 
@@ -53,8 +56,9 @@ export function components(P, st) {
   let cycleRoot = -1;
   for (let x = 0; x < P.numEdges; x++) {
     if (st.e[x] !== E_ON) continue;
-    const a = x >> 1, b = (x & 1) ? a + P.cols : a + 1;
-    const ra = find(a), rb = find(b);
+    const a = P.edgeA[x];
+    if (a < 0) continue;
+    const ra = find(a), rb = find(P.edgeB[x]);
     if (ra === rb) cycleRoot = ra; else parent[ra] = rb;
   }
   return { find, cycleRoot: cycleRoot >= 0 ? find(cycleRoot) : -1 };
@@ -93,7 +97,7 @@ export function openEndGroups(P, st) {
   const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
   for (let x = 0; x < P.numEdges; x++) {
     if (st.e[x] !== E_UNKNOWN || !validEdge(P, x)) continue;
-    const a = x >> 1, b = (x & 1) ? a + P.cols : a + 1;
+    const a = P.edgeA[x], b = P.edgeB[x];
     if (needy[a] && needy[b]) { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; }
   }
   return { find, ends, needy };
@@ -128,9 +132,8 @@ export function oddOpenGroup(P, st) {
 
 /** Does edge index x join two real, non-clue cells? (Edge indexes also cover off-board "edges" past the last column/row.) */
 export function validEdge(P, x) {
-  const a = x >> 1, b = (x & 1) ? a + P.cols : a + 1;
-  if (b >= P.N || (!(x & 1) && b % P.cols === 0)) return false;
-  return P.clueAt[a] < 0 && P.clueAt[b] < 0;
+  const a = P.edgeA[x];
+  return a >= 0 && P.clueAt[a] < 0 && P.clueAt[P.edgeB[x]] < 0;
 }
 
 export const firing = (sets, info) => ({ sets, info });

@@ -8,11 +8,10 @@
 // Reuses existing pools & shipped books, targets exact per-tier quotas (and 50/50 size balance for multi-size books),
 // checkpoints pools to tools/library/regl_<mode>_<size>.csv, and writes the final balanced book to data/<bookId>.csv.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { isMainThread, parentPort } from 'node:worker_threads';
 import {
-  toCsv, parseCsv, compile, symmetryKey, decodeSolution, checkSolved, SHADED, isHexPolygon, hexPolygonVoids, hexPolygonSymmetries,
+  toCsv, parseCsv, compile, symmetryKey, decodeSolution, checkSolved, SHADED, isHexPolygon,
 } from '../js/logic.js';
 import { generateRegional, buildRegionalPuzzle, randomLoop, tightLoop, loopIsUnique, makeRng, _internals } from '../js/generator.js';
 import { generateHexRegional } from '../js/generator_hex.js';
@@ -21,6 +20,7 @@ import { rate, solvedByGeneratorRules, BEGINNER_UPTO, MEDIUM_UPTO } from '../js/
 import { polyominoLayout } from './regional_layouts.mjs';
 import { rateAll } from './ratings.mjs';
 import { byTierScore, bookSize, bookShares, tierQuotas, minWork, pickSpread, sizeKey } from './quota.mjs';
+import { cliNum, defaultJobs, loadManifestSeen, runWorkerPool, hexHolePatternKey } from './common.mjs';
 
 const { shuffle } = _internals;
 const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert'];
@@ -191,40 +191,20 @@ if (!isMainThread) {
     process.exit(1);
   }
   const cfg = CONFIGS[mode];
-  const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? +process.argv[i + 1] : d; };
-  const target = arg('count', bookSize(cfg.bookId));
-  const jobs = Math.max(1, arg('jobs', Math.min(8, Math.max(1, os.availableParallelism() - 1))));
-  const seed0 = arg('seed', 11);
+  const target = cliNum('count', bookSize(cfg.bookId));
+  const jobs = Math.max(1, cliNum('jobs', defaultJobs(8)));
+  const seed0 = cliNum('seed', 11);
   const wantTier = tierQuotas(target, bookShares(cfg.bookId));
   const activeTiers = Object.keys(wantTier);
   const outPath = path.join(root, `data/${cfg.bookId}.csv`);
 
   // Deduplicate against all OTHER shipped books
-  const otherSeen = new Set();
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/manifest.json'), 'utf8'));
-  for (const b of manifest.books) {
-    if (b.hidden || b.id === cfg.bookId) continue;
-    const fp = path.join(root, b.file);
-    if (fs.existsSync(fp)) for (const p of parseCsv(fs.readFileSync(fp, 'utf8'))) otherSeen.add(symmetryKey(p));
-  }
+  const otherSeen = loadManifestSeen(root, { excludeBook: cfg.bookId });
 
   const sizeMap = new Map(cfg.sizes.map(([r, c, s]) => [`${Math.min(r, c)}x${Math.max(r, c)}`, s]));
   const poolSeen = new Set();
   const patCounts = new Map();
-  const holePatKey = (p) => {
-    if (cfg.radius == null) return null;
-    const R = cfg.radius, side = 2 * R + 1, outer = hexPolygonVoids(R), syms = hexPolygonSymmetries(R);
-    const boxes = [];
-    for (let i = 0; i < side * side; i++) if (!outer.has(i) && p.solution[i] === 'x') boxes.push(i);
-    let best = null;
-    for (const s of syms) {
-      const bits = new Array(side * side).fill('0');
-      for (const i of boxes) { const [r, c] = s.cell((i / side) | 0, i % side); bits[r * side + c] = '1'; }
-      const k = bits.join('');
-      if (best === null || k < best) best = k;
-    }
-    return best;
-  };
+  const holePatKey = (p) => (cfg.radius == null ? null : hexHolePatternKey(p, cfg.radius));
   const poolByTier = Object.fromEntries(TIERS.map((t) => [t, []]));
   const poolBySize = Object.fromEntries(cfg.sizes.map(([, , s]) => [s, []]));
   const haveTS = Object.fromEntries(TIERS.map((t) => [t, Object.fromEntries(cfg.sizes.map(([, , s]) => [s, 0]))]));
@@ -378,55 +358,33 @@ if (!isMainThread) {
     return { mode, seed: ++nextSeed, rows: cell.rows, cols: cell.cols, targetTier: cell.t, size: cell.s, spec };
   }
 
-  const workers = Array.from({ length: jobs }, () => new Worker(new URL(import.meta.url)));
-  let inflight = 0, done = false;
-
-  function finish() {
-    if (done) return;
-    done = true;
-    for (const w of workers) w.terminate();
-    savePools();
-    const chosen = [];
-    for (const [ti, t] of activeTiers.entries()) {
-      const picked = pickSpread(poolByTier[t], wantTier[t], { group: (p) => sizeKey(p), tieShift: ti });
-      chosen.push(...picked.map((p) => ({ ...p })));
-    }
-    chosen.sort(byTierScore);
-    const pad = target >= 1000 ? 4 : 3;
-    chosen.forEach((p, i) => { p.name = `${cfg.prefix}-${String(i + 1).padStart(pad, '0')}`; });
-    fs.writeFileSync(outPath, toCsv(chosen));
-    const sec = ((Date.now() - start) / 1000).toFixed(1);
-    const bySize = {};
-    for (const p of chosen) { const k = sizeKey(p); bySize[k] = (bySize[k] || 0) + 1; }
-    console.log(`\n[${mode}] Wrote ${chosen.length}/${target} puzzles to ${outPath} (pool: ${poolTotal}) in ${sec}s (${attempts} tries)`);
-    console.log('Tiers:', activeTiers.map((t) => `${t}:${chosen.filter((p) => p.tier === t).length}/${wantTier[t]}`).join(' '), ' Sizes:', JSON.stringify(bySize));
-  }
-
-  function dispatch(w) {
-    const task = nextTask();
-    if (!task) { if (inflight === 0) finish(); return; }
-    inflight++;
-    w.postMessage(task);
-  }
-
-  for (const w of workers) {
-    w.on('message', (res) => {
-      inflight--;
+  await runWorkerPool(new URL(import.meta.url), jobs, {
+    nextTask,
+    onResult(res) {
       inflightTS[res.targetTier][res.size] = Math.max(0, inflightTS[res.targetTier][res.size] - 1);
-      if (res.puzzle) {
-        const added = addToPool(res.puzzle, { verify: false });
-        if (added) {
-          newAdded++;
-          if (newAdded % 50 === 0) savePools();
-          if (poolTotal % 40 === 0) {
-            const sec = ((Date.now() - start) / 1000).toFixed(1);
-            console.log(`[${mode} ${sec}s] pool=${poolTotal} (${attempts} tries)  ${summary()}`);
-          }
+      if (res.puzzle && addToPool(res.puzzle, { verify: false })) {
+        newAdded++;
+        if (newAdded % 50 === 0) savePools();
+        if (poolTotal % 40 === 0) {
+          const sec = ((Date.now() - start) / 1000).toFixed(1);
+          console.log(`[${mode} ${sec}s] pool=${poolTotal} (${attempts} tries)  ${summary()}`);
         }
       }
-      dispatch(w);
-    });
-    w.on('error', (err) => { console.error(err); process.exit(1); });
-    dispatch(w);
+    },
+  });
+  savePools();
+  const chosen = [];
+  for (const [ti, t] of activeTiers.entries()) {
+    const picked = pickSpread(poolByTier[t], wantTier[t], { group: (p) => sizeKey(p), tieShift: ti });
+    chosen.push(...picked.map((p) => ({ ...p })));
   }
+  chosen.sort(byTierScore);
+  const pad = target >= 1000 ? 4 : 3;
+  chosen.forEach((p, i) => { p.name = `${cfg.prefix}-${String(i + 1).padStart(pad, '0')}`; });
+  fs.writeFileSync(outPath, toCsv(chosen));
+  const sec = ((Date.now() - start) / 1000).toFixed(1);
+  const bySize = {};
+  for (const p of chosen) { const k = sizeKey(p); bySize[k] = (bySize[k] || 0) + 1; }
+  console.log(`\n[${mode}] Wrote ${chosen.length}/${target} puzzles to ${outPath} (pool: ${poolTotal}) in ${sec}s (${attempts} tries)`);
+  console.log('Tiers:', activeTiers.map((t) => `${t}:${chosen.filter((p) => p.tier === t).length}/${wantTier[t]}`).join(' '), ' Sizes:', JSON.stringify(bySize));
 }

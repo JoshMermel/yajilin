@@ -7,10 +7,9 @@
 // Targets per-(tier, symmetry-bucket) proportional shares (Pure = 4, Hybrid = 2) with water-filling backfill,
 // deduplicates under all 12 D6 symmetries, caps hole-pattern repeats, and verifies full checkSolved via hexDifficulty.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { Worker, isMainThread, parentPort } from 'node:worker_threads';
-import { toCsv, parseCsv, compile, symmetryKey, hexPolygonVoids, hexPolygonSymmetries, isHexPolygon } from '../js/logic.js';
+import { isMainThread, parentPort } from 'node:worker_threads';
+import { toCsv, parseCsv, compile, symmetryKey, isHexPolygon } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
 import {
   HEX_ARROW_SYM_SHARES_4, HEX_ARROW_SYM_SHARES_5, HEX_REG_SYM_SHARES,
@@ -18,26 +17,10 @@ import {
 } from '../js/generator_hex_symmetry.js';
 import { hexDifficulty } from '../js/hexhint.js';
 import { byTierScore, TIER_SHARES, NO_BEGINNER_SHARES, tierQuotas, proportionalAlloc, pickSpread, STAND_INS } from './quota.mjs';
+import { cliNum, defaultJobs, loadManifestSeen, runWorkerPool, hexHolePatternKey } from './common.mjs';
 
 const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert'];
-
-function holePatKey(p, radius, isReg) {
-  const side = 2 * radius + 1, outer = hexPolygonVoids(radius), syms = hexPolygonSymmetries(radius);
-  const holes = [];
-  for (let i = 0; i < side * side; i++) {
-    if (outer.has(i)) continue;
-    const ch = p.solution[i];
-    if (ch === 'x' || (!isReg && ch === '#')) holes.push(i);
-  }
-  let best = null;
-  for (const s of syms) {
-    const bits = new Array(side * side).fill('0');
-    for (const i of holes) { const [r, c] = s.cell((i / side) | 0, i % side); bits[r * side + c] = '1'; }
-    const k = bits.join('');
-    if (best === null || k < best) best = k;
-  }
-  return best;
-}
+const holePatKey = (p, radius, isReg) => hexHolePatternKey(p, radius, { includeClues: !isReg });
 
 function makeOne(task) {
   const { kind, radius, group, bucket, seed, targetTier } = task;
@@ -107,10 +90,9 @@ if (!isMainThread) {
     process.exit(1);
   }
   const cfg = CONFIGS[mode];
-  const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? +process.argv[i + 1] : d; };
-  const target = arg('count', cfg.defaultCount);
-  const jobs = Math.max(1, arg('jobs', Math.min(8, Math.max(1, os.availableParallelism() - 1))));
-  const seed0 = arg('seed', 1);
+  const target = cliNum('count', cfg.defaultCount);
+  const jobs = Math.max(1, cliNum('jobs', defaultJobs(8)));
+  const seed0 = cliNum('seed', 1);
   const side = 2 * cfg.radius + 1;
   const isReg = cfg.kind === 'regional';
   const wantTier = tierQuotas(target, cfg.tierShares);
@@ -120,13 +102,7 @@ if (!isMainThread) {
   const poolPath = path.join(root, `tools/library/hex_sym_${mode}.csv`);
 
   // Deduplicate against all OTHER shipped books
-  const otherSeen = new Set();
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/manifest.json'), 'utf8'));
-  for (const b of manifest.books) {
-    if (b.hidden || b.id === cfg.bookId) continue;
-    const fp = path.join(root, b.file);
-    if (fs.existsSync(fp)) for (const p of parseCsv(fs.readFileSync(fp, 'utf8'))) otherSeen.add(symmetryKey(p));
-  }
+  const otherSeen = loadManifestSeen(root, { excludeBook: cfg.bookId });
 
   // Per-(tier, bucket) target counts using proportionalAlloc
   const targetTB = {};
@@ -221,48 +197,9 @@ if (!isMainThread) {
     return { kind: cfg.kind, radius: cfg.radius, group, bucket: cell.b, seed: ++nextSeed, targetTier: cell.t };
   }
 
-  const workers = Array.from({ length: jobs }, () => new Worker(new URL(import.meta.url)));
-  let inflight = 0, done = false;
-
-  function finish() {
-    if (done) return;
-    done = true;
-    for (const w of workers) w.terminate();
-    savePool();
-    const used = new Set(), chosen = [];
-    for (const [ti, t] of activeTiers.entries()) {
-      const picked = pickSpread(poolByTier[t], wantTier[t], { group: classifyHexSymmetry, weights: cfg.symShares, tieShift: ti });
-      for (const p of picked) { const k = symmetryKey(p); if (!used.has(k)) { used.add(k); chosen.push({ ...p }); } }
-    }
-    for (const t of STAND_INS.filter((x) => x in wantTier)) {
-      if (chosen.length >= target) break;
-      const rem = poolByTier[t].filter((p) => !used.has(symmetryKey(p)));
-      for (const p of pickSpread(rem, target - chosen.length, { group: classifyHexSymmetry, weights: cfg.symShares })) {
-        const k = symmetryKey(p);
-        if (!used.has(k)) { used.add(k); chosen.push({ ...p }); }
-      }
-    }
-    chosen.sort(byTierScore);
-    chosen.forEach((p, i) => { p.name = `${cfg.prefix}-${String(i + 1).padStart(3, '0')}`; });
-    fs.writeFileSync(outPath, toCsv(chosen));
-    const sec = ((Date.now() - start) / 1000).toFixed(1);
-    const bySym = {};
-    for (const p of chosen) { const s = classifyHexSymmetry(p); bySym[s] = (bySym[s] || 0) + 1; }
-    const uniqPats = new Set(chosen.map((p) => holePatKey(p, cfg.radius, isReg))).size;
-    console.log(`\n[${mode}] Wrote ${chosen.length}/${target} to ${outPath} (pool: ${allPool.length}) in ${sec}s (${attempts} tries, uniqHolePats=${uniqPats}/${chosen.length})`);
-    console.log('Tiers:', activeTiers.map((t) => `${t}:${chosen.filter((p) => p.tier === t).length}/${wantTier[t]}`).join(' '), ' Syms:', JSON.stringify(bySym));
-  }
-
-  function dispatch(w) {
-    const task = nextTask();
-    if (!task) { if (inflight === 0) finish(); return; }
-    inflight++;
-    w.postMessage(task);
-  }
-
-  for (const w of workers) {
-    w.on('message', (res) => {
-      inflight--;
+  await runWorkerPool(new URL(import.meta.url), jobs, {
+    nextTask,
+    onResult(res) {
       inflightTB[res.targetTier][res.bucket] = Math.max(0, inflightTB[res.targetTier][res.bucket] - 1);
       if (res.puzzle && addToPool(res.puzzle, { verify: false })) {
         newAdded++;
@@ -271,9 +208,29 @@ if (!isMainThread) {
           console.log(`[${mode} ${((Date.now() - start) / 1000).toFixed(0)}s] pool=${allPool.length} (${attempts} tries) ${summary()}`);
         }
       }
-      dispatch(w);
-    });
-    w.on('error', (err) => { console.error(err); process.exit(1); });
-    dispatch(w);
+    },
+  });
+  savePool();
+  const used = new Set(), chosen = [];
+  for (const [ti, t] of activeTiers.entries()) {
+    const picked = pickSpread(poolByTier[t], wantTier[t], { group: classifyHexSymmetry, weights: cfg.symShares, tieShift: ti });
+    for (const p of picked) { const k = symmetryKey(p); if (!used.has(k)) { used.add(k); chosen.push({ ...p }); } }
   }
+  for (const t of STAND_INS.filter((x) => x in wantTier)) {
+    if (chosen.length >= target) break;
+    const rem = poolByTier[t].filter((p) => !used.has(symmetryKey(p)));
+    for (const p of pickSpread(rem, target - chosen.length, { group: classifyHexSymmetry, weights: cfg.symShares })) {
+      const k = symmetryKey(p);
+      if (!used.has(k)) { used.add(k); chosen.push({ ...p }); }
+    }
+  }
+  chosen.sort(byTierScore);
+  chosen.forEach((p, i) => { p.name = `${cfg.prefix}-${String(i + 1).padStart(3, '0')}`; });
+  fs.writeFileSync(outPath, toCsv(chosen));
+  const sec = ((Date.now() - start) / 1000).toFixed(1);
+  const bySym = {};
+  for (const p of chosen) { const s = classifyHexSymmetry(p); bySym[s] = (bySym[s] || 0) + 1; }
+  const uniqPats = new Set(chosen.map((p) => holePatKey(p, cfg.radius, isReg))).size;
+  console.log(`\n[${mode}] Wrote ${chosen.length}/${target} to ${outPath} (pool: ${allPool.length}) in ${sec}s (${attempts} tries, uniqHolePats=${uniqPats}/${chosen.length})`);
+  console.log('Tiers:', activeTiers.map((t) => `${t}:${chosen.filter((p) => p.tier === t).length}/${wantTier[t]}`).join(' '), ' Syms:', JSON.stringify(bySym));
 }

@@ -3,38 +3,17 @@
 //
 // Builds data/hex-side-<radius+1>.csv (100 puzzles, D6-deduped, capped hole-pattern repeats, tier-balanced by hexDifficulty).
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { Worker, isMainThread, parentPort } from 'node:worker_threads';
-import { toCsv, parseCsv, compile, symmetryKey, hexPolygonVoids, hexPolygonSymmetries } from '../js/logic.js';
+import { isMainThread, parentPort } from 'node:worker_threads';
+import { toCsv, parseCsv, compile, symmetryKey } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
 import { generateHex } from '../js/generator_hex.js';
 import { hexDifficulty } from '../js/hexhint.js';
 import { byTierScore, bookShares, tierQuotas, pickSpread, STAND_INS } from './quota.mjs';
+import { cliNum, defaultJobs, loadManifestSeen, runWorkerPool, hexHolePatternKey } from './common.mjs';
 
 const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert'];
-
-/** Canonical non-loop cell mask (holes = arrows + boxes, excluding outer voids) under all 12 D6 symmetries. */
-function holePatternKey(p, radius) {
-  const side = 2 * radius + 1, outer = hexPolygonVoids(radius), syms = hexPolygonSymmetries(radius);
-  const holes = [];
-  for (let i = 0; i < side * side; i++) {
-    if (outer.has(i)) continue;
-    const ch = p.solution[i];
-    if (ch === 'x' || ch === '#') holes.push(i);
-  }
-  let best = null;
-  for (const s of syms) {
-    const bits = new Array(side * side).fill('0');
-    for (const i of holes) {
-      const [r, c] = s.cell((i / side) | 0, i % side);
-      bits[r * side + c] = '1';
-    }
-    const key = bits.join('');
-    if (best === null || key < best) best = key;
-  }
-  return best;
-}
+const holePatternKey = (p, radius) => hexHolePatternKey(p, radius, { includeClues: true });
 
 function makeOne(task) {
   const { radius, seed, targetTier } = task;
@@ -63,13 +42,12 @@ if (!isMainThread) {
   parentPort.on('message', (task) => parentPort.postMessage(makeOne(task)));
 } else {
   const root = new URL('..', import.meta.url).pathname;
-  const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? +process.argv[i + 1] : d; };
-  const radius = arg('radius', 3);
+  const radius = cliNum('radius', 3);
   const side = radius + 1;
   const bookId = `hex-side-${side}`;
-  const target = arg('count', 100);
-  const jobs = Math.max(1, arg('jobs', Math.min(8, Math.max(1, os.availableParallelism() - 1))));
-  const seed0 = arg('seed', 1);
+  const target = cliNum('count', 100);
+  const jobs = Math.max(1, cliNum('jobs', defaultJobs(8)));
+  const seed0 = cliNum('seed', 1);
   const maxPerHolePat = radius <= 2 ? 6 : 2;
   const shares = bookShares(bookId);
   const wantTier = tierQuotas(target, shares);
@@ -77,14 +55,10 @@ if (!isMainThread) {
   const outPath = path.join(root, `data/${bookId}.csv`);
   const poolPath = path.join(root, `tools/library/hex_side_${side}.csv`);
 
-  const poolSeen = new Set();
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/manifest.json'), 'utf8'));
-  for (const b of manifest.books) {
-    if (b.hidden || b.id === bookId) continue;
-    const fp = path.join(root, b.file);
-    if (!fs.existsSync(fp)) continue;
-    for (const p of parseCsv(fs.readFileSync(fp, 'utf8'))) if (p.grid === 'hex' && p.rows === 2 * radius + 1 && p.cols === 2 * radius + 1) poolSeen.add(symmetryKey(p));
-  }
+  const poolSeen = loadManifestSeen(root, {
+    excludeBook: bookId,
+    filter: (p) => p.grid === 'hex' && p.rows === 2 * radius + 1 && p.cols === 2 * radius + 1,
+  });
   const patCounts = new Map();
   const poolByTier = Object.fromEntries(TIERS.map((t) => [t, []]));
   const allPool = [];
@@ -158,48 +132,9 @@ if (!isMainThread) {
     return { radius, seed: ++nextSeed, targetTier: t };
   }
 
-  const workers = Array.from({ length: jobs }, () => new Worker(new URL(import.meta.url)));
-  let inflight = 0, done = false;
-
-  function finish() {
-    if (done) return;
-    done = true;
-    for (const w of workers) w.terminate();
-    savePool();
-    const used = new Set(), chosen = [];
-    for (const [ti, t] of activeTiers.entries()) {
-      for (const p of pickSpread(poolByTier[t], wantTier[t], { tieShift: ti })) {
-        const k = symmetryKey(p);
-        if (!used.has(k)) { used.add(k); chosen.push({ ...p }); }
-      }
-    }
-    for (const t of STAND_INS.filter((x) => x in wantTier)) {
-      if (chosen.length >= target) break;
-      const rem = poolByTier[t].filter((p) => !used.has(symmetryKey(p)));
-      for (const p of pickSpread(rem, target - chosen.length)) {
-        const k = symmetryKey(p);
-        if (!used.has(k)) { used.add(k); chosen.push({ ...p }); }
-      }
-    }
-    chosen.sort(byTierScore);
-    chosen.forEach((p, i) => { p.name = `HEX-SIDE-${side}-${String(i + 1).padStart(3, '0')}`; });
-    fs.writeFileSync(outPath, toCsv(chosen));
-    const sec = ((Date.now() - start) / 1000).toFixed(1);
-    const uniquePats = new Set(chosen.map((p) => holePatternKey(p, radius))).size;
-    console.log(`[${bookId}] Wrote ${chosen.length}/${target} to ${outPath} in ${sec}s (${attempts} tries, uniqHolePats=${uniquePats}/${chosen.length})`);
-    console.log('Tiers:', activeTiers.map((t) => `${t}:${chosen.filter((p) => p.tier === t).length}/${wantTier[t]}`).join(' '));
-  }
-
-  function dispatch(w) {
-    const task = nextTask();
-    if (!task) { if (inflight === 0) finish(); return; }
-    inflight++;
-    w.postMessage(task);
-  }
-
-  for (const w of workers) {
-    w.on('message', (res) => {
-      inflight--;
+  await runWorkerPool(new URL(import.meta.url), jobs, {
+    nextTask,
+    onResult(res) {
       inflightTier[res.targetTier] = Math.max(0, inflightTier[res.targetTier] - 1);
       if (res.puzzle && addToPool(res.puzzle, { verify: false })) {
         newAdded++;
@@ -208,9 +143,29 @@ if (!isMainThread) {
           console.log(`[${bookId} ${((Date.now() - start) / 1000).toFixed(0)}s] pool=${allPool.length} (${attempts} tries) ${summary()}`);
         }
       }
-      dispatch(w);
-    });
-    w.on('error', (err) => { console.error(err); process.exit(1); });
-    dispatch(w);
+    },
+  });
+  savePool();
+  const used = new Set(), chosen = [];
+  for (const [ti, t] of activeTiers.entries()) {
+    for (const p of pickSpread(poolByTier[t], wantTier[t], { tieShift: ti })) {
+      const k = symmetryKey(p);
+      if (!used.has(k)) { used.add(k); chosen.push({ ...p }); }
+    }
   }
+  for (const t of STAND_INS.filter((x) => x in wantTier)) {
+    if (chosen.length >= target) break;
+    const rem = poolByTier[t].filter((p) => !used.has(symmetryKey(p)));
+    for (const p of pickSpread(rem, target - chosen.length)) {
+      const k = symmetryKey(p);
+      if (!used.has(k)) { used.add(k); chosen.push({ ...p }); }
+    }
+  }
+  chosen.sort(byTierScore);
+  chosen.forEach((p, i) => { p.name = `HEX-SIDE-${side}-${String(i + 1).padStart(3, '0')}`; });
+  fs.writeFileSync(outPath, toCsv(chosen));
+  const sec = ((Date.now() - start) / 1000).toFixed(1);
+  const uniquePats = new Set(chosen.map((p) => holePatternKey(p, radius))).size;
+  console.log(`[${bookId}] Wrote ${chosen.length}/${target} to ${outPath} in ${sec}s (${attempts} tries, uniqHolePats=${uniquePats}/${chosen.length})`);
+  console.log('Tiers:', activeTiers.map((t) => `${t}:${chosen.filter((p) => p.tier === t).length}/${wantTier[t]}`).join(' '));
 }

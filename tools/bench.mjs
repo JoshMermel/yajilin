@@ -9,9 +9,9 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { cliArg as arg } from './common.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const jsDir = path.resolve(arg('js', root + 'js'));
 const quick = process.argv.includes('--quick');
 const L = await import(pathToFileURL(jsDir + '/logic.js'));

@@ -13,8 +13,10 @@
 // generation (symmetric regions + symmetric numbers/boxes/loop) can plug straight in later.
 import { compile, initialState, solve, encodeSolution, decodeSolution, checkSolved, SHADED, LOOP, UNKNOWN, E_ON } from './logic.js';
 import { solvedByRules, solvedByBeginnerRules, solvedByGeneratorRules, BEGINNER_UPTO } from './rating.js';
-import { buildRegionalPuzzle, tightLoop, randomLoop, loopIsUnique, isUndecidedCell, _internals } from './generator.js';
+import { buildRegionalPuzzle, tightLoop, randomLoop, loopIsUnique, isUndecidedCell, renumberRegions, isConnected, _internals } from './generator.js';
 import { symmetryOf } from './generator_symmetry.js';
+
+export { renumberRegions };
 
 const { gridNeighbours, undecidedScore, shuffle } = _internals;
 
@@ -232,30 +234,6 @@ const subNbrs = (R, C, i) => {
   if (c < C - 1) out.push(i + 1);
   return out;
 };
-
-/** Region ids in reading order of their first cell. */
-export function renumberRegions(owner) {
-  const map = new Map(), out = new Int16Array(owner.length);
-  for (let i = 0; i < owner.length; i++) {
-    const g = owner[i];
-    if (!map.has(g)) map.set(g, map.size);
-    out[i] = map.get(g);
-  }
-  return out;
-}
-
-/** Check whether a set of cells is 4-connected on an (R x C) grid. */
-function isConnected(R, C, cells) {
-  if (cells.length <= 1) return cells.length === 1;
-  const set = new Set(cells);
-  const seen = new Set([cells[0]]);
-  const stack = [cells[0]];
-  while (stack.length) {
-    const i = stack.pop();
-    for (const j of subNbrs(R, C, i)) if (set.has(j) && !seen.has(j)) { seen.add(j); stack.push(j); }
-  }
-  return seen.size === cells.length;
-}
 
 /**
  * Verify that `owner` is a valid symmetric regional layout for (sym, tile):

@@ -11,9 +11,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { compile, parseCsv } from '../js/logic.js';
+import { cliArg as arg } from './common.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const sizes = arg('sizes', '12x12:1000,16x16:1000,20x20:1000,20x36:1000').split(',').map((s) => { const [sz, n] = s.split(':'); return { size: sz, target: +n }; });
 const chunk = +arg('chunk', 25), workers = +arg('workers', 9), hours = +arg('hours', 8), budget = +arg('budget', 900);
 const outDir = path.resolve(root, arg('out', 'tools/library/overnight'));

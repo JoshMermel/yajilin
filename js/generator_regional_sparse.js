@@ -8,7 +8,7 @@
 //   3. Sparsify and polish: drop redundant regions, merge nearby pairs when compact, and trim non-articulation cells
 //      to push both region count and outlined area down while keeping exact uniqueness and human solvability.
 import { solve, decodeSolution, checkSolved, UNKNOWN, SHADED } from './logic.js';
-import { randomLoop, tightLoop, loopIsUnique, buildRegionalPuzzle, shuffle } from './generator.js';
+import { randomLoop, tightLoop, loopIsUnique, buildRegionalPuzzle, shuffle, isConnected } from './generator.js';
 import { exactSymmetricLoop, symmetrySpec, verifyExactClueSymmetry, isSwastikaCenter } from './generator_regional_symmetry.js';
 import { rate, solvedByGeneratorRules, solvedByBeginnerRules, BEGINNER_UPTO, MEDIUM_UPTO, FIRST_LOOKAHEAD, RULES } from './rating.js';
 
@@ -26,28 +26,6 @@ function neighbors(rows, cols, u) {
   if (c > 0) out.push(u - 1);
   if (c + 1 < cols) out.push(u + 1);
   return out;
-}
-
-/** True iff `cells` (a Set of cell indices) remains 4-connected after removing `skip` (optional). */
-function isConnected(rows, cols, cells, skip = -1) {
-  let start = -1, target = 0;
-  for (const u of cells) {
-    if (u === skip) continue;
-    if (start < 0) start = u;
-    target++;
-  }
-  if (target <= 1) return true;
-  const seen = new Set([start]);
-  const q = [start];
-  while (q.length) {
-    const u = q.shift();
-    for (const v of neighbors(rows, cols, u)) {
-      if (v === skip || !cells.has(v) || seen.has(v)) continue;
-      seen.add(v);
-      q.push(v);
-    }
-  }
-  return seen.size === target;
 }
 
 /** Shortest 4-connected path from `src` to `dst` avoiding `blocked` (randomized tie-breaking). */

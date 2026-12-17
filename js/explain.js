@@ -13,8 +13,86 @@ const clueName = (P, k) => (P.clues[k].region
 const clueScope = (cl) => (cl.region ? 'its region' : cl.koburin ? 'the cells around it' : 'its line');
 const clueCell = (P, k) => P.clues[k].r * P.cols + P.clues[k].c;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
-const orList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}` : xs[0]);
+export const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+export const orList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}` : xs[0]);
+
+/**
+ * Shared prose formatter for the 10 rules that run identically on square and hex boards:
+ *   regionTight, regionPlacements, koburinDiff, dominoBlocks, regionBlocks, dominoExit, regionExit,
+ *   regionLoopExit, chokepoint / chokepointArea, parityPocket / parityForces.
+ */
+export function formatSharedRule(rule, p) {
+  const { N, settled, who, koburin } = p;
+  switch (rule) {
+    case 'regionTight':
+      return `The ${who} needs ${plural(p.need, 'more box', 'more boxes')} and there is only one way to fit them without touching, so ${settled}.`;
+    case 'regionPlacements':
+      return `In every way to place the boxes of the ${who} without touching, ${settled}.`;
+    case 'koburinDiff': {
+      const { hiName, loName, boxes, dots, diff } = p;
+      if (!boxes.length) return `Every open cell of the ${hiName} is also counted by the ${loName}, and both need the same number of remaining boxes — so ${settled}.`;
+      if (!dots.length) return `The ${hiName} needs ${plural(diff, 'more box', 'more boxes')} than the ${loName}, and has only ${plural(boxes.length, 'open cell')} outside the ${loName}'s neighborhood — so ${settled}.`;
+      return `Comparing the ${hiName} and the ${loName}: the ${hiName} needs ${plural(diff, 'more box', 'more boxes')} than the ${loName}, which only fits if ${settled}.`;
+    }
+    case 'dominoBlocks': {
+      const where = koburin ? `Around the ${who}` : 'In the highlighted region';
+      return `${where}, either ${orList(p.touch.map(N))} is a box. Both touch ${N(p.cell)}, so ${N(p.cell)} is a dot.`;
+    }
+    case 'regionBlocks':
+      return `Every way to place the ${p.need === 1 ? 'box' : 'boxes'} of the ${who} puts a box next to ${N(p.cell)} (at ${orList(p.touch.map(N))}), so ${N(p.cell)} is a dot.`;
+    case 'dominoExit': {
+      const nb = N(p.forcedNb[0]), where = koburin ? `Around the ${who}` : 'In the highlighted region';
+      return p.rem.length < 2
+        ? `${where}, either ${N(p.cell)} or ${nb} is a box. If ${nb} is, ${N(p.cell)} has ${p.rem.length === 0 ? 'no way out' : 'only one exit'} — so ${N(p.cell)} is a box.`
+        : `${where}, either ${N(p.cell)} or ${nb} is a box. If ${nb} is, ${N(p.cell)} must use ${N(p.rem[0])} and ${N(p.rem[1])} — either way, ${settled}.`;
+    }
+    case 'regionExit': {
+      const nb = andList(p.forcedNb.map(N)), where = koburin ? `Around the ${who}` : `In the ${who}`;
+      return p.rem.length < 2
+        ? `${where}, if ${N(p.cell)} were a dot then ${nb} would have to be ${p.forcedNb.length === 1 ? 'a box' : 'boxes'}, leaving ${N(p.cell)} with ${p.rem.length === 0 ? 'no way out' : 'just one way out'}. So ${N(p.cell)} is a box.`
+        : `${where}, either ${N(p.cell)} is a box or ${nb} ${p.forcedNb.length === 1 ? 'is a box' : 'are boxes'} (leaving ${N(p.cell)} only ${N(p.rem[0])} and ${N(p.rem[1])} as ways out): either way, ${settled}.`;
+    }
+    case 'regionLoopExit': {
+      const outText = p.outR.length === 1 ? `the line to ${N(p.outR[0])}` : `the lines to ${andList(p.outR.map(N))}`;
+      const where = koburin ? `Around the ${who}` : `In the ${who}`;
+      return p.inR.length === 2 && p.maxInR === 1
+        ? `${where}, at least one of ${N(p.inR[0])} and ${N(p.inR[1])} is a box, so ${N(p.cell)} can use at most one of them. That leaves ${N(p.cell)} needing ${outText}.`
+        : `Every way to place the boxes of the ${who} blocks at least ${p.inR.length - p.maxInR} of ${N(p.cell)}'s ways out (${andList(p.inR.map(N))}), so ${N(p.cell)} must use ${outText}.`;
+    }
+    case 'chokepoint':
+    case 'chokepointArea': {
+      const { cell, edgeText, assumed, cut, part, samePath, trapEnds } = p;
+      const subj = cell !== undefined ? `A box at ${N(cell)}` : assumed === 'off' ? `Without a line between ${edgeText}` : `A line between ${edgeText}`;
+      const area = rule === 'chokepoint' ? `the marked area (${plural(part.length, 'cell')})` : `a large area (${plural(part.length, 'cell')}, marked)`;
+      const result = cell !== undefined ? `So ${N(cell)} must be a dot.` : assumed === 'off' ? `So the loop must run between ${edgeText}.` : `So there is no line between ${edgeText}.`;
+      if (cut >= 0 && samePath === 'cutEnd' && trapEnds?.length) {
+        return assumed === 'off'
+          ? `${subj}, open end ${N(trapEnds[0])} would be trapped behind ${N(cut)} — the other end of its own path — forcing a mini-loop. ${result}`
+          : `${subj} traps open end ${N(trapEnds[0])} behind ${N(cut)} — the other end of its own path — forcing a mini-loop. ${result}`;
+      }
+      if (cut >= 0 && samePath === 'bothInPart' && trapEnds?.length >= 2) {
+        return assumed === 'off'
+          ? `${subj}, both ends of a path (${N(trapEnds[0])} and ${N(trapEnds[1])}) would be trapped behind ${N(cut)}, forcing a mini-loop. ${result}`
+          : `${subj} traps both ends of a path (${N(trapEnds[0])} and ${N(trapEnds[1])}) behind ${N(cut)}, forcing a mini-loop. ${result}`;
+      }
+      const prefix = cell !== undefined ? `With a box at ${N(cell)}, ` : `${subj}, `;
+      return cut >= 0
+        ? `${prefix}${area} only touches the rest of the board at ${N(cut)} — not enough exits for a single loop to enter and leave. ${result}`
+        : `${prefix}${area} would be cut off from the rest of the board, yet it holds loop cells. ${result}`;
+    }
+    case 'parityPocket':
+    case 'parityForces': {
+      const { cell, edgeText, assumed, ends, area } = p;
+      const odd = `${plural(ends.length, 'open end')} (purple), which can't be paired up`;
+      const pocket = rule === 'parityPocket' ? `a small pocket (${plural(area, 'cell')}, tinted)` : 'an area';
+      if (cell !== undefined) return `A box at ${N(cell)} would cut off ${pocket} with ${odd}. So ${N(cell)} must be a dot.`;
+      return assumed === 'off'
+        ? `Without a line between ${edgeText}, ${rule === 'parityPocket' && p.pocketEdge ? pocket : 'an area'} would be cut off with ${odd}. So the loop must run between ${edgeText}.`
+        : `A line between ${edgeText} would cut off an area with ${odd}. So there is no line between ${edgeText}.`;
+    }
+    default: return '';
+  }
+}
 /** What a clue's line still has room for, when that is less than it needs. */
 const onlyRoomFor = (room) => `${room ? `only ${room}` : 'none'} would fit in what is left of its line`;
 const NAMED_CELLS = 4;        // up to this many cells are named in a sentence; more are called "the marked cells"
@@ -185,12 +263,11 @@ export function explainStep(P, step, st = null) {
   let text = '', chain = [], imagined = { shaded: [], loop: [] };       // imagined: what an imagined move would turn into boxes and dots (drawn as a what-if)
 
   const N = (i) => cellName(P, i);
-  const join = (xs) => (xs.length > 2 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs.join(' and '));
   // what the step settles, as a clause: "F8 is a box and F5 is a dot" (every text ends in it, so the player is told what to mark)
   const settled = () => {
     const bx = [], dt = [];
     for (const [kind, idx, v] of step.sets) if (kind === 'c') (v === SHADED ? bx : dt).push(idx);
-    const part = (xs, one, many) => (xs.length ? `${join(xs.map(N))} ${xs.length === 1 ? one : many}` : '');
+    const part = (xs, one, many) => (xs.length ? `${andList(xs.map(N))} ${xs.length === 1 ? one : many}` : '');
     return [part(bx, 'is a box', 'are boxes'), part(dt, 'is a dot', 'are dots')].filter(Boolean).join(' and ');
   };
   const edgeName = (edge) => { const [a, b] = edgeCells(P, edge); return `${N(a)} and ${N(b)}`; };
@@ -235,7 +312,7 @@ export function explainStep(P, step, st = null) {
     case 'boxStarvesClue':
     case 'boxStarvesClueByLines': {
       const k = info.clue; role('focus', info.cell); role('clue', clueCell(P, k)); role('range', P.rays[k]); role('problem', info.dots);
-      const names = info.dots.map(N), list = names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' and ');
+      const list = andList(info.dots.map(N));
       if (info.chain) {
         // framed like the lines a box forces elsewhere: the box forces segments (dashed), and those leave the clue with no room
         const segs = new Set();
@@ -330,18 +407,10 @@ export function explainStep(P, step, st = null) {
       text = `Color the board like a chessboard. The loop alternates colors, so it uses as many light cells as dark ones. ${P.regional ? 'With the region numbers, that' : 'That'} fixes how many boxes each color holds: light ${boxes([info.range[0] + info.diff, info.range[1] + info.diff])}, dark ${boxes(info.range)}. ${verdict}`;
       break;
     }
-    case 'koburinDiff': {
+    case 'koburinDiff':
       role('clue', clueCell(P, info.clue), clueCell(P, info.other)); role('range', info.cells);
-      const hiName = clueName(P, info.clue), loName = clueName(P, info.other);
-      if (!info.boxes.length) {
-        text = `Every open cell of the ${hiName} is also counted by the ${loName}, and both need the same number of remaining boxes — so ${settled()}.`;
-      } else if (!info.dots.length) {
-        text = `The ${hiName} needs ${plural(info.diff, 'more box', 'more boxes')} than the ${loName}, and has only ${plural(info.boxes.length, 'open cell')} outside the ${loName}'s neighborhood — so ${settled()}.`;
-      } else {
-        text = `Comparing the ${hiName} and the ${loName}: the ${hiName} needs ${plural(info.diff, 'more box', 'more boxes')} than the ${loName}, which only fits if ${settled()}.`;
-      }
+      text = formatSharedRule('koburinDiff', { N, settled: settled(), hiName: clueName(P, info.clue), loName: clueName(P, info.other), boxes: info.boxes, dots: info.dots, diff: info.diff });
       break;
-    }
     case 'regionPairs': {
       role('clue', clueCell(P, info.clue), clueCell(P, info.other)); role('range', info.cells);
       text = `In every way to place the boxes of the ${clueName(P, info.clue)} and the ${clueName(P, info.other)} together without touching, ${settled()}.`;
@@ -349,7 +418,7 @@ export function explainStep(P, step, st = null) {
     }
     case 'cluePlacements': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', info.cells);
-      text = `In every way to place the boxes of the ${clueName(P, k)} without touching, ${settled()}.`;
+      text = formatSharedRule('regionPlacements', { N, settled: settled(), who: clueName(P, k) });
       break;
     }
     case 'placementDeadEnd': {
@@ -366,53 +435,26 @@ export function explainStep(P, step, st = null) {
     }
     case 'regionTight': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]);
-      text = `The ${clueName(P, k)} needs ${plural(info.need, 'more box', 'more boxes')} and there is only one way to fit them without touching, so ${settled()}.`;
+      text = formatSharedRule('regionTight', { N, settled: settled(), who: clueName(P, k), need: info.need });
       break;
     }
-    case 'dominoBlocks': {
-      const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('focus', info.cell); role('problem', info.touch);
-      const where = P.clues[k].koburin ? `Around the ${clueName(P, k)}` : 'In the highlighted region';
-      text = `${where}, either ${orList(info.touch.map(N))} is a box. Both touch ${N(info.cell)}, so ${N(info.cell)} is a dot.`;
-      break;
-    }
+    case 'dominoBlocks':
     case 'regionBlocks': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('focus', info.cell); role('problem', info.touch);
-      text = `Every way to place the ${info.need === 1 ? 'box' : 'boxes'} of the ${clueName(P, k)} puts a box next to ${N(info.cell)} (at ${orList(info.touch.map(N))}), so ${N(info.cell)} is a dot.`;
+      text = formatSharedRule(rule, { N, who: clueName(P, k), koburin: !!P.clues[k].koburin, cell: info.cell, touch: info.touch, need: info.need });
       break;
     }
-    case 'dominoExit': {
-      const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('problem', info.forcedNb);
-      const nb = N(info.forcedNb[0]), where = P.clues[k].koburin ? `Around the ${clueName(P, k)}` : 'In the highlighted region';
-      if (info.rem.length < 2) {
-        role('focus', info.cell);
-        text = `${where}, either ${N(info.cell)} or ${nb} is a box. If ${nb} is, ${N(info.cell)} has ${info.rem.length === 0 ? 'no way out' : 'only one exit'} — so ${N(info.cell)} is a box.`;
-      } else {
-        role('focus', ...step.sets.map((s) => s[1])); role('problem', info.cell);
-        text = `${where}, either ${N(info.cell)} or ${nb} is a box. If ${nb} is, ${N(info.cell)} must use ${N(info.rem[0])} and ${N(info.rem[1])} — either way, ${settled()}.`;
-      }
-      break;
-    }
+    case 'dominoExit':
     case 'regionExit': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('problem', info.forcedNb);
-      const nb = andList(info.forcedNb.map(N)), where = P.clues[k].koburin ? `Around the ${clueName(P, k)}` : `In the ${clueName(P, k)}`;
-      if (info.rem.length < 2) {
-        role('focus', info.cell);
-        text = `${where}, if ${N(info.cell)} were a dot then ${nb} would have to be ${info.forcedNb.length === 1 ? 'a box' : 'boxes'}, leaving ${N(info.cell)} with ${info.rem.length === 0 ? 'no way out' : 'just one way out'}. So ${N(info.cell)} is a box.`;
-      } else {
-        role('focus', ...step.sets.map((s) => s[1])); role('problem', info.cell);
-        text = `${where}, either ${N(info.cell)} is a box or ${nb} ${info.forcedNb.length === 1 ? 'is a box' : 'are boxes'} (leaving ${N(info.cell)} only ${N(info.rem[0])} and ${N(info.rem[1])} as ways out): either way, ${settled()}.`;
-      }
+      if (info.rem.length < 2) role('focus', info.cell);
+      else { role('focus', ...step.sets.map((s) => s[1])); role('problem', info.cell); }
+      text = formatSharedRule(rule, { N, settled: settled(), who: clueName(P, k), koburin: !!P.clues[k].koburin, cell: info.cell, forcedNb: info.forcedNb, rem: info.rem });
       break;
     }
     case 'regionLoopExit': {
       const k = info.clue; role('clue', clueCell(P, k)); role('range', P.rays[k]); role('focus', info.cell); role('problem', info.inR);
-      const outText = info.outR.length === 1 ? `the line to ${N(info.outR[0])}` : `the lines to ${andList(info.outR.map(N))}`;
-      const where = P.clues[k].koburin ? `Around the ${clueName(P, k)}` : `In the ${clueName(P, k)}`;
-      if (info.inR.length === 2 && info.maxInR === 1) {
-        text = `${where}, at least one of ${N(info.inR[0])} and ${N(info.inR[1])} is a box, so ${N(info.cell)} can use at most one of them. That leaves ${N(info.cell)} needing ${outText}.`;
-      } else {
-        text = `Every way to place the boxes of the ${clueName(P, k)} blocks at least ${info.inR.length - info.maxInR} of ${N(info.cell)}'s ways out (${andList(info.inR.map(N))}), so ${N(info.cell)} must use ${outText}.`;
-      }
+      text = formatSharedRule('regionLoopExit', { N, who: clueName(P, k), koburin: !!P.clues[k].koburin, cell: info.cell, inR: info.inR, outR: info.outR, maxInR: info.maxInR });
       break;
     }
     case 'rangeSameOne': {
@@ -503,18 +545,9 @@ export function explainStep(P, step, st = null) {
     }
     case 'parityForces':
     case 'parityPocket': {
-      const k = info.ends.length;
       role('path', info.ends); if (info.cells) role('range', info.cells);
-      const odd = `${plural(k, 'open end')} (purple), which can't be paired up`;
-      if (info.cell !== undefined) {
-        role('focus', info.cell);
-        text = `A box at ${N(info.cell)} would cut off ${rule === 'parityPocket' ? `a small pocket (${plural(info.area, 'cell')}, tinted)` : 'an area'} with ${odd}. So ${N(info.cell)} must be a dot.`;
-      } else {
-        const [a, b] = edgeCells(P, info.edge); role('focus', a, b);
-        text = info.assumed === 'off'
-          ? `Without a line between ${N(a)} and ${N(b)}, an area would be cut off with ${odd}. So the loop must run between ${N(a)} and ${N(b)}.`
-          : `A line between ${N(a)} and ${N(b)} would cut off an area with ${odd}. So there is no line between ${N(a)} and ${N(b)}.`;
-      }
+      if (info.cell !== undefined) role('focus', info.cell); else { const [a, b] = edgeCells(P, info.edge); role('focus', a, b); }
+      text = formatSharedRule(rule, { N, cell: info.cell, edgeText: info.edge !== undefined ? edgeName(info.edge) : '', assumed: info.assumed, ends: info.ends, area: info.area });
       break;
     }
     case 'crossingParity': {
@@ -546,28 +579,10 @@ export function explainStep(P, step, st = null) {
       if (info.cut >= 0) role('problem', info.cut);
       if (info.samePath && info.trapEnds?.length) role('path', ...info.trapEnds);
       if (info.cell !== undefined) role('focus', info.cell); else { const [a, b] = edgeCells(P, info.edge); role('focus', a, b); }
-      const subj = info.cell !== undefined ? `A box at ${N(info.cell)}` : info.assumed === 'off' ? `Without a line between ${edgeName(info.edge)}` : `A line between ${edgeName(info.edge)}`;
-      const area = rule === 'chokepoint' ? `the marked area (${plural(info.part.length, 'cell')})` : `a large area (${plural(info.part.length, 'cell')}, marked)`;
-      const result = info.cell !== undefined
-        ? `So ${N(info.cell)} must be a dot.`
-        : info.assumed === 'off'
-          ? `So the loop must run between ${edgeName(info.edge)}.`
-          : `So there is no line between ${edgeName(info.edge)}.`;
-      if (info.cut >= 0 && info.samePath === 'cutEnd' && info.trapEnds?.length) {
-        text = info.assumed === 'off'
-          ? `${subj}, open end ${N(info.trapEnds[0])} would be trapped behind ${N(info.cut)} — the other end of its own path — forcing a mini-loop. ${result}`
-          : `${subj} traps open end ${N(info.trapEnds[0])} behind ${N(info.cut)} — the other end of its own path — forcing a mini-loop. ${result}`;
-      } else if (info.cut >= 0 && info.samePath === 'bothInPart' && info.trapEnds?.length >= 2) {
-        text = info.assumed === 'off'
-          ? `${subj}, both ends of a path (${N(info.trapEnds[0])} and ${N(info.trapEnds[1])}) would be trapped behind ${N(info.cut)}, forcing a mini-loop. ${result}`
-          : `${subj} traps both ends of a path (${N(info.trapEnds[0])} and ${N(info.trapEnds[1])}) behind ${N(info.cut)}, forcing a mini-loop. ${result}`;
-      } else if (info.cut >= 0) {
-        const prefix = info.cell !== undefined ? `With a box at ${N(info.cell)}, ` : `${subj}, `;
-        text = `${prefix}${area} only touches the rest of the board at ${N(info.cut)} — not enough exits for a single loop to enter and leave. ${result}`;
-      } else {
-        const prefix = info.cell !== undefined ? `With a box at ${N(info.cell)}, ` : `${subj}, `;
-        text = `${prefix}${area} would be cut off from the rest of the board, yet it holds loop cells. ${result}`;
-      }
+      text = formatSharedRule(rule, {
+        N, cell: info.cell, edgeText: info.edge !== undefined ? edgeName(info.edge) : '',
+        assumed: info.assumed, cut: info.cut, part: info.part, samePath: info.samePath, trapEnds: info.trapEnds,
+      });
       break;
     }
     case 'imagine':
@@ -581,7 +596,7 @@ export function explainStep(P, step, st = null) {
       const verdict = `So ${N(info.cell)} must be ${box ? 'a dot' : 'a box'}.`;
       if (!st) { text = `If ${N(info.cell)} were ${box ? 'a box' : 'a dot'}, easy steps would reach a contradiction. ${verdict}`; break; }
       const rp = replayImagine(P, st, info);
-      const list = (xs) => (xs.length > 2 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs.join(' and '));
+      const list = andList;
       const units = groupImagineFacts(P, rp.facts);
       const folded0 = isFoldedAtomicUnit0(P, info.cell, hypPol, units[0]);
       const said = [], dotted = new Set(), boxed = new Set();

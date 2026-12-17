@@ -1,7 +1,7 @@
 // Rules about whole areas of the board: parity, colour balance and chokepoints.
 // Part of the human-style solver: the rule table and the solving loop are in ../rating.js.
 import { UNKNOWN, SHADED, LOOP, CLUE, E_UNKNOWN, E_ON, E_OFF, cloneState } from '../logic.js';
-import { oddOpenGroup, validEdge, firing, setCell, setEdge, components } from './position.js';
+import { oddOpenGroup, validEdge, firing, setCell, setEdge, components, segmentCounts } from './position.js';
 import { touchesShaded, regionPlacements } from './ranges.js';
 
 /**
@@ -238,13 +238,13 @@ export const colorBalance = (P, st) => globalColorBalance(P, st);
  */
 export function parityForces(P, st) {
   const out = [];
-  const st2 = cloneState(st);
+  const K = P.K, st2 = cloneState(st);
   const savedEdges = [];
   for (let i = 0; i < P.N; i++) {
     if (st.cell[i] !== UNKNOWN) continue;
     st2.cell[i] = SHADED;
     savedEdges.length = 0;
-    for (let d = 0; d < 4; d++) { const x = P.ed[i * 4 + d]; if (x >= 0 && st2.e[x] === E_UNKNOWN) { st2.e[x] = E_OFF; savedEdges.push(x); } }
+    for (let d = 0; d < K; d++) { const x = P.ed[i * K + d]; if (x >= 0 && st2.e[x] === E_UNKNOWN) { st2.e[x] = E_OFF; savedEdges.push(x); } }
     const g = oddOpenGroup(P, st2);
     st2.cell[i] = UNKNOWN;
     for (const x of savedEdges) st2.e[x] = E_UNKNOWN;
@@ -252,7 +252,7 @@ export function parityForces(P, st) {
   }
   for (let x = 0; x < P.numEdges; x++) {
     if (st.e[x] !== E_UNKNOWN || !validEdge(P, x)) continue;
-    const a = x >> 1, b = (x & 1) ? a + P.cols : a + 1;
+    const a = P.edgeA[x], b = P.edgeB[x];
     if (st.cell[a] === SHADED || st.cell[b] === SHADED) continue;
     st2.e[x] = E_OFF;
     const gOff = oddOpenGroup(P, st2);
@@ -287,12 +287,12 @@ export const parityPocket = (P, st) => parityForces(P, st).filter((f) => f.info.
  * possible unless the segment is ruled out or one of them already has two segments (and this is not one of them).
  */
 export function chokepointCheck(P, st) {
-  const N = P.N, onc = new Int8Array(N);
-  for (let x = 0; x < P.numEdges; x++) if (st.e[x] === E_ON) { const a = x >> 1; onc[a]++; onc[(x & 1) ? a + P.cols : a + 1]++; }
+  const { N, K, nb, ed } = P;
+  const onc = segmentCounts(P, st);
   const live = (i) => st.cell[i] !== CLUE && st.cell[i] !== SHADED;
   const isLoop = (i) => st.cell[i] === LOOP || onc[i] > 0;
   const step = (i, d) => {
-    const x = P.ed[i * 4 + d], j = P.nb[i * 4 + d];
+    const x = ed[i * K + d], j = nb[i * K + d];
     if (x < 0 || j < 0 || !live(j) || st.e[x] === E_OFF) return -1;
     if (st.e[x] !== E_ON && (onc[i] >= 2 || onc[j] >= 2)) return -1;
     return j;
@@ -310,7 +310,7 @@ export function chokepointCheck(P, st) {
   let found = null, rootLoopKids = [];
   while (stack.length && !found) {
     const v = stack[stack.length - 1];
-    if (it[v] < 4) {
+    if (it[v] < K) {
       const j = step(v, it[v]++);
       if (j < 0) continue;
       if (disc[j] < 0) { visit(j, v); stack.push(j); } else if (j !== parent[v]) low[v] = Math.min(low[v], disc[j]);
@@ -356,7 +356,7 @@ export function chokepointCheck(P, st) {
     // the other side: everything the root can reach without the cut. (The DFS stopped when it found the cut, so `order` holds only part
     // of it: comparing against that picked a sliver of the root's side as the "smaller part".)
     const outside = [root], seen = new Set([root, found.cut]);
-    for (let q = 0; q < outside.length; q++) for (let d = 0; d < 4; d++) { const j = step(outside[q], d); if (j >= 0 && !seen.has(j)) { seen.add(j); outside.push(j); } }
+    for (let q = 0; q < outside.length; q++) for (let d = 0; d < K; d++) { const j = step(outside[q], d); if (j >= 0 && !seen.has(j)) { seen.add(j); outside.push(j); } }
     return annotate(found.cut, inside.length <= outside.length ? inside : outside);
   }
   if (rootLoopKids.length >= 2) {                                 // the root itself is the cut: its smallest loop-holding branch
@@ -368,7 +368,7 @@ export function chokepointCheck(P, st) {
     let start = -1;
     for (let i = 0; i < N; i++) if (live(i) && isLoop(i) && !reached.has(i)) { start = i; break; }
     const other = [start], seen = new Set([start]);
-    for (let h = 0; h < other.length; h++) { const v = other[h]; for (let d = 0; d < 4; d++) { const j = step(v, d); if (j >= 0 && !seen.has(j)) { seen.add(j); other.push(j); } } }
+    for (let h = 0; h < other.length; h++) { const v = other[h]; for (let d = 0; d < K; d++) { const j = step(v, d); if (j >= 0 && !seen.has(j)) { seen.add(j); other.push(j); } } }
     return annotate(-1, other.length <= order.length ? other : order);
   }
   return null;
@@ -378,11 +378,11 @@ export const CHOKE_AREA = 12;
 
 function chokepoints(P, st) {
   const out = [];
-  const t = cloneState(st);
+  const K = P.K, t = cloneState(st);
   const savedEdges = [];
   for (let x = 0; x < P.numEdges; x++) {
     if (st.e[x] !== E_UNKNOWN || !validEdge(P, x)) continue;
-    const a = x >> 1, b = (x & 1) ? a + P.cols : a + 1;
+    const a = P.edgeA[x], b = P.edgeB[x];
     if (st.cell[a] === SHADED || st.cell[b] === SHADED) continue;
     t.e[x] = E_OFF;
     const c = chokepointCheck(P, t);
@@ -393,7 +393,7 @@ function chokepoints(P, st) {
     if (st.cell[i] !== UNKNOWN) continue;
     t.cell[i] = SHADED;
     savedEdges.length = 0;
-    for (let d = 0; d < 4; d++) { const x = P.ed[i * 4 + d]; if (x >= 0 && t.e[x] === E_UNKNOWN) { t.e[x] = E_OFF; savedEdges.push(x); } }
+    for (let d = 0; d < K; d++) { const x = P.ed[i * K + d]; if (x >= 0 && t.e[x] === E_UNKNOWN) { t.e[x] = E_OFF; savedEdges.push(x); } }
     const c = chokepointCheck(P, t);
     t.cell[i] = UNKNOWN;
     for (const x of savedEdges) t.e[x] = E_UNKNOWN;

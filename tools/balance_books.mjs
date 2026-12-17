@@ -10,7 +10,6 @@
 // tier cannot fill go to another (Hard first). Books are ordered by tier, then score, and renumbered; saved progress follows a puzzle's content. Hidden
 // books and the all-Beginner gentle intro are left alone.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { parseCsv, toCsv, symmetryKey, compile, emptyLineArrows } from '../js/logic.js';
 import { classifyRegionalSymmetry, isSwastikaCenter } from '../js/generator_regional_symmetry.js';
@@ -20,11 +19,11 @@ import {
 } from './quota.mjs';
 import { rateAll } from './ratings.mjs';
 import { sizeBlurb } from './bonus_manifest.mjs';
+import { cliArg as arg, cliNum, defaultJobs } from './common.mjs';
 
 const root = new URL('..', import.meta.url).pathname, library = `${root}tools/library/`;
-const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const only = arg('book', '') ? arg('book').split(',') : null, older = arg('from', '') ? arg('from').split(',') : [], dry = process.argv.includes('--dry-run');
-const jobs = +arg('jobs', Math.max(1, os.availableParallelism() - 1)), cache = path.resolve(root, arg('cache', 'tools/library/ratings.jsonl'));
+const jobs = cliNum('jobs', defaultJobs()), cache = path.resolve(root, arg('cache', 'tools/library/ratings.jsonl'));
 const EXEMPT = new Set(['bonus-intro', 'regional-gentle', 'koburin-gentle']); // all Beginner by design
 
 const diag = (p) => p.clues.filter((c) => c.d >= 4).length;

@@ -10,9 +10,8 @@
 //   node tools/generate_regional_symmetry.mjs --size 8x8   --jobs 8 --exact --reuse
 //   node tools/generate_regional_symmetry.mjs --size 10x10 --jobs 8 --exact --reuse
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { isMainThread, parentPort } from 'node:worker_threads';
 import { toCsv, parseCsv, compile, symmetryKey } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
 import {
@@ -24,6 +23,7 @@ import {
   proportionalAlloc, pickSpread,
   REGIONAL_SYM_SHARES, REGIONAL_EXACT_SHARES_8, REGIONAL_EXACT_SHARES_10,
 } from './quota.mjs';
+import { cliArg, cliNum, defaultJobs, loadManifestSeen, runWorkerPool } from './common.mjs';
 
 const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert'];
 
@@ -106,16 +106,15 @@ if (!isMainThread) {
   parentPort.on('message', (task) => parentPort.postMessage(makeOne(task)));
 } else {
   const root = new URL('..', import.meta.url).pathname;
-  const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
-  const sizeStr = arg('size', '8x8');
+  const sizeStr = cliArg('size', '8x8');
   const [cols, rows] = sizeStr.split('x').map(Number);
   const exact = process.argv.includes('--exact');
   const bookId = exact ? `regional-exact-sym-${sizeStr}` : `regional-symmetric-${sizeStr}`;
-  const target = Number(arg('count', bookSize(bookId)));
-  const jobs = Math.max(1, Number(arg('jobs', Math.min(8, Math.max(1, os.availableParallelism() - 1)))));
-  const seed0 = Number(arg('seed', 7));
-  const outPath = arg('out', path.join(root, `data/${bookId}.csv`));
-  const poolPath = arg('pool', path.join(root, `tools/library/regl_${exact ? 'xsym' : 'sym'}_${sizeStr}.csv`));
+  const target = cliNum('count', bookSize(bookId));
+  const jobs = Math.max(1, cliNum('jobs', defaultJobs(8)));
+  const seed0 = cliNum('seed', 7);
+  const outPath = cliArg('out', path.join(root, `data/${bookId}.csv`));
+  const poolPath = cliArg('pool', path.join(root, `tools/library/regl_${exact ? 'xsym' : 'sym'}_${sizeStr}.csv`));
 
   const shares = exact ? (rows >= 10 ? REGIONAL_EXACT_SHARES_10 : REGIONAL_EXACT_SHARES_8) : REGIONAL_SYM_SHARES;
   const variants = exact ? EXACT_VARIANTS : LAYOUT_VARIANTS;
@@ -130,15 +129,7 @@ if (!isMainThread) {
   }
 
   // Deduplicate against all OTHER shipped books so audit_books never flags cross-book duplicates
-  const otherBooksSeen = new Set();
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/manifest.json'), 'utf8'));
-  for (const b of manifest.books) {
-    if (b.hidden || b.id === bookId) continue;
-    const fp = path.join(root, b.file);
-    if (fs.existsSync(fp)) {
-      for (const p of parseCsv(fs.readFileSync(fp, 'utf8'))) otherBooksSeen.add(symmetryKey(p));
-    }
-  }
+  const otherBooksSeen = loadManifestSeen(root, { excludeBook: bookId });
 
   const poolSeen = new Set();
   const poolByTier = Object.fromEntries(TIERS.map((t) => [t, []]));
@@ -259,61 +250,9 @@ if (!isMainThread) {
     return { rows, cols, bucket: cell.b, variant, seed: ++nextSeed, targetTier: cell.t, exact };
   }
 
-  const workers = Array.from({ length: jobs }, () => new Worker(new URL(import.meta.url)));
-  let inflight = 0, done = false;
-
-  function finish() {
-    if (done) return;
-    done = true;
-    for (const w of workers) w.terminate();
-
-    // Save the full tagged pool
-    const allPool = savePool();
-
-    // Select final book per tier using exact weighted proportional water-filling + proportional backfill
-    const chosen = [];
-    const gotTB = Object.fromEntries(TIERS.map((t) => [t, Object.fromEntries(bucketList.map((b) => [b, 0]))]));
-    for (const [ti, t] of TIERS.entries()) {
-      const items = poolByTier[t];
-      const picked = pickSpread(items, wantTier[t], {
-        group: (x) => x.bucket,
-        weights: shares,
-        tieShift: ti,
-      });
-      for (const x of picked) {
-        chosen.push({ ...x.puzzle });
-        gotTB[t][x.bucket]++;
-      }
-    }
-    chosen.sort(byTierScore);
-    const prefix = exact ? 'REGL-XSYM' : 'REGL-SYM';
-    const pad = target >= 1000 ? 4 : 3;
-    chosen.forEach((p, i) => { p.name = `${prefix}-${sizeStr}-${String(i + 1).padStart(pad, '0')}`; });
-    fs.writeFileSync(outPath, toCsv(chosen));
-
-    const sec = ((Date.now() - start) / 1000).toFixed(1);
-    console.log(`\nWrote ${chosen.length}/${target} puzzles to ${outPath} (pool: ${allPool.length} -> ${poolPath}) in ${sec}s (${attempts} new attempts)`);
-    console.log('Tier totals:', TIERS.map((t) => `${t}:${chosen.filter((p) => p.tier === t).length}/${wantTier[t]}`).join(' '));
-    console.log(`\n${'bucket'.padEnd(20)} ${'w'.padStart(2)}  got B/M/H/E      (target B/M/H/E)    tot  (tgt)`);
-    for (const b of bucketList) {
-      const got = TIERS.map((t) => String(gotTB[t][b]).padStart(2)).join('/');
-      const tgt = TIERS.map((t) => String(targetTB[t][b]).padStart(2)).join('/');
-      const totGot = TIERS.reduce((s, t) => s + gotTB[t][b], 0);
-      const totTgt = TIERS.reduce((s, t) => s + targetTB[t][b], 0);
-      console.log(`${b.padEnd(20)} ${String(shares[b]).padStart(2)}  ${got}   (${tgt})   ${String(totGot).padStart(3)}  (${String(totTgt).padStart(3)})`);
-    }
-  }
-
-  function dispatch(w) {
-    const task = nextTask();
-    if (!task) { if (inflight === 0) finish(); return; }
-    inflight++;
-    w.postMessage(task);
-  }
-
-  for (const w of workers) {
-    w.on('message', (res) => {
-      inflight--;
+  await runWorkerPool(new URL(import.meta.url), jobs, {
+    nextTask,
+    onResult(res) {
       inflightTB[res.askedTier][res.askedBucket] = Math.max(0, inflightTB[res.askedTier][res.askedBucket] - 1);
       if (res.puzzle) {
         const added = addToPool(res.puzzle, { verifyRate: false });
@@ -332,9 +271,42 @@ if (!isMainThread) {
       } else {
         failsTB[res.askedTier][res.askedBucket]++;
       }
-      dispatch(w);
+    },
+  });
+
+  // Save the full tagged pool
+  const allPool = savePool();
+
+  // Select final book per tier using exact weighted proportional water-filling + proportional backfill
+  const chosen = [];
+  const gotTB = Object.fromEntries(TIERS.map((t) => [t, Object.fromEntries(bucketList.map((b) => [b, 0]))]));
+  for (const [ti, t] of TIERS.entries()) {
+    const items = poolByTier[t];
+    const picked = pickSpread(items, wantTier[t], {
+      group: (x) => x.bucket,
+      weights: shares,
+      tieShift: ti,
     });
-    w.on('error', (err) => { console.error(err); process.exit(1); });
-    dispatch(w);
+    for (const x of picked) {
+      chosen.push({ ...x.puzzle });
+      gotTB[t][x.bucket]++;
+    }
+  }
+  chosen.sort(byTierScore);
+  const prefix = exact ? 'REGL-XSYM' : 'REGL-SYM';
+  const pad = target >= 1000 ? 4 : 3;
+  chosen.forEach((p, i) => { p.name = `${prefix}-${sizeStr}-${String(i + 1).padStart(pad, '0')}`; });
+  fs.writeFileSync(outPath, toCsv(chosen));
+
+  const sec = ((Date.now() - start) / 1000).toFixed(1);
+  console.log(`\nWrote ${chosen.length}/${target} puzzles to ${outPath} (pool: ${allPool.length} -> ${poolPath}) in ${sec}s (${attempts} new attempts)`);
+  console.log('Tier totals:', TIERS.map((t) => `${t}:${chosen.filter((p) => p.tier === t).length}/${wantTier[t]}`).join(' '));
+  console.log(`\n${'bucket'.padEnd(20)} ${'w'.padStart(2)}  got B/M/H/E      (target B/M/H/E)    tot  (tgt)`);
+  for (const b of bucketList) {
+    const got = TIERS.map((t) => String(gotTB[t][b]).padStart(2)).join('/');
+    const tgt = TIERS.map((t) => String(targetTB[t][b]).padStart(2)).join('/');
+    const totGot = TIERS.reduce((s, t) => s + gotTB[t][b], 0);
+    const totTgt = TIERS.reduce((s, t) => s + targetTB[t][b], 0);
+    console.log(`${b.padEnd(20)} ${String(shares[b]).padStart(2)}  ${got}   (${tgt})   ${String(totGot).padStart(3)}  (${String(totTgt).padStart(3)})`);
   }
 }

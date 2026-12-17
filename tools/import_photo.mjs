@@ -9,8 +9,8 @@
 import fs from 'node:fs';
 import { compile, solve, encodeSolution, toCsvRow, SHADED, DIR_LETTERS } from '../js/logic.js';
 import { solvedByRules, ratePuzzle } from '../js/rating.js';
+import { cliArg as arg } from './common.mjs';
 
-const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const rows = +arg('rows'), cols = +arg('cols'), name = arg('name', 'photo'), tier = arg('tier', '');
 const clues = fs.readFileSync(arg('clues'), 'utf8').split('\n').filter((l) => l.trim()).map((l) => {
   const [r, c, d, n] = l.trim().split(/\s+/);

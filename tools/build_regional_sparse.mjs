@@ -5,13 +5,13 @@
 // NO_BEGINNER_SHARES (45 Medium / 45 Hard / 10 Expert), enforces minWork, deduplicates under all 8
 // square symmetries, caps hole-pattern repeats, and prefers the fewest-clue islands per tier.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { isMainThread, parentPort } from 'node:worker_threads';
 import { toCsv, parseCsv, compile, symmetryKey, decodeSolution, checkSolved, SHADED } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
 import { generateSparseRegional, sparseDefaults, generateSparseRegionalSymmetry, sparseSymDefaults, verifySparseExactSymmetry, isSparseSwastikaCenter } from '../js/generator_regional_sparse.js';
 import { byTierScore, NO_BEGINNER_SHARES, REGIONAL_EXACT_SHARES_8, REGIONAL_EXACT_SHARES_10, tierQuotas, minWork, pickFrom, pickSpread, proportionalAlloc } from './quota.mjs';
+import { cliNum, defaultJobs, loadManifestSeen, runWorkerPool } from './common.mjs';
 
 const TIERS = ['Medium', 'Hard', 'Expert'];
 
@@ -96,15 +96,14 @@ if (!isMainThread) {
 } else {
   const root = new URL('..', import.meta.url).pathname;
   const args = process.argv.slice(2);
-  const arg = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : def; };
   let modeArg = 'all';
   for (let i = 0; i < args.length; i++) {
     if (args[i].startsWith('--')) { i++; continue; }
     modeArg = args[i]; break;
   }
-  const count = +(arg('count', 100));
-  const jobs = Math.max(1, +(arg('jobs', Math.max(1, os.availableParallelism() - 1))));
-  const baseSeed = +(arg('seed', 1));
+  const count = cliNum('count', 100, args);
+  const jobs = Math.max(1, cliNum('jobs', defaultJobs(), args));
+  const baseSeed = cliNum('seed', 1, args);
 
   const CONFIGS = {
     '6x6': { rows: 6, cols: 6, bookId: 'regional-sparse-6x6', prefix: 'REGL-SPARSE-6X6', maxPerHolePat: 20, budgetMs: 3500 },
@@ -139,14 +138,10 @@ if (!isMainThread) {
     const outPath = path.join(root, `data/${cfg.bookId}.csv`);
     fs.mkdirSync(path.dirname(poolPath), { recursive: true });
 
-    const seen = new Set();
-    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/manifest.json'), 'utf8'));
-    for (const b of manifest.books) {
-      if (b.hidden || b.id === cfg.bookId) continue;
-      const fp = path.join(root, b.file);
-      if (!fs.existsSync(fp)) continue;
-      for (const p of parseCsv(fs.readFileSync(fp, 'utf8'))) if (p.rows === cfg.rows && p.cols === cfg.cols && !p.grid) seen.add(symmetryKey(p));
-    }
+    const seen = loadManifestSeen(root, {
+      excludeBook: cfg.bookId,
+      filter: (p) => p.rows === cfg.rows && p.cols === cfg.cols && !p.grid,
+    });
     const holeCounts = new Map();
     const pool = [];
     const byTier = { Medium: [], Hard: [], Expert: [] };
@@ -223,20 +218,13 @@ if (!isMainThread) {
         return { targetTier, sym: v.sym, tile: v.tile, bucket };
       };
 
-      const workers = Array.from({ length: jobs }, () => new Worker(new URL(import.meta.url)));
-      let active = 0;
-      await new Promise((resolve, reject) => {
-        const launch = (w) => {
+      await runWorkerPool(new URL(import.meta.url), jobs, {
+        nextTask() {
           const job = pickNextJob();
-          if (!job) {
-            w.terminate();
-            if (active === 0) resolve();
-            return;
-          }
+          if (!job) return null;
           const acceptTiers = TIERS.filter((t) => need(t) > 0);
-          active++;
           dispatched++;
-          w.postMessage({
+          return {
             rows: cfg.rows,
             cols: cfg.cols,
             seed: nextSeed++,
@@ -247,27 +235,21 @@ if (!isMainThread) {
             tile: job.tile,
             bucket: job.bucket,
             budgetMs: job.targetTier === 'Expert' ? cfg.budgetMs + 2500 : cfg.budgetMs,
-          });
-        };
-        for (const w of workers) {
-          w.on('message', (msg) => {
-            active--;
-            if (msg.puzzle && addIfValid(msg.puzzle)) {
-              added++;
-              if (added % 10 === 0 || totalNeed() === 0) {
-                fs.writeFileSync(poolPath, toCsv(pool));
-                const dt = ((Date.now() - t0) / 1000).toFixed(1);
-                const extra = isSym ? ` | sym=${buckets.map((b) => `${b}:${TIERS.reduce((s, t) => s + byTB[t][b].length, 0)}`).join(',')}` : '';
-                console.log(`  +${added} (${dt}s): M=${byTier.Medium.length}/${poolTarget.Medium} H=${byTier.Hard.length}/${poolTarget.Hard} E=${byTier.Expert.length}/${poolTarget.Expert}${extra}`);
-              }
-            } else if (isSym && msg.bucket && msg.targetTier) {
-              tbMisses[msg.targetTier][msg.bucket]++;
+          };
+        },
+        onResult(msg) {
+          if (msg.puzzle && addIfValid(msg.puzzle)) {
+            added++;
+            if (added % 10 === 0 || totalNeed() === 0) {
+              fs.writeFileSync(poolPath, toCsv(pool));
+              const dt = ((Date.now() - t0) / 1000).toFixed(1);
+              const extra = isSym ? ` | sym=${buckets.map((b) => `${b}:${TIERS.reduce((s, t) => s + byTB[t][b].length, 0)}`).join(',')}` : '';
+              console.log(`  +${added} (${dt}s): M=${byTier.Medium.length}/${poolTarget.Medium} H=${byTier.Hard.length}/${poolTarget.Hard} E=${byTier.Expert.length}/${poolTarget.Expert}${extra}`);
             }
-            launch(w);
-          });
-          w.on('error', reject);
-          launch(w);
-        }
+          } else if (isSym && msg.bucket && msg.targetTier) {
+            tbMisses[msg.targetTier][msg.bucket]++;
+          }
+        },
       });
       fs.writeFileSync(poolPath, toCsv(pool));
     }

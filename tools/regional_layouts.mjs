@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import { hexStep, hexSymmetries } from '../js/logic.js';
 import { symmetricRegionalLayout, POINT_SYMMETRIES, TRANSLATIONS } from '../js/generator_regional_symmetry.js';
+import { cliArg as arg } from './common.mjs';
 
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -360,7 +361,6 @@ export function drawLayout(rows, cols, owner) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
   const kind = arg('kind', 'rooms'), [cols, rows] = arg('size', '8x8').split('x').map(Number), rng = mulberry(+arg('seed', 1));
   const opts = {};
   for (const k of ['min', 'max', 'avg', 'flips', 'k']) if (arg(k) !== undefined) opts[k] = +arg(k);

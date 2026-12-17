@@ -15,6 +15,8 @@
 //    contradiction check look only there (`Ctx`, `LOCAL`, `easyContradictionAfter`), and a rule is only asked again when a fact of a kind it reads has been added;
 //  - the area arguments are only looked for when there are fewer easy chains than candidates priced, since the easy ones come first.
 import { cloneState, SHADED, LOOP, UNKNOWN, CLUE, E_ON, E_OFF, E_UNKNOWN } from './logic.js';
+import { applySets, onCount, exits, setCell as cSet, setEdge as eSet } from './rules/position.js';
+import { adjacent as adjacentCells, touchesShaded as touchesShadedAt } from './rules/ranges.js';
 
 // ---------------------------------------------------------------- which chain comes first
 // (What a step then adds to a puzzle's score is rating.js's business.)
@@ -24,27 +26,6 @@ const MAX_RAW = 30;                   // a hypothesis that needs more facts than
 const AREA_FACTS = 12;                // ... and an area argument counts only within this many facts
 
 // ---------------------------------------------------------------- the position
-const applySets = (st, sets) => {
-  for (const [kind, idx, v] of sets) {
-    const arr = kind === 'c' ? st.cell : st.e;
-    if (arr[idx] === v) continue;
-    if (arr[idx] !== 0) return false;
-    arr[idx] = v;
-  }
-  return true;
-};
-const onCount = (P, st, i) => { let n = 0; for (let d = 0; d < 4; d++) { const x = P.ed[i * 4 + d]; if (x >= 0 && st.e[x] === E_ON) n++; } return n; };
-const exits = (P, st, i) => {
-  let n = 0;
-  for (let d = 0; d < 4; d++) {
-    const x = P.ed[i * 4 + d]; if (x < 0) continue;
-    const j = P.nb[i * 4 + d];
-    if (st.e[x] === E_OFF || st.cell[j] === SHADED) continue;
-    if (st.e[x] !== E_ON && onCount(P, st, j) >= 2) continue;
-    n++;
-  }
-  return n;
-};
 
 // The contradictions a person sees without a special argument. (No parity, no chokepoint: those are the "area" arguments, below.)
 const cellBad = (P, st, i) => {
@@ -373,10 +354,6 @@ const DEP = { edgesOffShaded: SH, edgeEnds: ON, fullCells: ON, shadedNeighbor: S
 const RUN_DEP = RUN_IDS.map((id) => DEP[id]);
 const kindsOf = (sets) => { let m = 0; for (const t of sets) m |= t[0] === 'c' ? (t[2] === SHADED ? SH : LP) : (t[2] === E_ON ? ON : OFF); return m; };
 const key = (k, i, v) => `${k}${i}:${v}`;
-
-const adjacentCells = (P, i, j) => (Math.abs(i - j) === 1 && ((i / P.cols) | 0) === ((j / P.cols) | 0)) || Math.abs(i - j) === P.cols;
-const touchesShadedAt = (P, st, i) => { for (let d = 0; d < 4; d++) { const j = P.nb[i * 4 + d]; if (j >= 0 && st.cell[j] === SHADED) return true; } return false; };
-const cSet = (i, v) => ['c', i, v], eSet = (x, v) => ['e', x, v];
 /** What the facts added so far touch (grown incrementally with add; the lists come out in ascending order, which is the order the full-board rules find things in):
  *  the changed cells, the shaded ones, the segments turned on and their end cells, the cells whose exits can have changed (changed cells, segment ends and
  *  all their neighbours), the clues counting a changed cell, and those that can see a box beside an open cell. `unordered`: hand back the sets themselves. */

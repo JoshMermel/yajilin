@@ -12,7 +12,6 @@
 //   koburin-hex-side-4        (side-4 regular hexagon Koburin, Beginner..Expert)
 //   koburin-hex-side-5        (side-5 regular hexagon Koburin, Medium..Expert)
 import fs from 'node:fs';
-import os from 'node:os';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { toCsv, parseCsv, compile, symmetryKey, storedSolution } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
@@ -20,6 +19,7 @@ import { generateKoburin, generateHexKoburin } from '../js/generator_koburin.js'
 import { rate, MEDIUM_UPTO } from '../js/rating.js';
 import { hexDifficulty } from '../js/hexhint.js';
 import { byTierScore, bookShares, tierQuotas, minWork, pickSpread, TIER_SHARES, NO_BEGINNER_SHARES } from './quota.mjs';
+import { cliArg, cliNum, defaultJobs, runWorkerPool } from './common.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 
@@ -105,10 +105,9 @@ if (!isMainThread) {
   });
 } else {
   const args = process.argv.slice(2);
-  const flag = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : def; };
-  const jobs = +flag('jobs', Math.max(2, os.cpus().length - 1));
-  const sizeOverride = flag('size', null) ? +flag('size', null) : null;
-  const seedBase = +flag('seed', 1);
+  const jobs = Math.max(1, cliNum('jobs', Math.max(2, defaultJobs()), args));
+  const sizeOverride = cliArg('size', null, args) !== null ? cliNum('size', null, args) : null;
+  const seedBase = cliNum('seed', 1, args);
   const positional = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
   const bookIds = positional.length ? positional.flatMap((s) => s.split(',')) : Object.keys(KOBURIN_BOOKS);
 
@@ -183,43 +182,24 @@ if (!isMainThread) {
     const statusLine = () => tiers.map((t) => `${t}:${buckets[t].length}/${want[t]}`).join(' ');
     console.log(`[${bookId}] start (${statusLine()})`);
 
-    await new Promise((resolve) => {
-      let inflight = 0;
-      const dispatch = (w) => {
-        if (isDone()) {
-          if (inflight === 0) resolve();
-          return;
-        }
-        const task = pickNextTask();
-        if (!task) { if (inflight === 0) resolve(); return; }
-        inflight++;
-        w.postMessage(task);
-      };
-      for (const w of workers) {
-        w.removeAllListeners('message');
-        w.on('message', (msg) => {
-          inflight--;
-          tried++;
-          if (msg && msg.puzzle) {
-            const p = msg.puzzle;
-            if (!localUsed.has(msg.key) && buckets[p.tier] && buckets[p.tier].length < capOf(p.tier)) {
-              localUsed.add(msg.key);
-              buckets[p.tier].push(p);
-              accepted++;
-              if (accepted % 10 === 0 || isDone()) {
-                const sec = ((Date.now() - t0) / 1000).toFixed(1);
-                console.log(`[${bookId}] ${sec}s tried=${tried} ${statusLine()}`);
-              }
+    await runWorkerPool(new URL(import.meta.url), jobs, {
+      workers,
+      nextTask: () => (isDone() ? null : pickNextTask()),
+      onResult(msg) {
+        tried++;
+        if (msg && msg.puzzle) {
+          const p = msg.puzzle;
+          if (!localUsed.has(msg.key) && buckets[p.tier] && buckets[p.tier].length < capOf(p.tier)) {
+            localUsed.add(msg.key);
+            buckets[p.tier].push(p);
+            accepted++;
+            if (accepted % 10 === 0 || isDone()) {
+              const sec = ((Date.now() - t0) / 1000).toFixed(1);
+              console.log(`[${bookId}] ${sec}s tried=${tried} ${statusLine()}`);
             }
           }
-          if (isDone()) {
-            if (inflight === 0) resolve();
-          } else {
-            dispatch(w);
-          }
-        });
-        dispatch(w);
-      }
+        }
+      },
     });
 
     // Pick final spread per tier (balanced by size for multi-size books), sort by tier & score, renumber cleanly
