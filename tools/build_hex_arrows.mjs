@@ -54,7 +54,7 @@ function makeOne(task) {
     targetTier,
     puzzle: {
       name: P.name, grid: 'hex', rows: P.rows, cols: P.cols, clues: P.clues,
-      solution: P.solution, rules: '', tier: d.tier, score: d.score, boxes: [],
+      solution: P.solution, rules: d.rules || '', tier: d.tier, score: d.score, boxes: [],
     },
   };
 }
@@ -89,6 +89,7 @@ if (!isMainThread) {
     if (verify) {
       const d = hexDifficulty(compile(p));
       if (!d) return false;
+      if (d.rules) p.rules = d.rules;
       p.tier = d.tier; p.score = d.score;
     }
     if (!TIERS.includes(p.tier)) return false;

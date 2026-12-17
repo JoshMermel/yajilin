@@ -512,7 +512,7 @@ export function generateHexRegionalSymmetry(radius, group, rng, {
         if (tierOk(dq)) { P = Q; diff = dq; left--; } else numbered[g] = 1;
       }
       if ((HEX_TIER_ORDER[diff.tier] ?? 0) < minRank) continue;
-      P.rules = 'hex-regional'; P.tier = diff.tier; P.score = diff.score;
+      P.rules = diff.rules || 'hex-regional'; P.tier = diff.tier; P.score = diff.score;
       return {
         puzzle: P, difficulty: diff,
         stats: { group, bucket: hexSymBucket(group), regions: nPlayRegs, numbered: P.clues.filter((c) => c.region).length, boxes: holes.size, innerVoids: inner.length, ms: Date.now() - t0 },

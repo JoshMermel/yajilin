@@ -53,26 +53,23 @@ test('each theme makes a Beginner puzzle inside the theme', () => {
 const manifest = JSON.parse(fs.readFileSync(new URL('../data/manifest.json', import.meta.url), 'utf8'));
 const chosen = manifest.books.filter((b) => !b.hidden && !b.keepOrder && b.id !== 'bonus-intro' && b.id !== 'regional-gentle' && b.id !== 'koburin-gentle');
 
-test('every book has its size and non-decreasing (tier, score) order, with live-rating agreement on each tier present', () => {
+test('every book has its size and its mix of tiers, in order, with enough work in every puzzle above Beginner', () => {
   assert.equal(chosen.length, 63);
   for (const { id, count } of chosen) {
     const ps = book(id), want = tierQuotas(bookSize(id), bookShares(id));
     assert.equal(ps.length, bookSize(id), id);
     assert.equal(count, ps.length, id);
-    for (let i = 0; i < ps.length; i++) {
-      assert.notEqual(ps[i].tier, 'Unsolved', `${id} ${ps[i].name}: unsolved`);
-      if (i > 0) {
-        const t0 = TIERS.indexOf(ps[i - 1].tier), t1 = TIERS.indexOf(ps[i].tier);
-        assert.ok(t0 < t1 || (t0 === t1 && (ps[i - 1].score ?? 0) <= (ps[i].score ?? 0)), `${id}: out of (tier, score) order at #${i + 1}`);
-      }
+    assert.deepEqual(ps.map((p) => p.tier), Object.entries(want).flatMap(([tier, n]) => Array(n).fill(tier)), id);
+    for (let i = 1; i < ps.length; i++) {
+      const t0 = TIERS.indexOf(ps[i - 1].tier), t1 = TIERS.indexOf(ps[i].tier);
+      assert.ok(t0 < t1 || (t0 === t1 && (ps[i - 1].score ?? 0) <= (ps[i].score ?? 0)), `${id}: out of (tier, score) order at #${i + 1}`);
     }
-    // the least puzzle of each tier present matches live rate() (full zero-drift audit is tools/audit_books.mjs --rate)
+    // the least puzzle of each tier by score matches live rate() and has the work a book asks for (full audit: tools/audit_books.mjs --rate)
     for (const tier of id.startsWith('hex-') || id.startsWith('regional-hex') || id.startsWith('koburin-hex') ? [] : Object.keys(want).filter((t) => t !== 'Beginner')) {
-      const p = ps.find((q) => q.tier === tier);
-      if (!p) continue;
-      const r = rate(compile(p));
+      const p = ps.find((q) => q.tier === tier), r = rate(compile(p));
       assert.equal(r.tier, tier, p.name);
       assert.equal(r.score, p.score, p.name);
+      assert.ok(r.work >= minWork(tier, p.rows * p.cols), `${p.name}: ${r.work} steps`);
     }
   }
 });

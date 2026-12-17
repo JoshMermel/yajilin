@@ -35,8 +35,25 @@ export const sizesArg = (argv) => { const i = argv.indexOf('--sizes'); return i 
 export const TIER_SHARES = { Beginner: 0.1, Medium: 0.4, Hard: 0.4, Expert: 0.1 };
 /** ... and in the books whose kind of board has almost no Beginner puzzles. */
 export const NO_BEGINNER_SHARES = { Medium: 0.45, Hard: 0.45, Expert: 0.1 };
-const NO_BEGINNERS = new Set(['regional-pentominoes', 'regional-ones', 'regional-sparse-6x6', 'regional-sparse-8x8', 'regional-sparse-10x10', 'regional-sparse-sym-8x8', 'regional-sparse-sym-10x10', 'regional-hex-side-5', 'hex-regional-sym-side-5', 'hex-8x8', 'hex-10x10', 'hex-side-5', 'hex-side-6', 'koburin-classic-16x16', 'koburin-minesweeper-16x16', 'koburin-hex-side-5']);
-export const bookShares = (id) => (NO_BEGINNERS.has(id) ? NO_BEGINNER_SHARES : TIER_SHARES);
+/** Small-board starter share (e.g. 19-cell hex-side-3, which rarely reaches Hard/Expert). */
+export const SMALL_HEX_SHARES = { Beginner: 0.25, Medium: 0.75 };
+/** Natural Expert-heavier shares for large Regional / Regional-Hex books. */
+export const REGIONAL_HEAVY_SHARES = { Beginner: 0.1, Medium: 0.35, Hard: 0.25, Expert: 0.3 };
+export const REGIONAL_NO_BEG_HEAVY_SHARES = { Medium: 0.4, Hard: 0.3, Expert: 0.3 };
+export const REGIONAL_HEX_4_SHARES = { Beginner: 0.15, Medium: 0.3, Hard: 0.25, Expert: 0.3 };
+export const REGIONAL_HEX_5_SHARES = { Beginner: 0.1, Medium: 0.35, Hard: 0.35, Expert: 0.2 };
+const CUSTOM_SHARES = {
+  'hex-side-3': SMALL_HEX_SHARES,
+  'regional-symmetric-8x8': REGIONAL_HEAVY_SHARES,
+  'regional-symmetric-10x10': REGIONAL_HEAVY_SHARES,
+  'regional-exact-sym-10x10': REGIONAL_HEAVY_SHARES,
+  'regional-ones': REGIONAL_NO_BEG_HEAVY_SHARES,
+  'regional-pentominoes': REGIONAL_NO_BEG_HEAVY_SHARES,
+  'regional-hex-side-4': REGIONAL_HEX_4_SHARES,
+  'regional-hex-side-5': REGIONAL_HEX_5_SHARES,
+};
+const NO_BEGINNERS = new Set(['regional-sparse-6x6', 'regional-sparse-8x8', 'regional-sparse-10x10', 'regional-sparse-sym-8x8', 'regional-sparse-sym-10x10', 'hex-regional-sym-side-5', 'hex-8x8', 'hex-10x10', 'hex-side-5', 'hex-side-6', 'koburin-classic-16x16', 'koburin-minesweeper-16x16', 'koburin-hex-side-5']);
+export const bookShares = (id) => CUSTOM_SHARES[id] || (NO_BEGINNERS.has(id) ? NO_BEGINNER_SHARES : TIER_SHARES);
 /** How many puzzles a book has: Classic 400, Regional symmetric layout 1000, Regional exact/hex/ones/pentominoes 500, others 100. */
 export const bookSize = (id) => (
   /^\d+x\d+$/.test(id) ? 400
@@ -54,10 +71,11 @@ export const REGIONAL_SYM_SHARES = {
 export const REGIONAL_EXACT_SHARES_8 = { rot180: 4, mirror: 4, halves: 4 };
 export const REGIONAL_EXACT_SHARES_10 = { rot180: 4, mirror: 4, halves: 4, rot90: 2 };
 
-/** How many puzzles of each tier a book of n puzzles wants (Hard takes the rounding). */
+/** How many puzzles of each tier a book of n puzzles wants (Hard, or the highest tier present, takes the rounding). */
 export function tierQuotas(n, shares = TIER_SHARES) {
   const out = Object.fromEntries(Object.entries(shares).map(([t, share]) => [t, Math.round(n * share)]));
-  out.Hard += n - Object.values(out).reduce((a, b) => a + b, 0);
+  const sink = 'Hard' in out ? 'Hard' : Object.keys(out)[Object.keys(out).length - 1];
+  out[sink] += n - Object.values(out).reduce((a, b) => a + b, 0);
   return out;
 }
 

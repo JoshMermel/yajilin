@@ -140,6 +140,10 @@ if (!isMainThread) {
       for (const p of parseCsv(fs.readFileSync(outFile, 'utf8'))) {
         const k = symmetryKey(p);
         if (localUsed.has(k) || !buckets[p.tier]) continue;
+        if (spec.kind === 'square' && p.tier !== 'Beginner') {
+          const r = rate(compile(p));
+          if (!r.solved || r.tier !== p.tier || r.work < minWork(r.tier, p.rows * p.cols)) continue;
+        }
         localUsed.add(k);
         buckets[p.tier].push(p);
       }

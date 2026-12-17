@@ -643,7 +643,7 @@ export function generateHexRegional(rows, cols, rng, { name = 'hex-reg', kind = 
         }
       }
       if ((HEX_TIER_ORDER[diff.tier] ?? 0) < minRank) continue;
-      P.rules = 'hex-regional'; P.tier = diff.tier; P.score = diff.score;
+      P.rules = diff.rules || 'hex-regional'; P.tier = diff.tier; P.score = diff.score;
       return { puzzle: P, difficulty: diff, stats: { kind, voidStyle, regions: playRegs.length, numbered: P.clues.filter((c) => c.region).length, boxes: holes.size, ms: Date.now() - t0 } };
     }
   }

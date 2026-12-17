@@ -20,7 +20,7 @@ import {
 } from '../js/generator_regional_symmetry.js';
 import { rate, BEGINNER_UPTO, RULES } from '../js/rating.js';
 import {
-  byTierScore, bookSize, tierQuotas, TIER_SHARES, minWork,
+  byTierScore, bookSize, bookShares, tierQuotas, minWork,
   proportionalAlloc, pickSpread,
   REGIONAL_SYM_SHARES, REGIONAL_EXACT_SHARES_8, REGIONAL_EXACT_SHARES_10,
 } from './quota.mjs';
@@ -121,7 +121,7 @@ if (!isMainThread) {
   const shares = exact ? (rows >= 10 ? REGIONAL_EXACT_SHARES_10 : REGIONAL_EXACT_SHARES_8) : REGIONAL_SYM_SHARES;
   const variants = exact ? EXACT_VARIANTS : LAYOUT_VARIANTS;
   const bucketList = Object.keys(shares);
-  const wantTier = tierQuotas(target, TIER_SHARES);
+  const wantTier = tierQuotas(target, bookShares(bookId));
 
   // Per-(tier, bucket) target counts via exact water-filling
   const targetTB = {};

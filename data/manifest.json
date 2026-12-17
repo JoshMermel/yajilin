@@ -614,7 +614,7 @@
       "label": "Side 3",
       "group": "Hex",
       "sub": "Arrows",
-      "blurb": "Side-3 regular hexagons (19 cells), 100 puzzles from easy to hard."
+      "blurb": "Side-3 regular hexagons (19 cells), 100 puzzles from Beginner to Medium."
     },
     {
       "id": "hex-side-4",
@@ -684,7 +684,7 @@
       "label": "Hex regional (side 5)",
       "group": "Hex",
       "sub": "Regional",
-      "blurb": "Side-5 regular hexagons (57–58 playable cells) with interior wall voids; trihexes, symmetric & blobs. Medium to Expert."
+      "blurb": "Side-5 regular hexagons (57–58 playable cells) with interior wall voids; trihexes, symmetric & blobs. Beginner to Expert."
     },
     {
       "id": "hex-regional-sym-side-4",

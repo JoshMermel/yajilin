@@ -58,7 +58,7 @@ function makeOne(task) {
       targetTier, bucket,
       puzzle: {
         name: P.name, grid: 'hex', rows: P.rows, cols: P.cols, clues: P.clues,
-        solution: P.solution, rules: '', tier: P.tier, score: P.score, boxes: [],
+        solution: P.solution, rules: P.rules || '', tier: P.tier, score: P.score, boxes: [],
       },
     };
   }
@@ -149,8 +149,8 @@ if (!isMainThread) {
     if (verify) {
       const d = hexDifficulty(compile(p));
       if (!d) return false;
+      if (d.rules) p.rules = d.rules;
       p.tier = d.tier; p.score = d.score;
-      if (isReg) p.rules = 'hex-regional';
     }
     if (!TIERS.includes(p.tier)) return false;
     const b = classifyHexSymmetry(p);

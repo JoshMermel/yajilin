@@ -240,7 +240,8 @@ if (!isMainThread) {
       if (cfg.isHex) {
         const d = hexDifficulty(C);
         if (!d) return false;
-        p.rules = 'hex-regional'; p.tier = d.tier; p.score = d.score;
+        if (d.rules) p.rules = d.rules;
+        p.tier = d.tier; p.score = d.score;
       } else {
         const r = rate(C);
         if (!r.solved || r.tier === 'Unsolved' || r.work < minWork(r.tier, p.rows * p.cols)) return false;
