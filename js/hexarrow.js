@@ -19,3 +19,10 @@ export function arrowPathData(x, y, ux, uy, len, f = (v) => +v.toFixed(2)) {
   const barb = (sign) => `M${f(tx)} ${f(ty)}L${f(tx + Math.cos(a + sign * Math.PI * 0.75) * head)} ${f(ty + Math.sin(a + sign * Math.PI * 0.75) * head)}`;
   return `M${f(x - ux * h)} ${f(y - uy * h)}L${f(tx)} ${f(ty)}${barb(1)}${barb(-1)}`;
 }
+
+/** Regular octagon polygon points centred at (mx, my) with half-width `r` (used for Minesweeper Koburin clues on screen and in print). */
+export function octagonPoints(mx, my, r, f = (v) => v.toFixed(1)) {
+  const a = r * (Math.SQRT2 - 1);
+  return [[mx - a, my - r], [mx + a, my - r], [mx + r, my - a], [mx + r, my + a], [mx + a, my + r], [mx - a, my + r], [mx - r, my + a], [mx - r, my - a]]
+    .map(([px, py]) => `${f(px)},${f(py)}`).join(' ');
+}

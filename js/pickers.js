@@ -1,5 +1,5 @@
 // The two ways to choose what to play: the book picker, and Browse (the puzzles of the current book).
-import { puzzleHash } from './logic.js';
+import { puzzleHash, isHexPolygon } from './logic.js';
 import { $ } from './dom.js';
 import { toast } from './toast.js';
 import { setupModal } from './modals.js';
@@ -35,7 +35,8 @@ export function setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendi
     const inOrder = (vals) => new Set(vals).size > 1 && vals.every((v, i) => i === 0 || v >= vals[i - 1]);
     const byTier = book.puzzles.every((P) => P.tier) && inOrder(book.puzzles.map((P) => TIER_ORDER.indexOf(P.tier)));
     const bySize = !byTier && inOrder(book.puzzles.map((P) => P.rows * P.cols));
-    const section = (P) => (byTier ? P.tier : bySize ? `${P.cols}×${P.rows}` : null);
+    const dimOf = (P) => (isHexPolygon(P) ? `Side ${(P.rows + 1) >> 1}` : `${P.cols}×${P.rows}`);
+    const section = (P) => (byTier ? P.tier : bySize ? dimOf(P) : null);
     let current = null;
     const heads = [], tiles = [];                          // (where the jump buttons scroll to)
     book.puzzles.forEach((P, i) => {
@@ -55,7 +56,7 @@ export function setupPickers({ state, openBook, openPuzzle, fetchBook, dropPendi
       b.className = 'browse-tile' + (done ? ' bt-solved' : started ? ' bt-in-progress' : '') + (i === state.idx ? ' bt-current' : '');
       b.textContent = i + 1;
       b.tabIndex = i === state.idx ? 0 : -1;                // the grid is one Tab stop; the arrow keys move inside it (see below)
-      const what = `${P.name} · ${P.cols}×${P.rows}${P.tier ? ' · ' + P.tier : ''}`;
+      const what = `${P.name} · ${dimOf(P)}${P.tier ? ' · ' + P.tier : ''}`;
       b.title = what;
       b.setAttribute('aria-label', `Puzzle ${i + 1}, ${what}${done ? ' (solved)' : started ? ' (in progress)' : ''}`);
       b.addEventListener('click', () => { browseModal.close(); openPuzzle(i); });

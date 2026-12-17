@@ -17,14 +17,13 @@ import {
 import { generateRegional, buildRegionalPuzzle, randomLoop, tightLoop, loopIsUnique, makeRng, _internals } from '../js/generator.js';
 import { generateHexRegional } from '../js/generator_hex.js';
 import { hexDifficulty } from '../js/hexhint.js';
-import { rate, solvedByGeneratorRules, BEGINNER_UPTO, RULES } from '../js/rating.js';
+import { rate, solvedByGeneratorRules, BEGINNER_UPTO, MEDIUM_UPTO } from '../js/rating.js';
 import { polyominoLayout } from './regional_layouts.mjs';
 import { rateAll } from './ratings.mjs';
 import { byTierScore, bookSize, bookShares, tierQuotas, minWork, pickSpread, sizeKey } from './quota.mjs';
 
 const { shuffle } = _internals;
 const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert'];
-const MEDIUM_UPTO = RULES.findIndex((r) => r.band === 'Hard');
 
 function makePentomino(rows, cols, rng, { targetTier, name, budgetMs = 15000 }) {
   const t0 = Date.now(), deadline = t0 + budgetMs;
@@ -144,6 +143,12 @@ if (!isMainThread) {
   const root = new URL('..', import.meta.url).pathname;
   const mode = process.argv[2];
   const CONFIGS = {
+    gentle: {
+      bookId: 'regional-gentle', prefix: 'REGL-GENTLE', isHex: false,
+      sizes: [[6, 6, '6x6'], [8, 8, '8x8']],
+      poolFile: (s) => `tools/library/regl_gentle_${s}.csv`,
+      shares: { Beginner: 1 },
+    },
     hex6: {
       bookId: 'regional-hex-6x6', prefix: 'REGL-HEX-6x6', isHex: true,
       sizes: [[6, 6, '6x6']],
@@ -330,6 +335,7 @@ if (!isMainThread) {
       ];
       const [voidStyle, kind] = combos[idx % combos.length];
       const avgSize = kind === 'trihex' ? 3 : 3.2;
+      if (t === 'Beginner') return { radius: 4, voidStyle, kind, avgSize, maxSize: 5, minHoleShare: 0.23, keep: 0.85, maxTier: 'Beginner' };
       if (t === 'Medium') return { radius: 4, voidStyle, kind, avgSize, maxSize: 5, minHoleShare: 0.22, keep: 0.65, maxTier: 'Medium' };
       if (t === 'Hard') return { radius: 4, voidStyle, kind, avgSize, maxSize: 5, minHoleShare: 0.21, keep: 0.15, minTier: 'Hard', maxTier: 'Hard' };
       return { radius: 4, voidStyle, kind, avgSize, maxSize: 5, minHoleShare: 0.20, keep: 0, minTier: 'Expert', maxTier: null };

@@ -436,3 +436,21 @@ test('new Regional books (Gentle, All 1s, Hex) meet their book invariants', () =
     }
   }
 });
+
+test('square regional puzzle with void cells ignores voids in balanceBroken() and does not draw "-1"', async () => {
+  const { balanceBroken } = await import('../js/rules/areas.js');
+  const P = compile({
+    name: 'reg-void', rows: 4, cols: 4,
+    regions: [0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3],
+    clues: [
+      { r: 0, c: 0, d: 0, n: 1, region: true },
+      { r: 0, c: 2, d: 0, n: 0, region: true },
+      { r: 2, c: 0, d: 0, n: 0, region: true },
+      { r: 2, c: 2, d: 0, n: -1 },
+    ],
+  });
+  const st = initialState(P);
+  assert.equal(balanceBroken(P, st), false, 'void in unnumbered region must not trigger false chessboard balance failure');
+  const svg = boardSvg(P);
+  assert.doesNotMatch(svg, />-1</, 'void clue must not render "-1" text in print SVG');
+});

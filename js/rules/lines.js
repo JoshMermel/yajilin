@@ -351,8 +351,6 @@ export function shadeShortChain(P, st) {
     if (st.cell[i] !== UNKNOWN) continue;
     const hit = breaks(i); undo();
     if (!hit) continue;
-    const probe = cloneState(st); probe.cell[i] = SHADED;
-    if (followLines(P, probe, SHORT_SEARCH) < 0) continue;
     const pr = boxProof(P, st, i, SHORT_SEARCH);
     if (pr && pr.three && pr.edges.length <= SHORT_CHAIN) out.push(firing([setCell(i, LOOP)], { cell: i, stranded: pr.bad, forced: pr.edges.length }));
   }
@@ -414,11 +412,6 @@ function nearChanges(P, st, probe) {
   return near;
 }
 
-/**
- * boxStarvesClueByPlacements for a segment: imagine it drawn (or ruled out) next to the known loop and follow the lines it forces. If the lines
- * themselves are fine (no three lines, no stranded cell, the loop not closed: that is segmentForcesLines) but some clue's line is then left
- * without room for the boxes it still needs (lineRoom), the segment is the other way. info: { edge, assumed, clue, need, room }.
- */
 /**
  * Corner pinch (2x2 shared-corner squeeze): if a box at `i` leaves both orthogonal neighbours `a` and `b` (sharing opposite corner `corner`)
  * with only two remaining exits each, both would have to connect to `corner`. When `corner` already has a line leaving the 2x2, that would

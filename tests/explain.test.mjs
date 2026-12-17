@@ -56,7 +56,7 @@ test('a lookahead step says how many lines the box forces and hands the board th
   assert.ok(f, 'the puzzle needs a short-chain step');
   const step = { rule: 'shadeShortChain', info: f.info, sets: f.sets };
   const e = explainStep(P, step, st);
-  assert.match(e.text, /would force \d+ line segments? \(dashed\)/);
+  assert.match(e.text, /would force \d+ line segments? \(dotted\)/);
   assert.ok(e.chain.length > 0 && e.chain.every((x) => x >= 0 && x < P.numEdges));
   assert.equal(explainStep(P, step).chain.length, 0, 'without a position there is nothing to draw');
 });
@@ -69,7 +69,7 @@ test('boxStarvesClueByLines talks about the lines the box forces, dashed', async
   const st = initialState(P); st.cell[2 * 5 + 1] = LOOP;
   const f = RULES.find((r) => r.id === 'boxStarvesClueByLines').find(P, st, {}).find((x) => x.info.cell === 1 * 5 + 1);
   const e = explainStep(P, { rule: 'boxStarvesClueByLines', info: f.info, sets: f.sets }, st);
-  assert.match(e.text, /^A box at B2 would force the dashed lines, which violates the 1← clue at D3\.$/);
+  assert.match(e.text, /^A box at B2 would force the dotted lines, which violates the 1← clue at D3\.$/);
   assert.ok(e.chain.length >= 2 && e.chain.every((x) => x >= 0 && x < P.numEdges));
 });
 
@@ -117,7 +117,7 @@ test('boxStarvesClueByPlacements says what the clue still needs against the room
   closure(P, st, RULES.slice(0, FIRST_LOOKAHEAD).filter((r) => r.id !== rule.id && !NEW_RULES.includes(r.id)).map((r) => r.id));
   const f = rule.find(P, st, {})[0];
   const ex = explainStep(P, { rule: rule.id, info: f.info, sets: f.sets }, st);
-  assert.match(ex.text, /^A box at I2 would force the dashed lines\. Then the 2→ clue at A3 would still need 2 more boxes, but only D3 is left open on its line\. So I2 is a dot\.$/);
+  assert.match(ex.text, /^A box at I2 would force the dotted lines\. Then the 2→ clue at A3 would still need 2 more boxes, but only D3 is left open on its line\. So I2 is a dot\.$/);
   assert.ok(ex.chain.length > 0, 'the forced lines are drawn dashed');
   assert.deepEqual(ex.roles.focus, [f.info.cell]);
 });

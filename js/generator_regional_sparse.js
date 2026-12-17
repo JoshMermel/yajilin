@@ -8,24 +8,15 @@
 //   3. Sparsify and polish: drop redundant regions, merge nearby pairs when compact, and trim non-articulation cells
 //      to push both region count and outlined area down while keeping exact uniqueness and human solvability.
 import { solve, decodeSolution, checkSolved, UNKNOWN, SHADED } from './logic.js';
-import { randomLoop, tightLoop, loopIsUnique, buildRegionalPuzzle } from './generator.js';
+import { randomLoop, tightLoop, loopIsUnique, buildRegionalPuzzle, shuffle } from './generator.js';
 import { exactSymmetricLoop, symmetrySpec, verifyExactClueSymmetry, isSwastikaCenter } from './generator_regional_symmetry.js';
-import { rate, solvedByGeneratorRules, solvedByBeginnerRules, BEGINNER_UPTO, FIRST_LOOKAHEAD, RULES } from './rating.js';
+import { rate, solvedByGeneratorRules, solvedByBeginnerRules, BEGINNER_UPTO, MEDIUM_UPTO, FIRST_LOOKAHEAD, RULES } from './rating.js';
 
-const MEDIUM_UPTO = RULES.findIndex((r) => r.band === 'Hard');
 const SOUND_RULES = new Set(RULES.filter((r) => !r.assumesUnique).map((r) => r.id));
 
 /** True if `r` (a `rate(P)` result) solved the puzzle using ONLY sound rules (proving uniqueness without backtracking). */
 function provedUniqueByRating(r) {
   return !!(r && r.solved && r.tier !== 'Unsolved' && r.steps.every((s) => SOUND_RULES.has(s.rule)));
-}
-
-function shuffle(arr, rng) {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = (rng() * (i + 1)) | 0;
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
 }
 
 function neighbors(rows, cols, u) {

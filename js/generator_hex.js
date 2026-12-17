@@ -8,10 +8,9 @@
 //   2. Aim arrows at it: turn holes into arrow cells (a direction and the number of boxes along that line), most useful first, until the puzzle
 //      (arrows + boxes + loop) has exactly one solution.
 //   3. Prune: turn arrows back into boxes while no two boxes touch and the solution stays unique.
-import { compile, initialState, cloneState, propagate, solve, encodeSolution, emptyLineArrows, mergeBlankRegions, SHADED, LOOP, UNKNOWN, E_UNKNOWN, E_ON, E_OFF, hexStep, hexDistance, hexSymmetries, hexPolygonVoids, hexPolygonSymmetries } from './logic.js';
+import { compile, initialState, cloneState, propagate, solve, encodeSolution, emptyLineArrows, mergeBlankRegions, SHADED, LOOP, CLUE, UNKNOWN, E_UNKNOWN, E_ON, E_OFF, hexStep, hexDistance, hexSymmetries, hexPolygonVoids, hexPolygonSymmetries } from './logic.js';
 import { hexDifficulty } from './hexhint.js';
-
-const shuffle = (arr, rng) => { for (let i = arr.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+import { shuffle } from './generator.js';
 
 /** Exact 3-coloring (0, 1, 2) of the odd-r hex lattice: neighbours always have distinct colors. */
 export function hexColor3(r, c) {
@@ -103,20 +102,32 @@ export function loopCount(rows, cols, holes, { limit = 2, maxNodes = 200000, voi
   return solve(P, { limit, maxNodes, state: st });
 }
 
+const emptyHexBoards = new Map();
+function emptyHexBoard(rows, cols) {
+  const key = `${rows}x${cols}`;
+  let P = emptyHexBoards.get(key);
+  if (!P) { P = compile({ name: 'cost', grid: 'hex', rows, cols, clues: [] }); emptyHexBoards.set(key, P); }
+  return P;
+}
+
 /** The cost of a hole set: loop segments still undecided after propagation with every other playable cell on the loop (Infinity: propagation already finds no loop). */
-function holeCost(rows, cols, holes, voids = null) {
-  const N = rows * cols;
-  const clues = [];
-  if (voids) for (const i of voids) clues.push({ r: (i / cols) | 0, c: i % cols, d: 0, n: -1 });
-  for (const i of holes) clues.push({ r: (i / cols) | 0, c: i % cols, d: 0, n: -1 });
-  const P = compile({ name: 'cost', grid: 'hex', rows, cols, clues });
-  const st = initialState(P);
-  for (let i = 0; i < N; i++) if (!holes.has(i) && !(voids && voids.has(i))) st.cell[i] = LOOP;
+export function holeCost(rows, cols, holes, voids = null) {
+  const P = emptyHexBoard(rows, cols);
+  const N = P.N, st = initialState(P);
+  const { cell, e } = st, { ed } = P;
+  for (let i = 0; i < N; i++) {
+    if (holes.has(i) || (voids && voids.has(i))) {
+      cell[i] = CLUE;
+      for (let d = 0; d < 6; d++) { const x = ed[i * 6 + d]; if (x >= 0) e[x] = E_OFF; }
+    } else {
+      cell[i] = LOOP;
+    }
+  }
   if (!propagate(P, st)) return Infinity;
   let u = 0;
   for (let x = 0; x < P.numEdges; x++) {
     const a = P.edgeA[x], b = P.edgeB[x];
-    if (a >= 0 && st.e[x] === E_UNKNOWN && !holes.has(a) && !holes.has(b) && !(voids && (voids.has(a) || voids.has(b)))) u++;
+    if (a >= 0 && e[x] === E_UNKNOWN && cell[a] !== CLUE && cell[b] !== CLUE) u++;
   }
   return u;
 }
@@ -360,33 +371,37 @@ export function generateHex(rows, cols, rng, { name = 'hex', maxNodes = 100000, 
   // the puzzle stays solvable, and if none can be, this attempt is given up.
   for (const k of emptyLineArrows(P)) {
     const i = P.clues[k].r * cols + P.clues[k].c, d0 = arrows.get(i);
-    for (const d of shuffle([0, 1, 2, 3, 4, 5].filter((x) => x !== d0 && lineLength(rows, cols, i, x, voids) > 0), rng)) { arrows.set(i, d); if (stillUnique()) break; arrows.set(i, d0); }
+    for (const d of shuffle([0, 1, 2, 3, 4, 5].filter((x) => x !== d0 && lineLength(rows, cols, i, x, voids) > 0), rng)) {
+      arrows.set(i, d);
+      const Q = hexPuzzle(rows, cols, holes, arrows, name, voids);
+      if (Q.rays[Q.clueAt[i]].length > 0 && stillUnique()) break;
+      arrows.set(i, d0);
+    }
   }
   P = hexPuzzle(rows, cols, holes, arrows, name, voids);
   if (emptyLineArrows(P).length) return { fail: 'an arrow that counts nothing' };
   // The solution: in 'probe' mode the lookahead has solved the puzzle, which (the deductions are sound) proves it has exactly this one solution, with
   // no exhaustive search (which at 10x10 can hit any node cap). 'unique' mode searches.
-  let solved, nodes = 0;
+  let solved, nodes = 0, pr = null;
   if (mode === 'unique') {
     const final = solve(P, { limit: 2, maxNodes });
     if (final.exceeded || final.count !== 1) return { fail: 'final check' };
     solved = final.solutions[0]; nodes = final.nodes;
+    pr = probe(P);
   } else {
-    solved = probe(P).state;
+    pr = probe(P);
+    solved = pr.state;
     if (!solved) return { fail: 'final check' };
   }
   P.solution = encodeSolution(P, solved);
   return {
     puzzle: P, holes, arrows,
     stats: {
-      level: probe(P).level, steps: probe(P).steps, cells: rows * cols - (voids ? voids.size : 0), holes: holes.size, arrows: arrows.size, arrowsBeforePrune, boxes: holes.size - arrows.size, undecided: undecided(P), nodes,
+      level: pr.level, steps: pr.steps, cells: rows * cols - (voids ? voids.size : 0), holes: holes.size, arrows: arrows.size, arrowsBeforePrune, boxes: holes.size - arrows.size, undecided: undecided(P), nodes,
       checks, msHoles: tHoles, msTotal: Date.now() - t0,
     },
   };
 }
-
-/** The solution of a generated puzzle as a list of the cells that are boxes (for display). */
-export const boxCells = (P) => { const out = []; for (let i = 0; i < P.N; i++) if (P.solution[i] === 'x') out.push(i); return out; };
 
 /** Build a compiled hex regional puzzle (with encoded solution) from a loop state, region owner array, numbered-region flags, and optional fixed voids. */
 export function buildHexRegionalPuzzle(rows, cols, holes, loopState, owner, numbered, name = 'hex-reg', voids = null) {

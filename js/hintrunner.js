@@ -37,6 +37,7 @@ export function makeHintRunner({ createWorker, runHere }) {
       if (!worker) {
         worker = createWorker();
         worker.onmessage = ({ data }) => { if (job && data.id === job.id) finish(data.error ? new Error(data.error) : null, data.result); };
+        worker.onmessageerror = () => giveUpOnWorkers();
         worker.onerror = (e) => { e?.preventDefault?.(); giveUpOnWorkers(); };
       }
       worker.postMessage({ id: j.id, task });

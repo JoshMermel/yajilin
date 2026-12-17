@@ -133,13 +133,12 @@ export function deadEndNeighbor(P, st) {
  * is a dot. Seen at a glance next to a clue: "a box here leaves the clue no room". With `withLines`, a neighbour of the box that is left
  * with exactly two ways out (a dot on the edge, a box on its other side) uses both, so the cells at the ends of those lines are dots too.
  */
-function boxStarves(P, st, withLines) {
-  const cluesAt = Array.from({ length: P.N }, () => []);         // the clues whose line (or region) holds each cell
+function boxStarves(P, st, withLines, onlyByLines = false) {
+  const cluesAt = P.cluesOf;
   const have = new Int16Array(P.clues.length), open = new Int16Array(P.clues.length);
   P.clues.forEach((cl, k) => {
     if (cl.n < 0) return;
     for (const i of P.rays[k]) {
-      cluesAt[i].push(k);
       if (st.cell[i] === SHADED) have[k]++; else if (st.cell[i] === UNKNOWN) open[k]++;
     }
   });
@@ -153,6 +152,7 @@ function boxStarves(P, st, withLines) {
       const j = P.nb[i * 4 + d];
       if (j < 0 || st.cell[j] === SHADED) continue;
       if (st.cell[j] === UNKNOWN) touched.push(j);
+      if (!withLines) continue;
       const outs = [];                                           // j's ways out once i is a box
       for (let e = 0; e < 4; e++) {
         const x = P.ed[j * 4 + e], m = P.nb[j * 4 + e];
@@ -160,7 +160,17 @@ function boxStarves(P, st, withLines) {
         if (st.e[x] !== E_ON && onCount(P, st, m) >= 2) continue;
         outs.push(m);
       }
-      if (withLines && outs.length === 2) for (const m of outs) if (st.cell[m] === UNKNOWN) { if (!viaOf.has(m)) { viaOf.set(m, []); forced.push(m); } viaOf.get(m).push(j); }
+      if (outs.length === 2) for (const m of outs) if (st.cell[m] === UNKNOWN) { if (!viaOf.has(m)) { viaOf.set(m, []); forced.push(m); } viaOf.get(m).push(j); }
+    }
+    if (onlyByLines) {
+      if (!forced.length) continue;
+      const plainLost = new Map();
+      for (const j of touched) for (const k of cluesAt[j]) plainLost.set(k, (plainLost.get(k) || 0) + 1);
+      let plainHit = false;
+      for (const [k, gone] of plainLost) {
+        if (have[k] + (cluesAt[i].includes(k) ? 1 : 0) + open[k] - gone < P.lo[k]) { plainHit = true; break; }
+      }
+      if (plainHit) continue;
     }
     touched.push(...forced);
     const lost = new Map();                                      // clue -> how many of its open cells the box takes away
@@ -185,7 +195,4 @@ export const boxStarvesClue = (P, st) => boxStarves(P, st, false);
  * Hard: the same, but the dots come further: a neighbour of the box left with exactly two ways out must use both, and the cells at the far
  * ends of those lines are dots too. Only the cells the plain rule (boxStarvesClue) misses; info.chain/through say how the lines lead there.
  */
-export const boxStarvesClueByLines = (P, st) => {
-  const plain = new Set(boxStarves(P, st, false).map((f) => f.info.cell));
-  return boxStarves(P, st, true).filter((f) => !plain.has(f.info.cell));
-};
+export const boxStarvesClueByLines = (P, st) => boxStarves(P, st, true, true);

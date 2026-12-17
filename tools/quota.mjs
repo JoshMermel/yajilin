@@ -52,13 +52,13 @@ const CUSTOM_SHARES = {
   'regional-hex-side-4': REGIONAL_HEX_4_SHARES,
   'regional-hex-side-5': REGIONAL_HEX_5_SHARES,
 };
-const NO_BEGINNERS = new Set(['regional-sparse-6x6', 'regional-sparse-8x8', 'regional-sparse-10x10', 'regional-sparse-sym-8x8', 'regional-sparse-sym-10x10', 'hex-regional-sym-side-5', 'hex-8x8', 'hex-10x10', 'hex-side-5', 'hex-side-6', 'koburin-classic-16x16', 'koburin-minesweeper-16x16', 'koburin-hex-side-5']);
+const NO_BEGINNERS = new Set(['regional-sparse-6x6', 'regional-sparse-8x8', 'regional-sparse-10x10', 'regional-sparse-sym-8x8', 'regional-sparse-sym-10x10', 'hex-regional-sym-side-5', 'hex-side-5', 'hex-side-6', 'koburin-classic-16x16', 'koburin-minesweeper-16x16', 'koburin-hex-side-5']);
 export const bookShares = (id) => CUSTOM_SHARES[id] || (NO_BEGINNERS.has(id) ? NO_BEGINNER_SHARES : TIER_SHARES);
 /** How many puzzles a book has: Classic 400, Regional symmetric layout 1000, Regional exact/hex/ones/pentominoes 500, others 100. */
 export const bookSize = (id) => (
   /^\d+x\d+$/.test(id) ? 400
     : /^regional-symmetric-\d+x\d+$/.test(id) ? 1000
-    : /^(regional-exact-sym-\d+x\d+|regional-hex-(?:side-\d+|\d+x\d+)|regional-ones|regional-pentominoes)$/.test(id) ? 500
+    : /^(regional-exact-sym-\d+x\d+|regional-hex-side-\d+|regional-ones|regional-pentominoes)$/.test(id) ? 500
     : 100
 );
 

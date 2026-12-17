@@ -219,12 +219,15 @@ function hexKoburinDiff(P, base, step) {
 function hexRegionalStep(P, base, step) {
   const { K, nb, ed } = P;
   const cellOf = (k) => P.clues[k].r * P.cols + P.clues[k].c;
-  const data = P.clues.map((_, k) => hexRegionSols(P, base, k));
+  const onc = new Int8Array(P.N);
+  for (let x = 0; x < P.numEdges; x++) if (base.e[x] === E_ON && P.edgeA[x] >= 0) { onc[P.edgeA[x]]++; onc[P.edgeB[x]]++; }
+  const cache = new Array(P.clues.length);
+  const getRS = (k) => (cache[k] === undefined ? (cache[k] = hexRegionSols(P, base, k)) : cache[k]);
   const isSimplePair = (rs) => rs && rs.elig.length === 2 && rs.need === 1;
 
   // 1. region-tight (Beginner): unique packing of >= 2 boxes settles every open cell of a small region
   for (let k = 0; k < P.clues.length; k++) {
-    const rs = data[k];
+    const rs = getRS(k);
     if (!rs || rs.need < 2 || rs.elig.length > 12 || rs.sols.length !== 1) continue;
     const sol = rs.sols[0];
     if (sol === (1 << rs.elig.length) - 1) continue;
@@ -234,7 +237,7 @@ function hexRegionalStep(P, base, step) {
   }
   const tryBlocks = (onlyPair, ruleId) => {
     for (let k = 0; k < P.clues.length; k++) {
-      const rs = data[k];
+      const rs = getRS(k);
       if (!rs || isSimplePair(rs) !== onlyPair) continue;
       const inClue = new Set(P.rays[k]), cands = new Set();
       for (const i of rs.elig) for (let d = 0; d < K; d++) { const j = nb[i * K + d]; if (j >= 0 && base.cell[j] === UNKNOWN && !inClue.has(j)) cands.add(j); }
@@ -250,7 +253,7 @@ function hexRegionalStep(P, base, step) {
   };
   const tryExit = (onlyPair, ruleId) => {
     for (let k = 0; k < P.clues.length; k++) {
-      const rs = data[k];
+      const rs = getRS(k);
       if (!rs || rs.sols.length < 2 || isSimplePair(rs) !== onlyPair) continue;
       for (let q = 0; q < rs.elig.length; q++) {
         const u = rs.elig[q], uBit = 1 << q, unshaded = rs.sols.filter((s) => !(s & uBit));
@@ -262,7 +265,7 @@ function hexRegionalStep(P, base, step) {
         for (let d = 0; d < K; d++) {
           const x = ed[u * K + d], v = nb[u * K + d];
           if (x < 0 || v < 0 || forcedNb.includes(v) || base.e[x] === E_OFF || base.cell[v] === SHADED) continue;
-          if (base.e[x] !== E_ON && lineCount(P, base, v) >= 2) continue;
+          if (base.e[x] !== E_ON && onc[v] >= 2) continue;
           rem.push(v);
         }
         if (rem.length < 2) return step(ruleId, { arrow: cellOf(k), n: P.clues[k].n, cell: u, forcedNb: forcedNb.sort((a, b) => a - b), rem, region: !!P.clues[k].region, koburin: !!P.clues[k].koburin }, { shaded: [u], focus: [u], clue: [cellOf(k)], range: P.rays[k], problem: forcedNb.sort((a, b) => a - b) });
@@ -280,7 +283,7 @@ function hexRegionalStep(P, base, step) {
 
   // 3. region-placements (Medium): cells shaded in all placements or in none
   for (let k = 0; k < P.clues.length; k++) {
-    const rs = data[k];
+    const rs = getRS(k);
     if (!rs) continue;
     const shaded = [], loop = [];
     for (let q = 0; q < rs.elig.length; q++) {
@@ -300,16 +303,16 @@ function hexRegionalStep(P, base, step) {
 
   // 6. region-loop-exit (Medium): a loop hex with 2+ undecided exits into a region where at most maxInR can stay unshaded
   for (let k = 0; k < P.clues.length; k++) {
-    const rs = data[k];
+    const rs = getRS(k);
     if (!rs) continue;
     const cands = new Set();
-    for (const i of rs.elig) for (let d = 0; d < K; d++) { const j = nb[i * K + d]; if (j >= 0 && base.cell[j] === LOOP && lineCount(P, base, j) < 2) cands.add(j); }
+    for (const i of rs.elig) for (let d = 0; d < K; d++) { const j = nb[i * K + d]; if (j >= 0 && base.cell[j] === LOOP && onc[j] < 2) cands.add(j); }
     for (const u of [...cands].sort((a, b) => a - b)) {
-      const needLines = 2 - lineCount(P, base, u);
+      const needLines = 2 - onc[u];
       const inR = [], outR = [];
       for (let d = 0; d < K; d++) {
         const x = ed[u * K + d], v = nb[u * K + d];
-        if (x < 0 || v < 0 || base.e[x] !== E_UNKNOWN || base.cell[v] === SHADED || lineCount(P, base, v) >= 2) continue;
+        if (x < 0 || v < 0 || base.e[x] !== E_UNKNOWN || base.cell[v] === SHADED || onc[v] >= 2) continue;
         const q = rs.at.get(v);
         if (q !== undefined) inR.push({ x, v, bit: 1 << q }); else outR.push({ x, v });
       }
@@ -437,10 +440,21 @@ export function chokepointCheckHex(P, st) {
     return annotate(root, parts[0]);
   }
   if (sub[root] < total) {
-    const sideA = order, inA = new Set(sideA);
-    const sideB = [];
-    for (let i = 0; i < N; i++) if (live(i) && !inA.has(i)) sideB.push(i);
-    return annotate(-1, sideA.length <= sideB.length ? sideA : sideB);
+    const reached = new Set(order), other = [];
+    let start = -1;
+    for (let i = 0; i < N; i++) if (live(i) && isLoop(i) && !reached.has(i)) { start = i; break; }
+    if (start >= 0) {
+      const seen = new Set([start]);
+      other.push(start);
+      for (let q = 0; q < other.length; q++) {
+        for (let d = 0; d < K; d++) {
+          const j = stepTo(other[q], d);
+          if (j >= 0 && !seen.has(j)) { seen.add(j); other.push(j); }
+        }
+      }
+      return annotate(-1, other.length <= order.length ? other : order);
+    }
+    return annotate(-1, order);
   }
   return null;
 }
@@ -547,12 +561,13 @@ export function hexNextStep(P, st) {
   const base = cloneState(st);
   for (let x = 0; x < P.numEdges; x++) if (base.e[x] === E_ON) { for (const i of [P.edgeA[x], P.edgeB[x]]) if (base.cell[i] === UNKNOWN) base.cell[i] = LOOP; }
   const t = cloneState(base);
-  { const probe = cloneState(base); if (!propagate(P, probe)) return null; }
+  if (!propagate(P, t)) return null;
   const direct = directStep(P, base);
   if (direct) return direct;
+  let triedStruct = false;
   // `t` is the position with everything propagation (and the unmarkable segment-off lookaheads below) has settled; the loop ends when a step shows
   for (let round = 0; round <= P.numEdges; round++) {
-    if (!propagate(P, t)) return null;
+    if (round > 0 && !propagate(P, t)) return null;
     const f = newFacts(P, base, t);
     const all = [...f.shaded.map((i) => ({ cell: i, edge: -1, v: 's' })), ...f.loop.map((i) => ({ cell: i, edge: -1, v: 'l' })), ...f.segOn.map((x) => ({ cell: -1, edge: x, v: 'e' }))];
     if (all.length) {
@@ -588,12 +603,15 @@ export function hexNextStep(P, st) {
         const effort = explain ? imagineEffort(explain, chain.length) : chain.length + 99;
         if (!best || effort < best.effort || (effort === best.effort && (size < best.size || (size === best.size && chain.length < best.chain.length)))) {
           best = { kind: 'imagine', imagined, focus: [i], chain, explain, size, effort, shaded: other === SHADED ? [i] : [], loop: other === LOOP ? [i] : [], segOn: [] };
+          if (effort === 0 && size === 0 && chain.length === 0) break;
         }
       }
+      if (best && best.effort === 0 && best.size === 0 && best.chain.length === 0) break;
     }
     if (best && best.effort <= 1) return best;
     // Before Hard/Expert imagine chains, try Hard structural hex rules (chokepoint & parity-pocket), mirroring square rating.js
-    if (round === 0) {
+    if (round === 0 && !triedStruct) {
+      triedStruct = true;
       const struct = hexStructuralStep(P, base);
       if (struct) return struct;
     }
@@ -620,7 +638,8 @@ export function hexNextStep(P, st) {
     }
     if (best && best.effort <= 1) return best;
     // Before Hard/Expert imagine chains, try Hard structural hex rules (chokepoint & parity-pocket), mirroring square rating.js
-    if (round === 0) {
+    if (round === 0 && !triedStruct) {
+      triedStruct = true;
       const struct = hexStructuralStep(P, base);
       if (struct) return struct;
     }
@@ -695,18 +714,17 @@ export function describeHexStep(step, name) {
         const subj = w.cell !== undefined ? `A box at ${name(w.cell)}` : `Without a line between ${name(w.a)} and ${name(w.b)}`;
         const result = w.cell !== undefined ? `So ${name(w.cell)} must be a dot.` : `So the loop must run between ${name(w.a)} and ${name(w.b)}.`;
         const area = `the marked area (${w.part.length} ${w.part.length === 1 ? 'cell' : 'cells'})`;
+        const prefix = w.cell !== undefined ? `With a box at ${name(w.cell)}` : subj;
         if (w.cut >= 0 && w.samePath === 'cutEnd' && w.trapEnds?.length) {
-          return `${subj}, open end ${name(w.trapEnds[0])} would be trapped behind ${name(w.cut)} — the other end of its own path — forcing a mini-loop. ${result}`;
+          return `${prefix}, open end ${name(w.trapEnds[0])} would be trapped behind ${name(w.cut)} — the other end of its own path — forcing a mini-loop. ${result}`;
         }
         if (w.cut >= 0 && w.samePath === 'bothInPart' && w.trapEnds?.length >= 2) {
-          return `${subj}, both ends of a path (${name(w.trapEnds[0])} and ${name(w.trapEnds[1])}) would be trapped behind ${name(w.cut)}, forcing a mini-loop. ${result}`;
+          return `${prefix}, both ends of a path (${name(w.trapEnds[0])} and ${name(w.trapEnds[1])}) would be trapped behind ${name(w.cut)}, forcing a mini-loop. ${result}`;
         }
         if (w.cut >= 0) {
-          const prefix = w.cell !== undefined ? `With a box at ${name(w.cell)}, ` : `${subj}, `;
-          return `${prefix}${area} only touches the rest of the board at ${name(w.cut)} — not enough exits for a single loop to enter and leave. ${result}`;
+          return `${prefix}, ${area} only touches the rest of the board at ${name(w.cut)} — not enough exits for a single loop to enter and leave. ${result}`;
         }
-        const prefix = w.cell !== undefined ? `With a box at ${name(w.cell)}, ` : `${subj}, `;
-        return `${prefix}${area} would be cut off from the rest of the board, yet it holds loop cells. ${result}`;
+        return `${prefix}, ${area} would be cut off from the rest of the board, yet it holds loop cells. ${result}`;
       }
       case 'parity-pocket': {
         const odd = `${w.ends.length} open ${w.ends.length === 1 ? 'end' : 'ends'} (purple), which can't be paired up`;
@@ -729,7 +747,7 @@ export function describeHexStep(step, name) {
   if (step.imagined === 'gap') return `Imagine no line between ${name(step.focus[0])} and ${name(step.focus[1])}: the position can no longer be completed. So the loop runs between them.`;
   const c = name(step.focus[0]);
   const want = step.shaded.length ? 'a box' : 'a dot';
-  return `Imagine ${step.imagined === 'box' ? 'a box' : 'a dot'} at ${c}: the position can no longer be completed${step.chain.length ? ' (the dashed lines are what the box would force)' : ''}. So ${c} must be ${want}.`;
+  return `Imagine ${step.imagined === 'box' ? 'a box' : 'a dot'} at ${c}: the position can no longer be completed${step.chain.length ? ` (the dotted lines are what the ${step.imagined} would force)` : ''}. So ${c} must be ${want}.`;
 }
 
 /** Apply a step's marks to a position (a solver state). */
@@ -743,12 +761,13 @@ export function applyHexStep(st, step) {
 export const imagineEffort = (explain, chainLen) =>
   chainLen + Math.ceil((explain?.imagined?.shaded?.length || 0) / 2) + Math.max(0, (explain?.steps || 0) - 2);
 
-/**
- * How hard a hex puzzle is for a player, measured by playing it with the hints. Every 'imagine' step (a what-if that fails) is rated by its effective
- * effort (`imagineEffort`: forced lines + imagined boxes + multi-step depth), mapped through `tierOfLines`; the puzzle's tier is the hardest of its steps
- * (Beginner without any imagine or medium region step). `imagine` counts the imagine steps and `forced` the others; `lines` lists the effective effort of
- * each imagine step; `work` is the number of steps above Beginner; `score` orders puzzles within a tier. null if the hints get stuck.
- */
+/** Tier label for a hex step returned by hexNextStep(), matching hexDifficulty(). */
+export function hexStepTier(step) {
+  if (step.kind === 'rule') return (HEX_RULE_META[step.rule] || { tier: 'Beginner' }).tier;
+  if (step.kind === 'imagine') return step.explain ? tierOfLines(imagineEffort(step.explain, step.chain.length)) : 'Expert';
+  return 'Medium';
+}
+
 const HEX_IMAGINE_ID = { Medium: 'imagine', Hard: 'imagineLong', Expert: 'imagineDeep' };
 
 /**
@@ -763,11 +782,11 @@ export function hexDifficulty(P) {
     const s = hexNextStep(P, st);
     if (!s) break;
     if (s.kind === 'imagine') {
-      const eff = imagineEffort(s.explain, s.chain.length);
+      const eff = s.explain ? imagineEffort(s.explain, s.chain.length) : Math.max(4, s.chain.length);
       lines.push(eff);
       const nB = s.explain?.imagined?.shaded?.length || 0;
       const nD = s.explain?.imagined?.loop?.length || 0;
-      const tier = tierOfLines(eff);
+      const tier = s.explain ? tierOfLines(eff) : 'Expert';
       const rule = HEX_IMAGINE_ID[tier];
       const weight = whatIfCost({ nE: eff, nB, nD }, false, { tier });
       steps.push({ rule, tier, weight });

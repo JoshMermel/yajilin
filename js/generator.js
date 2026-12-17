@@ -23,7 +23,7 @@ export function makeRng(seed) {
   };
 }
 
-const shuffle = (arr, rng) => { for (let i = arr.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+export const shuffle = (arr, rng) => { for (let i = arr.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
 
 /**
  * Is the loop through exactly the non-hole cells unique? Clues cannot change this: they decide which cells are boxes, never how
@@ -58,7 +58,7 @@ function gridNeighbours(rows, cols, i) {
  * cycle with local flips. `tryHoles(c1, c2)` then makes two cells of opposite chessboard color holes: it repairs the 2-factor
  * with augmenting paths, merges it back into one cycle, and rolls everything back (returning false) if either is impossible.
  */
-export function makeLoopBuilder(rows, cols, rng, { mergeRounds = 40, independent = false } = {}) {   // independent: no two holes touch (regional puzzles: every hole is a box)
+export function makeLoopBuilder(rows, cols, rng, { mergeRounds = 40, independent = false, spare: fixedSpare = null } = {}) {   // independent: no two holes touch (regional puzzles: every hole is a box)
   const N = rows * cols;
   const color = (i) => (((i / cols) | 0) + (i % cols)) & 1;
   const grid = Array.from({ length: N }, (_, i) => gridNeighbours(rows, cols, i)); // fixed
@@ -159,7 +159,9 @@ export function makeLoopBuilder(rows, cols, rng, { mergeRounds = 40, independent
     // A cycle alternates chessboard colors, so it needs as many cells of each color. A board with an odd number of cells has one cell
     // too many of color 0: make one of those a hole first (a corner or edge cell is as good as any), then build as usual.
     if (N % 2) {
-      const spare = shuffle([...Array(N).keys()].filter((c) => color(c) === 0), rng).find((c) => adj[c].every((w) => adj[w].length - 1 >= 2));
+      const spare = fixedSpare !== null && fixedSpare !== undefined
+        ? (color(fixedSpare) === 0 && adj[fixedSpare].every((w) => adj[w].length - 1 >= 2) ? fixedSpare : undefined)
+        : shuffle([...Array(N).keys()].filter((c) => color(c) === 0), rng).find((c) => adj[c].every((w) => adj[w].length - 1 >= 2));
       if (spare === undefined) return false;
       hole[spare] = 1;
       for (const w of adj[spare]) adj[w] = adj[w].filter((x) => x !== spare);
@@ -317,7 +319,14 @@ export function plantTightArrows(rows, cols, rng, count, { sizes = [[2, 0.45], [
 export function tightLoop(rows, cols, rng, { startDensity = 0.2, maxDensity = 0.42, budgetMs = 60000, maxIters = Infinity, clump = 0.5, check = true, preset = null, independent = false, symmetric = false, symmetricHoles = Infinity, veto = null } = {}) {
   const t0 = Date.now();
   const N = rows * cols;
-  const b = makeLoopBuilder(rows, cols, rng, { independent });
+  const sym = symmetric === true ? { order: 2, map: Int32Array.from({ length: N }, (_, i) => N - 1 - i) } : symmetric || null;
+  let fixedSpare = null;
+  if (N % 2 && sym) {
+    const fixedPts = [];
+    for (let i = 0; i < N; i++) if (sym.map[i] === i && ((((i / cols) | 0) + (i % cols)) & 1) === 0) fixedPts.push(i);
+    if (fixedPts.length) fixedSpare = fixedPts[(rng() * fixedPts.length) | 0];
+  }
+  const b = makeLoopBuilder(rows, cols, rng, { independent, spare: fixedSpare });
   if (!b.init()) return null;
   const near = (a, c, dist) => Math.abs(((a / cols) | 0) - ((c / cols) | 0)) + Math.abs((a % cols) - (c % cols)) <= dist;
   const target = Math.round((N * startDensity) / 2) * 2;
@@ -329,7 +338,6 @@ export function tightLoop(rows, cols, rng, { startDensity = 0.2, maxDensity = 0.
   // (js/generator_symmetry.js: mirror, transpose, quarter turn, half turn); the symmetry must be one that is kept by pairing cells of opposite chessboard colours:
   // a pair of opposite colours and its images (every image of a pair is again a pair of opposite colours, whether the symmetry keeps the colours or swaps them).
   // A cell that is its own image (on the axis or diagonal, or the centre) never becomes a hole. Returns the number of holes made (0: nothing changed).
-  const sym = symmetric === true ? { order: 2, map: Int32Array.from({ length: N }, (_, i) => N - 1 - i) } : symmetric || null;
   // symmetricHoles: only the first so many holes are made in symmetric groups; the holes that repairs add later are single pairs (a layout whose
   // clue cells are symmetric but whose boxes are not: js/generator_symmetry.js, layoutOnly)
   let symmetricLeft = symmetricHoles;
@@ -438,7 +446,8 @@ export function tightLoop(rows, cols, rng, { startDensity = 0.2, maxDensity = 0.
     const added = addPair(c1, c2);
     if (!added) continue;
     const next = evaluate();
-    if (next.crossings < cur.crossings || (next.crossings === cur.crossings && rng() < 0.25)) { cur = next; holes += added; accepted++; plateau = next.crossings < cur.crossings ? 0 : plateau + 1; }
+    const improved = next.crossings < cur.crossings;
+    if (improved || (next.crossings === cur.crossings && rng() < 0.25)) { cur = next; holes += added; accepted++; plateau = improved ? 0 : plateau + 1; }
     else b.restore(snap);
   }
   return null;
@@ -549,6 +558,16 @@ function numberGap(P, numbers, minMean) {
   return Math.max(0, 0.85 - n.filter((v) => v <= 1).length / n.length) * 5; // 'small': mostly 0s and 1s
 }
 export const numbersOk = (P, numbers, minMean = 2.0, boxRange = null) => styleGap(P, numbers, minMean, boxRange) === 0;
+
+/** True when playable cell `i` is still undecided: UNKNOWN, or LOOP with fewer than two E_ON segments. */
+export function isUndecidedCell(P, st, i) {
+  const c = st.cell[i];
+  if (c === UNKNOWN) return true;
+  if (c !== LOOP) return false;
+  let on = 0;
+  for (let d = 0; d < P.K; d++) { const x = P.ed[i * P.K + d]; if (x >= 0 && st.e[x] === E_ON) on++; }
+  return on < 2;
+}
 
 /** How much the rules could not decide: undecided cells, plus loop cells that still miss a segment (half weight). */
 function undecidedScore(P, st) {
@@ -679,7 +698,7 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
     if (cur.u < bestSeen.u) bestSeen = cur;
     const temp = 0.6 * (1 - iter / maxIter) + 0.05; // simulated annealing: sometimes accept a worse position
     const und = [];
-    for (let i = 0; i < N; i++) if (cur.P.clueAt[i] < 0 && (cur.r.state.cell[i] === UNKNOWN || cur.r.state.cell[i] === LOOP)) und.push(i);
+    for (let i = 0; i < N; i++) if (cur.P.clueAt[i] < 0 && isUndecidedCell(cur.P, cur.r.state, i)) und.push(i);
     const target = und.length ? und[(rng() * und.length) | 0] : (rng() * N) | 0;
     const moves = [];
     for (let radius = 3; radius <= 8 && !moves.length; radius++) {
@@ -726,7 +745,7 @@ function attemptPuzzle(rows, cols, rng, { tight = true, loopGate = true, density
   if (diagnose && (!diagnose.best || bestSeen.u < diagnose.best.u)) diagnose.best = { u: bestSeen.u, P: bestSeen.P, state: bestSeen.r.state, clues: bestSeen.P.clues.length, iterations: iter };
   say(`${iter} iterations, ${checks} checks, undecided score ${cur.u.toFixed(1)}, ${clueDir.size} clues, ${Date.now() - t0} ms`);
   if (!acceptable()) return null;
-  let puzzle = prune && cur.u === 0 ? pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budgetMs, () => checks++, fixed, numbers, minMean) : cur.P;
+  let puzzle = prune && cur.u === 0 ? pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budgetMs, () => checks++, fixed, numbers, minMean, boxRange) : cur.P;
   if (!numbersOk(puzzle, numbers, minMean, boxRange)) { say('rejected: the numbers are not in the requested style'); return null; }
   return { puzzle, stats: { iterations: iter, checks, ms: Date.now() - t0 } };
 }
@@ -744,10 +763,9 @@ export function generatePuzzle(rows, cols, rng, options = {}) {
 }
 
 /** Turn clue cells back into shaded cells (where legal) while the rules still solve the puzzle. */
-function pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budgetMs, onCheck, fixed, numbers = null, minMean = 2.0) {
-  // a hard number style ('zeros', 'twos') is a requirement of the finished puzzle: a new box must not land in an arrow's line and spoil
-  // a number (before this, such a prune was rejected only at the very end, so every pruned zeros puzzle was thrown away)
-  const hardStyle = numbers === 'zeros' || numbers === 'twos' || numbers === 'nozeros';
+function pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budgetMs, onCheck, fixed, numbers = null, minMean = 2.0, boxRange = null) {
+  // a number/box style is a requirement of the finished puzzle: pruning a clue into a box must not break it
+  const keepStyle = !!(numbers || boxRange);
   const N = rows * cols;
   const order = shuffle([...clueDir.keys()].filter((i) => loop.holes[i]), rng);
   let P = buildPuzzle(rows, cols, loop, clueDir, name);
@@ -759,7 +777,7 @@ function pruneClues(rows, cols, loop, clueDir, isClue, rng, upto, name, t0, budg
     const d = clueDir.get(i);
     clueDir.delete(i); isClue[i] = 0;
     const Q = buildPuzzle(rows, cols, loop, clueDir, name);
-    if (hardStyle && numberGap(Q, numbers, minMean) > 0) { clueDir.set(i, d); isClue[i] = 1; continue; }
+    if (keepStyle && styleGap(Q, numbers, minMean, boxRange) > 0) { clueDir.set(i, d); isClue[i] = 1; continue; }
     onCheck();
     if (check(Q, upto).solved) P = Q;
     else { clueDir.set(i, d); isClue[i] = 1; }
@@ -948,7 +966,7 @@ function attemptRegional(rows, cols, rng, { density = 0.2, avgSize = 5, maxSize 
   for (; iter < maxIter && !acceptable() && Date.now() - t0 < budgetMs; iter++) {
     const temp = 0.6 * (1 - iter / maxIter) + 0.05;
     const und = [];
-    for (let i = 0; i < N; i++) if (cur.r.state.cell[i] === UNKNOWN || cur.r.state.cell[i] === LOOP) und.push(i);
+    for (let i = 0; i < N; i++) if (isUndecidedCell(cur.P, cur.r.state, i)) und.push(i);
     const target = und.length ? und[(rng() * und.length) | 0] : (rng() * N) | 0;
     const moves = [];
     for (let radius = 2; radius <= 6 && !moves.length; radius++) {

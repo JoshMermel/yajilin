@@ -13,7 +13,7 @@
 // generation (symmetric regions + symmetric numbers/boxes/loop) can plug straight in later.
 import { compile, initialState, solve, encodeSolution, decodeSolution, checkSolved, SHADED, LOOP, UNKNOWN, E_ON } from './logic.js';
 import { solvedByRules, solvedByBeginnerRules, solvedByGeneratorRules, BEGINNER_UPTO } from './rating.js';
-import { buildRegionalPuzzle, tightLoop, randomLoop, loopIsUnique, _internals } from './generator.js';
+import { buildRegionalPuzzle, tightLoop, randomLoop, loopIsUnique, isUndecidedCell, _internals } from './generator.js';
 import { symmetryOf } from './generator_symmetry.js';
 
 const { gridNeighbours, undecidedScore, shuffle } = _internals;
@@ -626,12 +626,17 @@ function buildSubBoardLayout(R, C, sym, rng, { avg = 4.5, min = 2, max = 8, stra
           for (const j of subNbrs(R, C, i)) {
             if (!free(j)) continue;
             // allow up to max + 2 during cleanup so no cells stay unassigned
-            const assigns = new Map();
+            const assigns = new Map(), regAdd = new Map();
             let ok = true;
             for (let k = 0; k < G; k++) {
               const cell = ops[k][j], reg = regionMap[g][k];
               if (!free(cell) || (assigns.has(cell) && assigns.get(cell) !== reg)) { ok = false; break; }
-              assigns.set(cell, reg);
+              if (!assigns.has(cell)) {
+                assigns.set(cell, reg);
+                const nextSz = size[reg] + (regAdd.get(reg) || 0) + 1;
+                if (nextSz > max + 2) { ok = false; break; }
+                regAdd.set(reg, (regAdd.get(reg) || 0) + 1);
+              }
             }
             if (ok) {
               for (const [cell, reg] of assigns) { owner[cell] = reg; size[reg]++; }
@@ -807,7 +812,7 @@ export function generateSymmetricRegional(rows, cols, rng, {
     for (; iter < maxIter && cur.u > 0 && stalled < maxStall && Date.now() - t0 < budgetMs; iter++) {
       const temp = 0.6 * (1 - iter / maxIter) + 0.05;
       const und = [];
-      for (let i = 0; i < N; i++) if (cur.r.state.cell[i] === UNKNOWN || cur.r.state.cell[i] === LOOP) und.push(i);
+      for (let i = 0; i < N; i++) if (isUndecidedCell(cur.P, cur.r.state, i)) und.push(i);
       const target = und.length ? und[(rng() * und.length) | 0] : (rng() * N) | 0;
       const moves = [];
       for (let radius = 2; radius <= 6 && !moves.length; radius++) {

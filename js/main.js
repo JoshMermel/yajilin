@@ -20,6 +20,7 @@ const state = {
   books: [],        // [{ id, name, label, group, blurb, file | puzzles }]
   groups: [],       // [{ name, blurb, layout }]: the book picker's sections, in order
   loaded: new Map(),// book id -> its raw puzzles (for the solved counts in the picker)
+  compiled: new Map(), // book id -> compiled puzzles cache
   book: null,       // the loaded book: { id, name, puzzles: [compiled puzzle] }
   idx: 0,
   P: null,
@@ -42,9 +43,10 @@ const settings = {
 };
 
 const board = new Board($('board'), {
-  onStart: () => { state.pending = snapshot(); },
+  onStart: () => { state.pending = snapshot(); state.drawMode = -1; state.dragDirty = false; },
   onTap: (cell) => cycleCell(cell),
   onStep: (a, b, first) => dragStep(a, b, first),
+  onMoved: () => { if (state.dragDirty) { state.dragDirty = false; refresh(); } },
   onEnd: (cancelled) => endGesture(cancelled),
   onRight: (cell) => toggleBox(cell),
 });
@@ -132,10 +134,10 @@ function dragStep(a, b, first) {
   let x = -1;
   for (let d = 0; d < P.K; d++) if (P.nb[a * P.K + d] === b) x = P.ed[a * P.K + d];
   if (x < 0 || m.cells[a] === 1 || m.cells[b] === 1) return; // clue cells and shaded cells carry no loop
-  if (first) state.drawMode = m.edges[x] ? 0 : 1;
+  if (first || state.drawMode < 0) state.drawMode = m.edges[x] ? 0 : 1;
   m.edges[x] = state.drawMode;
   state.lastCell = b;
-  refresh();
+  state.dragDirty = true;
 }
 
 function endGesture(cancelled) {
@@ -317,8 +319,8 @@ function checkSoFar() {
   if (!sol) { toast('This puzzle has no solution on file.'); return; }
   let wrong = 0, marked = 0;
   for (let i = 0; i < P.N; i++) {
-    if (m.cells[i] === 1) { marked++; if (sol.cell[i] !== SHADED) wrong++; }
-    else if (m.cells[i] === 2) { marked++; if (sol.cell[i] !== LOOP) wrong++; }
+    if (m.cells[i] === 1) { if (!isBox(i)) marked++; if (sol.cell[i] !== SHADED) wrong++; }
+    else if (m.cells[i] === 2) { if (!m.auto[i]) marked++; if (sol.cell[i] !== LOOP) wrong++; }
   }
   for (let x = 0; x < P.numEdges; x++) if (m.edges[x]) { marked++; if (sol.e[x] !== E_ON) wrong++; }
   toast(wrong ? `${wrong} mark${wrong === 1 ? ' is' : 's are'} incorrect.` : marked ? 'So far so good!' : 'Nothing marked yet.');
@@ -343,7 +345,12 @@ async function openBook(id, idx = 0) {
   const request = ++bookRequest;
   let puzzles;
   try {
-    puzzles = (await fetchBook(entry)).map(compile);
+    if (state.compiled.has(entry.id) && !entry.puzzles) {
+      puzzles = state.compiled.get(entry.id);
+    } else {
+      puzzles = (await fetchBook(entry)).map(compile);
+      if (!entry.puzzles) state.compiled.set(entry.id, puzzles);
+    }
     if (!puzzles.length) throw new Error(`no puzzles in ${entry.file || entry.name}`);
   } catch (err) {
     if (request === bookRequest) bookFailed(entry, err);
@@ -371,6 +378,7 @@ function openPuzzle(idx) {
   const book = state.book;
   if (!book || !book.puzzles.length) return;
   board.cancel();                       // a stroke still being drawn belongs to the puzzle on screen: drop it before leaving
+  dropToast();
   keepHistory();
   state.idx = idx;
   state.flip = false;
@@ -527,10 +535,10 @@ for (const [id, key, store_key] of [['setting-color-lines', 'colorLines', 'yj_co
   el.addEventListener('change', () => {
     settings[key] = el.checked;
     store.set(store_key, el.checked ? '1' : '0');
-    board.setOptions({ colorLines: settings.colorLines });
-    if (key === 'colorLines') renderPaletteUI();
-    fitBoard();
-    if (key === 'autoDots' && state.P) {      // on: dots for everything already on the board; off: the automatic ones go (yours stay)
+    if (key === 'colorLines') {
+      board.setOptions({ colorLines: settings.colorLines });
+      renderPaletteUI();
+    } else if (key === 'autoDots' && state.P) { // on: dots for everything already on the board; off: the automatic ones go (yours stay)
       const before = snapshot();
       applyAutoDots(state.P, state.marks, settings.autoDots);
       // not an undo step of its own; the history is brought in line instead, so Undo never brings back dots the switch has turned off

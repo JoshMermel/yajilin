@@ -40,7 +40,7 @@ export function setupPaletteUI({ settings, board }) {
     $('palette-add').disabled = custom && settings.custom.length >= MAX_CUSTOM;
   }
   function changeCustom(redraw) {
-    store.set('yj_pathCustom', JSON.stringify(settings.custom));
+    if (settings.custom) store.set('yj_pathCustom', JSON.stringify(settings.custom));
     board.setOptions(paletteOptions(settings));
     if (redraw) renderPaletteUI();
   }

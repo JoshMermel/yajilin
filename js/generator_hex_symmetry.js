@@ -9,10 +9,9 @@ import {
   hexStep, hexDistance, hexPolygonVoids, hexPolygonSymmetries,
   SHADED, LOOP, E_UNKNOWN, E_ON,
 } from './logic.js';
-import { hexAdjacency, hexPuzzle, loopCount, findHoles, probe, probeLevel, buildHexRegionalPuzzle } from './generator_hex.js';
+import { hexAdjacency, hexPuzzle, loopCount, findHoles, probe, probeLevel, buildHexRegionalPuzzle, holeCost } from './generator_hex.js';
 import { hexDifficulty } from './hexhint.js';
-
-const shuffle = (arr, rng) => { for (let i = arr.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+import { shuffle } from './generator.js';
 
 // Index lists into hexPolygonSymmetries(R):
 //   0..5  = rotations (0°, 60°, 120°, 180°, 240°, 300°)
@@ -123,21 +122,7 @@ export function pickSymmetricHexVoids(radius, groupName, rng) {
   return [...new Set(out)];
 }
 
-function holeCostV(side, holes, voids) {
-  const N = side * side, clues = [];
-  for (const i of voids) clues.push({ r: (i / side) | 0, c: i % side, d: 0, n: -1 });
-  for (const i of holes) clues.push({ r: (i / side) | 0, c: i % side, d: 0, n: -1 });
-  const P = compile({ name: 'c', grid: 'hex', rows: side, cols: side, clues });
-  const st = initialState(P);
-  for (let i = 0; i < N; i++) if (!holes.has(i) && !voids.has(i)) st.cell[i] = LOOP;
-  if (!propagate(P, st)) return Infinity;
-  let u = 0;
-  for (let x = 0; x < P.numEdges; x++) {
-    const a = P.edgeA[x], b = P.edgeB[x];
-    if (a >= 0 && st.e[x] === E_UNKNOWN && !holes.has(a) && !holes.has(b) && !voids.has(a) && !voids.has(b)) u++;
-  }
-  return u;
-}
+const holeCostV = (side, holes, voids) => holeCost(side, side, holes, voids);
 
 /** Orbit-level simulated annealing for a symmetric hole set with a unique loop through remaining playable cells. */
 export function findSymmetricHexHoles(radius, groupName, voids, rng, {
@@ -367,7 +352,8 @@ export function generateHexArrowSymmetry(radius, group, rng, {
       const saved = orbits[oid].map((x) => [x, arrows.get(x)]);
       for (const d of shuffle(validExactDirs(side, syms, voids, rep).filter((x) => x !== d0), rng)) {
         for (const sym of syms) { const [r, c] = sym.cell((rep / side) | 0, rep % side); arrows.set(r * side + c, sym.dir(d)); }
-        if (stillUnique()) break;
+        const Q = hexPuzzle(side, side, holes, arrows, name, voids);
+        if (orbits[oid].every((x) => Q.rays[Q.clueAt[x]].length > 0) && stillUnique()) break;
         for (const [x, dd] of saved) arrows.set(x, dd);
       }
     }
@@ -380,7 +366,7 @@ export function generateHexArrowSymmetry(radius, group, rng, {
     if (!diff) continue;
     const rank = HEX_TIER_ORDER[diff.tier] ?? 99;
     if (rank < minRank || rank > maxRank) continue;
-    P.rules = ''; P.tier = diff.tier; P.score = diff.score;
+    P.rules = diff.rules || ''; P.tier = diff.tier; P.score = diff.score;
     return {
       puzzle: P, difficulty: diff,
       stats: { group, bucket: hexSymBucket(group), boxes: holes.size - arrows.size, arrows: arrows.size, ms: Date.now() - t0 },

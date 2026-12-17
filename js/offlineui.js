@@ -31,15 +31,18 @@ export function setupOffline({ state }) {
       say(window.isSecureContext ? 'This browser does not support offline play.' : 'Offline play needs the https:// address.');
       return;
     }
-    setOfflineOn(box.checked);
+    const turningOn = box.checked;
+    setOfflineOn(turningOn);
     try {
-      if (box.checked) await save();
-      else { say(''); await removeOffline(); }
+      if (turningOn) {
+        const ok = await save();
+        if (!ok) { box.checked = false; setOfflineOn(false); }
+      } else { say(''); await removeOffline(); }
     } catch (err) {
       console.error(err);
       box.checked = false;
       setOfflineOn(false);
-      say('Could not turn offline play on.');
+      say(turningOn ? 'Could not turn offline play on.' : 'Could not clear the offline copy.');
     }
   });
   window.addEventListener('online', keep);          // back on a connection: fetch whatever is still missing

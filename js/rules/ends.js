@@ -325,8 +325,7 @@ export function uniqueRoute(P, st) {
 export function noEarlyClose(P, st) {
   const { find } = components(P, st);
   const loopRoots = new Set();
-  let loopCells = 0;
-  for (let i = 0; i < P.N; i++) if (st.cell[i] === LOOP) { loopCells++; loopRoots.add(find(i)); }
+  for (let i = 0; i < P.N; i++) if (st.cell[i] === LOOP) loopRoots.add(find(i));
   if (loopRoots.size < 2) return []; // closing is fine only if everything known is on this one path
   const out = [];
   for (let x = 0; x < P.numEdges; x++) {

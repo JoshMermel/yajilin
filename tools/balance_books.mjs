@@ -25,18 +25,10 @@ const root = new URL('..', import.meta.url).pathname, library = `${root}tools/li
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const only = arg('book', '') ? arg('book').split(',') : null, older = arg('from', '') ? arg('from').split(',') : [], dry = process.argv.includes('--dry-run');
 const jobs = +arg('jobs', Math.max(1, os.availableParallelism() - 1)), cache = path.resolve(root, arg('cache', 'tools/library/ratings.jsonl'));
-const EXEMPT = new Set(['bonus-intro', 'regional-gentle']);                 // all Beginner by design
+const EXEMPT = new Set(['bonus-intro', 'regional-gentle', 'koburin-gentle']); // all Beginner by design
 
 const diag = (p) => p.clues.filter((c) => c.d >= 4).length;
 const kindOf = (p) => (p.clues.every((c) => c.n < 0 || c.d < 4) ? 'orthogonal' : p.clues.every((c) => c.n < 0 || c.d >= 4) ? 'diagonal' : 'both');
-
-/** Which of the three region shapes a regional puzzle of the mixed book has. */
-function regionKind(p) {
-  const regions = new Map();
-  p.regions.forEach((g, i) => { if (!regions.has(g)) regions.set(g, []); regions.get(g).push([(i / p.cols) | 0, i % p.cols]); });
-  const all = [...regions.values()], span = (c, k) => Math.max(...c.map((x) => x[k])) - Math.min(...c.map((x) => x[k])) + 1;
-  return all.every((c) => c.length === 2) ? 'dominoes' : all.every((c) => c.length === span(c, 0) * span(c, 1)) ? 'rooms' : 'symmetric';
-}
 
 /**
  * Where a book's candidates live: files (a pattern on the path under tools/library/), keep (is this puzzle of the book's kind?), group (kinds to hold in
@@ -68,6 +60,9 @@ function sources(id) {
   }
   if (id === 'regional-ones') return { files: /^regl_ones_\d+x\d+\.csv$/, keep: (p) => p.clues.every((c) => c.n === 1), group: (p) => sizeKey(p) };
   if (id === 'regional-pentominoes') return { files: /^regl_pentominoes_\d+x\d+\.csv$/, group: (p) => sizeKey(p) };
+  if ((m = id.match(/^regional-sparse-(\d+x\d+)$/))) return { files: new RegExp(`^regl_sparse_${m[1]}\\.csv$`) };
+  if ((m = id.match(/^regional-sparse-sym-(\d+x\d+)$/))) return { files: new RegExp(`^regl_sparse_sym_${m[1]}\\.csv$`) };
+  if ((m = id.match(/^regional-hex-side-(\d+)$/))) return { files: new RegExp(`^regl_hex_side${m[1]}\\.csv$`) };
   if ((m = id.match(/^regional-hex-(\d+x\d+)$/))) return { files: new RegExp(`^regl_hex_${m[1]}\\.csv$`) };
   if ((m = id.match(/^regional-(symmetric|exact-sym)-(\d+x\d+)$/))) {
     const exact = m[1] === 'exact-sym', size = m[2], dim = +size.split('x')[0];
@@ -82,7 +77,11 @@ function sources(id) {
     };
   }
   if ((m = id.match(/^regional-([a-z]+)$/))) return { files: new RegExp(`^regl_${m[1]}_\\d+x\\d+\\.csv$`) };
+  if ((m = id.match(/^hex-side-(\d+)$/))) return { files: new RegExp(`^hex_side_${m[1]}\\.csv$`) };
+  if ((m = id.match(/^hex-exact-sym-side-(\d+)$/))) return { files: new RegExp(`^hex_sym_arrow-side-${m[1]}\\.csv$`) };
+  if ((m = id.match(/^hex-regional-sym-side-(\d+)$/))) return { files: new RegExp(`^hex_sym_regional-side-${m[1]}\\.csv$`) };
   if ((m = id.match(/^hex-(\d+x\d+)$/))) return { files: new RegExp(`^hex/hex-${m[1]}-`) };
+  if ((m = id.match(/^koburin-(classic|minesweeper|hex)-(.+)$/))) return { files: new RegExp(`^koburin_${m[1]}_${m[2]}\\.csv$`) };
   return null;
 }
 

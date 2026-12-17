@@ -6,7 +6,12 @@ import { storedSolution } from './logic.js';
 import { $, store } from './dom.js';
 import { setupModal } from './modals.js';
 
-const endBookletPrint = () => { document.body.classList.remove('printing-booklet'); clearPageRule(); };
+const endBookletPrint = () => {
+  document.body.classList.remove('printing-booklet');
+  clearPageRule();
+  const root = $('print-root');
+  if (root) root.textContent = '';
+};
 const printSolution = (P) => storedSolution(P);       // only stored solutions: solving a whole book here would freeze the page
 export function setupPrint({ state, settingsModal }) {
   window.addEventListener('afterprint', endBookletPrint);
@@ -41,7 +46,7 @@ export function setupPrint({ state, settingsModal }) {
     const total = state.book ? state.book.puzzles.length : 0;
     $('print-book-name').textContent = state.book ? state.book.name : '';
     $('print-book-total').textContent = total;
-    sel.value = total <= 1 ? '1' : `${state.idx + 1}-${Math.min(total, state.idx + 10)}`;      // ten puzzles from the one you are on
+    sel.value = total === 0 ? '' : total === 1 ? '1' : `${state.idx + 1}-${Math.min(total, state.idx + 10)}`;      // ten puzzles from the one you are on
     update();
     if (matchMedia('(pointer: fine)').matches) setTimeout(() => { sel.focus(); sel.select(); }, 0);   // not on a phone: it would pop the keyboard up
   });

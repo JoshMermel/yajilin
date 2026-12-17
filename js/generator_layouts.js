@@ -8,8 +8,8 @@
 //
 // Same method as attemptPuzzle in js/generator.js: a loop that is unique for its holes is built first (tightLoop, so every puzzle is
 // unique if the rules can solve it), then a climb chooses which holes are boxes or arrows, and which way the arrows point.
-import { solvedByRules, RULES } from './rating.js';
-import { tightLoop, buildPuzzle, _internals } from './generator.js';
+import { solvedByGeneratorRules, RULES } from './rating.js';
+import { tightLoop, buildPuzzle, isUndecidedCell, _internals } from './generator.js';
 import { UNKNOWN, LOOP, emptyLineArrows } from './logic.js';
 import { generateSymmetric, SYMMETRY_MODES } from './generator_symmetry.js';
 
@@ -61,7 +61,7 @@ export function generateLayout(rows, cols, rng, { mode = 'symmetric', name = 'ge
   const clueMap = () => { const m = new Map(); for (const i of holes) if (val[i] !== BOX) m.set(i, val[i]); return m; };
   const evaluate = () => {
     const P = buildPuzzle(rows, cols, loop, clueMap(), name);
-    const r = solvedByRules(P, upto);
+    const r = solvedByGeneratorRules(P, upto);
     const gap = P.clues.filter((c) => c.n >= 0 && ((numbers === 'nozeros' && c.n < 1) || (numbers === 'twos' && c.n < 2))).length + emptyLineArrows(P).length;
     return { P, r, gap, u: (r.solved ? 0 : undecidedScore(P, r.state) + 0.001) + 3 * gap };
   };
@@ -77,7 +77,7 @@ export function generateLayout(rows, cols, rng, { mode = 'symmetric', name = 'ge
   for (; iter < maxIter && cur.u > 0 && Date.now() - t0 < budgetMs; iter++) {
     const temp = 0.6 * (1 - iter / maxIter) + 0.05;
     const und = [];
-    for (let i = 0; i < N; i++) if (cur.P.clueAt[i] < 0 && (cur.r.state.cell[i] === UNKNOWN || cur.r.state.cell[i] === LOOP)) und.push(i);
+    for (let i = 0; i < N; i++) if (cur.P.clueAt[i] < 0 && isUndecidedCell(cur.P, cur.r.state, i)) und.push(i);
     const target = und.length ? und[(rng() * und.length) | 0] : (rng() * N) | 0;
     let cand = [];
     for (let radius = 3; radius <= 8 && !cand.length; radius++) cand = holes.filter((i) => dist(i, target) <= radius && (!symmetric || i < rot(i) || dist(rot(i), target) > radius));

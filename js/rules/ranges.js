@@ -137,20 +137,22 @@ export function regionDeduce(P, st, cells, kmin, kmax) {
     if (members.length > 30) return [];
     groups.push(members);
   }
+  const big = elig.length >= 53, ZERO = big ? 0n : 0, ONE = big ? 1n : 1;
+  const counts = (len) => (big ? new Array(len).fill(0n) : new Float64Array(len));
   let nodes = 0;
   const sizes = [], withCell = [];                         // per group: placements by size, and per cell the placements it is in by size
   for (const members of groups) {
     const m = members.length;
     const local = new Map(members.map((q, x) => [elig[q], x]));
     const nbMask = members.map((q) => { let mask = 0; for (let d = 0; d < 4; d++) { const x = local.get(P.nb[elig[q] * 4 + d]); if (x !== undefined) mask |= 1 << x; } return mask; });
-    const cnt = new Float64Array(m + 1), wc = Array.from({ length: m }, () => new Float64Array(m + 1));
+    const cnt = counts(m + 1), wc = Array.from({ length: m }, () => counts(m + 1));
     let over = false;
     const rec = (x, chosen, size) => {
       if (over) return;
       if (x === m) {
         if (++nodes > REGION_CAP) { over = true; return; }
-        cnt[size]++;
-        for (let b = 0; b < m; b++) if (chosen & (1 << b)) wc[b][size]++;
+        cnt[size] += ONE;
+        for (let b = 0; b < m; b++) if (chosen & (1 << b)) wc[b][size] += ONE;
         return;
       }
       rec(x + 1, chosen, size);
@@ -160,19 +162,19 @@ export function regionDeduce(P, st, cells, kmin, kmax) {
     if (over) return [];
     sizes.push(cnt); withCell.push(wc);
   }
-  const times = (a, b) => { const out = new Float64Array(a.length + b.length - 1); for (let x = 0; x < a.length; x++) if (a[x]) for (let y = 0; y < b.length; y++) out[x + y] += a[x] * b[y]; return out; };
-  const product = (skip) => { let acc = Float64Array.of(1); sizes.forEach((c, g) => { if (g !== skip) acc = times(acc, c); }); return acc; };
-  const validSum = (poly, shift) => { let t = 0; for (let c = lo; c <= hi; c++) { const k = c - shift; if (k >= 0 && k < poly.length) t += poly[k]; } return t; };
+  const times = (a, b) => { const out = counts(a.length + b.length - 1); for (let x = 0; x < a.length; x++) if (a[x]) for (let y = 0; y < b.length; y++) out[x + y] += a[x] * b[y]; return out; };
+  const product = (skip) => { let acc = counts(1); acc[0] = ONE; sizes.forEach((c, g) => { if (g !== skip) acc = times(acc, c); }); return acc; };
+  const validSum = (poly, shift) => { let t = ZERO; for (let c = lo; c <= hi; c++) { const k = c - shift; if (k >= 0 && k < poly.length) t += poly[k]; } return t; };
   const total = validSum(product(-1), 0);
   if (!total) return [];
   const sets = [];
   groups.forEach((members, g) => {
     const others = product(g);
     members.forEach((q, x) => {
-      let w = 0;
+      let w = ZERO;
       for (let size = 1; size < withCell[g][x].length; size++) if (withCell[g][x][size]) w += withCell[g][x][size] * validSum(others, size);
       if (w === total) sets.push(setCell(elig[q], SHADED));
-      else if (w === 0) sets.push(setCell(elig[q], LOOP));
+      else if (w === ZERO) sets.push(setCell(elig[q], LOOP));
     });
   });
   return sets;
@@ -543,7 +545,7 @@ function arrowPairs(P) {
         const count = A.n - B.n;
         if (count < 0) return;
         same.push({ a, b, count, between: P.rays[a].filter((i) => posAlong(P, A.d, i) < posAlong(P, A.d, ib)) });
-      } else {
+      } else if (a < b) {
         const pa = posAlong(P, A.d, ia), pb = posAlong(P, A.d, ib);
         face.push({ a, b, A, B,
           M: P.rays[a].filter((i) => posAlong(P, A.d, i) < pb),
@@ -655,9 +657,8 @@ export function koburinDiff(P, st) {
   return out;
 }
 
-export function regionPairs(P, st) {
-  if (!P.regional && !P.koburin) return [];
-  const out = [];
+function cachedRegionPairs(P) {
+  if (P._regionPairs) return P._regionPairs;
   const cluePairs = [];
   const seen = new Set();
   const addPair = (ka, kb) => {
@@ -689,6 +690,13 @@ export function regionPairs(P, st) {
       }
     }
   }
+  return (P._regionPairs = cluePairs);
+}
+
+export function regionPairs(P, st) {
+  if (!P.regional && !P.koburin) return [];
+  const out = [];
+  const cluePairs = cachedRegionPairs(P);
   for (const [ka, kb] of cluePairs) {
     const need = [P.clues[ka].n, P.clues[kb].n], have = [0, 0];
     const eligMap = new Map();                                          // cell -> bitmask: 1 in ka, 2 in kb, 3 in both

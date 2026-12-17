@@ -1,12 +1,10 @@
 // Turns a step of the human-style solver (see rating.js) into something the Hint button can show:
 // a sentence, the cells to look at (each with a role, so the board can color them differently) and the marks the step makes.
-import { SHADED, LOOP, CLUE, E_ON, E_OFF, E_UNKNOWN, edgeCells, colName, cloneState } from './logic.js';
+import { SHADED, LOOP, CLUE, E_ON, E_OFF, E_UNKNOWN, edgeCells, cellName, colName, cloneState } from './logic.js';
 import { ruleLabel, followLines, boxProof, hypothesisProof, roomGroups, contradiction, oddOpenEnds, oddOpenGroup, chokepointCheck, balanceDetail } from './rating.js';
 import { replayImagine, groupImagineFacts, isFoldedAtomicUnit0 } from './imagine.js';
 
 const ARROWS = ['↑', '→', '↓', '←', '↗', '↘', '↙', '↖'];
-/** A cell's name like a spreadsheet's: column letter, then row number (E3). */
-const cellName = (P, i) => `${colName(i % P.cols)}${((i / P.cols) | 0) + 1}`;
 const clueName = (P, k) => (P.clues[k].region
   ? `region numbered ${P.clues[k].n} (at ${cellName(P, P.clues[k].r * P.cols + P.clues[k].c)})`            // regional puzzles: the number counts its region
   : P.clues[k].koburin
@@ -246,7 +244,7 @@ export function explainStep(P, step, st = null) {
           if (x >= 0 && info.chain.includes(m) && st.e[x] === E_UNKNOWN) segs.add(x);       // the new segments that lead to the dots in the clue's line
         }
         chain = [...segs].sort((a, b) => a - b);
-        text = `A box at ${N(info.cell)} would force ${chain.length ? 'the dashed lines' : 'lines'}, which violates the ${clueName(P, k)}.`;
+        text = `A box at ${N(info.cell)} would force ${chain.length ? 'the dotted lines' : 'lines'}, which violates the ${clueName(P, k)}.`;
         break;
       }
       text = `A box at ${N(info.cell)} would put ${info.dots.length === 1 ? 'a dot' : 'dots'} on ${list}, which violates the ${clueName(P, k)}.`;
@@ -260,7 +258,7 @@ export function explainStep(P, step, st = null) {
       chain = []; for (let x = 0; x < P.numEdges; x++) if (s2.e[x] === E_ON && st.e[x] !== E_ON) chain.push(x);
       role('problem', ...P.rays[k].filter((j) => st.cell[j] === 0 && s2.cell[j] === LOOP));          // the cells of the line the box takes away
       const groups = roomGroups(P, s2, k);
-      const forced = chain.length ? 'the dashed lines' : 'lines';
+      const forced = chain.length ? 'the dotted lines' : 'lines';
       const lead = `A box at ${N(info.cell)} would force ${forced}. Then the ${clueName(P, k)} would still need ${more}, but`;
       if (groups.length === info.room) {
         if (!groups.length) text = `${lead} no open cell is left on its line. ${verdict}`;
@@ -453,7 +451,7 @@ export function explainStep(P, step, st = null) {
       if (proof && proof.edges.length) {
         chain = proof.edges;                                    // just the lines the contradiction rests on
         const s2 = proof.s2;                                    // (the box and everything it forces)
-        const forcedText = `A box at ${N(info.cell)} would force ${plural(chain.length, 'line segment')} (dashed)`;
+        const forcedText = `A box at ${N(info.cell)} would force ${plural(chain.length, 'line segment')} (dotted)`;
         if (proof.three) {
           delete roles.problem; role('problem', ...proof.cells);
           text = `${forcedText}, which would give ${proof.cells.map(N).join(' and ')} three lines.`;
@@ -466,7 +464,7 @@ export function explainStep(P, step, st = null) {
         }
       } else if (chain.length) {
         const s2 = cloneState(st); s2.cell[info.cell] = SHADED;
-        text = `A box at ${N(info.cell)} would force ${plural(chain.length, 'line segment')} (dashed), and that would ${failureAt(P, s2, followLines(P, s2))}.`;
+        text = `A box at ${N(info.cell)} would force ${plural(chain.length, 'line segment')} (dotted), and that would ${failureAt(P, s2, followLines(P, s2))}.`;
       } else text = `A box at ${N(info.cell)} would force lines ${strandedResult(P, st, info, closes)}.`;
       break;
     }

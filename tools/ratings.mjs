@@ -46,20 +46,25 @@ export async function rateAll(puzzles, { jobs = Math.max(1, os.availableParallel
   if (todo.length) {
     if (!quiet) console.error(`rating ${todo.length} puzzles (${puzzles.length - todo.length} known already)`);
     if (cache) fs.mkdirSync(path.dirname(cache), { recursive: true });
+    const stream = cache ? fs.createWriteStream(cache, { flags: 'a' }) : null;
     let next = 0, done = 0;
     const t0 = Date.now();
-    await Promise.all(Array.from({ length: Math.min(jobs, todo.length) }, () => new Promise((resolve, reject) => {
-      const worker = new Worker(new URL(import.meta.url), { workerData: 'rate' });
-      const give = () => { if (next >= todo.length) { worker.terminate(); resolve(); return; } const i = next++; worker.postMessage({ i, p: todo[i].p }); };
-      worker.on('message', ({ i, rating }) => {
-        known.set(todo[i].key, rating);
-        if (cache) fs.appendFileSync(cache, `${JSON.stringify({ stamp, key: todo[i].key, rating })}\n`);
-        if (!quiet && ++done % 1000 === 0) console.error(`  ${done} of ${todo.length}, ${((Date.now() - t0) / 60e3).toFixed(0)} min`);
+    try {
+      await Promise.all(Array.from({ length: Math.min(jobs, todo.length) }, () => new Promise((resolve, reject) => {
+        const worker = new Worker(new URL(import.meta.url), { workerData: 'rate' });
+        const give = () => { if (next >= todo.length) { worker.terminate(); resolve(); return; } const i = next++; worker.postMessage({ i, p: todo[i].p }); };
+        worker.on('message', ({ i, rating }) => {
+          known.set(todo[i].key, rating);
+          if (stream) stream.write(`${JSON.stringify({ stamp, key: todo[i].key, rating })}\n`);
+          if (!quiet && ++done % 1000 === 0) console.error(`  ${done} of ${todo.length}, ${((Date.now() - t0) / 60e3).toFixed(0)} min`);
+          give();
+        });
+        worker.on('error', reject);
         give();
-      });
-      worker.on('error', reject);
-      give();
-    })));
+      })));
+    } finally {
+      if (stream) await new Promise((res, rej) => { stream.on('finish', res); stream.on('error', rej); stream.end(); });
+    }
   }
   return keys.map((k) => known.get(k));
 }

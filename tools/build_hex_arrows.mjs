@@ -78,6 +78,13 @@ if (!isMainThread) {
   const poolPath = path.join(root, `tools/library/hex_side_${side}.csv`);
 
   const poolSeen = new Set();
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'data/manifest.json'), 'utf8'));
+  for (const b of manifest.books) {
+    if (b.hidden || b.id === bookId) continue;
+    const fp = path.join(root, b.file);
+    if (!fs.existsSync(fp)) continue;
+    for (const p of parseCsv(fs.readFileSync(fp, 'utf8'))) if (p.grid === 'hex' && p.rows === 2 * radius + 1 && p.cols === 2 * radius + 1) poolSeen.add(symmetryKey(p));
+  }
   const patCounts = new Map();
   const poolByTier = Object.fromEntries(TIERS.map((t) => [t, []]));
   const allPool = [];

@@ -36,6 +36,10 @@
   --cell-hover: rgba(0, 0, 0, 0.08);
   --pointer: rgba(25, 118, 210, 0.75);       /* the outline of an arrow that counts the cell under the cursor */
   --axis-here: #1976d2;                      /* the row and column labels of that cell */
+  --toast-bg: #1f2328;
+  --toast-ink: #fff;
+  --toast-chip-border: rgba(255, 255, 255, 0.6);
+  --hint-undecided: rgba(244, 236, 156, 0.4);
 }
 
 :root[data-theme="dark"] {
@@ -75,6 +79,10 @@
   --cell-hover: rgba(255, 255, 255, 0.1);
   --pointer: rgba(100, 181, 246, 0.85);
   --axis-here: #64b5f6;
+  --toast-bg: #2b3036;
+  --toast-ink: #eee;
+  --toast-chip-border: rgba(255, 255, 255, 0.45);
+  --hint-undecided: rgba(255, 213, 79, 0.28);
 }
 
 * { box-sizing: border-box; }
@@ -156,7 +164,7 @@ button.ghost { background: transparent; }
 .hover { fill: var(--cell-hover); pointer-events: none; }
 
 /* ---- hint overlay: each role its own color or texture ---- */
-.hint-undecided { fill: rgba(244, 236, 156, 0.4); pointer-events: none; }
+.hint-undecided { fill: var(--hint-undecided); pointer-events: none; }
 .hint-range { fill: var(--hint-range); pointer-events: none; }
 .hover-ray { fill: var(--hint-clue); opacity: 0.6; pointer-events: none; }    /* an open cell: where a box could still go */
 .hover-ray.decided { fill: var(--hint-range); opacity: 0.45; }              /* a box, a dot or a line is already there */
@@ -175,7 +183,7 @@ button.ghost { background: transparent; }
 .ghost-seg-halo { stroke: var(--cell-bg); stroke-linecap: round; stroke-dasharray: 8 4; pointer-events: none; }
 .ghost-seg { stroke: var(--color-solved); stroke-linecap: round; stroke-dasharray: 8 4; pointer-events: none; }
 .ghost-x { stroke: var(--color-error); stroke-width: 4; stroke-linecap: round; fill: none; pointer-events: none; }
-.ghost-x-halo { stroke: var(--bg-white); stroke-width: 8; stroke-linecap: round; fill: none; pointer-events: none; }
+.ghost-x-halo { stroke: var(--cell-bg); stroke-width: 8; stroke-linecap: round; fill: none; pointer-events: none; }
 .over { fill: none; stroke: var(--color-error); stroke-width: 3; pointer-events: none; }
 .axis-label { fill: var(--axis); font-size: 11px; text-anchor: middle; dominant-baseline: auto; pointer-events: none; }
 .axis-label.side { text-anchor: end; dominant-baseline: central; }
@@ -186,7 +194,7 @@ button.ghost { background: transparent; }
 .line-end-halo { fill: none; stroke: var(--cell-bg); stroke-width: 6; pointer-events: none; }
 .given-ring { fill: none; stroke: var(--cell-bg); stroke-width: 2.5; pointer-events: none; }
 .hint-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 0.75rem; opacity: 0.9; }
-.hint-legend .chip { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.6); }
+.hint-legend .chip { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid var(--toast-chip-border); }
 .hint-legend .chip--problem { background: repeating-linear-gradient(45deg, var(--hint-problem) 0 2px, transparent 2px 4px); }
 .hint-legend .chip--chain { width: 16px; height: 0; border: 0; border-top: 3px dotted var(--hint-problem); background: none; vertical-align: 3px; border-radius: 0; }
 .hint-legend .chip--draw { width: 16px; height: 0; border: 0; border-top: 3px dashed var(--color-solved); background: none; vertical-align: 3px; border-radius: 0; }
@@ -204,8 +212,9 @@ button.ghost { background: transparent; }
 .save-warning button { flex: none; }
 
 .toast {
-  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 90vw;
-  background: var(--text-primary); color: var(--bg-white); padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 90vw; z-index: 2100;
+  background: var(--toast-bg); color: var(--toast-ink); padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 .toast[hidden] { display: none; }
 .toast.busy { pointer-events: none; }       /* looking for a hint: the board under the message stays usable */
@@ -247,8 +256,9 @@ button.ghost { background: transparent; }
 .settings-section { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--border-light); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }
 .settings-row {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0;
-  border-bottom: 1px solid var(--border-subtle); cursor: pointer;
+  border-bottom: 1px solid var(--border-subtle);
 }
+label.settings-row { cursor: pointer; }
 .settings-row:last-child { border-bottom: none; }
 .settings-row-text { display: flex; flex-direction: column; gap: 2px; }
 .settings-label { font-weight: 600; font-size: 0.95rem; color: var(--text-primary); }

@@ -172,9 +172,12 @@ test('a hex board prints hexagons: a clue and an arrow per arrow cell, and the a
   assert.equal((ans.match(/class="loop"/g) || []).length, [...sol.e].filter((v) => v === E_ON).length);
   assert.ok(sol.cell.some((v) => v === SHADED));
   const [w, h] = boardUnits(P);
-  assert.ok(w > P.cols + 0.5 && h < P.rows, 'wider than the columns (half-cell shift), shorter than the rows (hex rows nest)');
+  assert.ok(w > P.cols && w < P.cols + 0.5 && h < P.rows, 'hex polygon width matches its widest row without the extra half-cell shift, shorter than the rows (hex rows nest)');
   const m = /viewBox="([-\d. ]+)"/.exec(ans)[1].split(' ').map(Number);
-  assert.ok(Math.abs(m[2] - (w - 0.12 + 0.12)) < 0.2 && Math.abs(m[3] - h) < 0.2, 'the svg box matches boardUnits');
+  assert.ok(Math.abs(m[0] - (0.5 - 0.06)) < 0.01, 'odd-radius hex polygon viewBox starts at x = 0.5 - pad so it centers over its caption');
+  assert.ok(Math.abs(m[2] - w) < 0.05 && Math.abs(m[3] - h) < 0.05, 'the svg box matches boardUnits');
+  const rectHex = compile({ name: 'rh', grid: 'hex', rows: 4, cols: 4, clues: [] });
+  assert.ok(boardUnits(rectHex)[0] > 4.5, 'rectangular hex boards still include the half-cell shift');
   // a pre-placed box is part of the puzzle, so the blank page shows it too (no hex book has one yet; a loaded file may)
   const raw = parseCsv(fs.readFileSync(new URL('../data/hex-side-4.csv', import.meta.url), 'utf8'))[10], at = raw.solution.indexOf('x');
   const withBox = compile({ ...raw, boxes: [{ r: Math.floor(at / raw.cols), c: at % raw.cols }] });

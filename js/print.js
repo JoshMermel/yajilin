@@ -5,7 +5,7 @@
 // buildPrintRoot() fills the hidden #print-root element; style.css shows only that element while printing (see "Printing" there).
 // Everything except buildPrintRoot is pure (no DOM), so the layout and the drawing can be tested in node.
 import { SHADED, E_ON, hexStep, isHexPolygon, hexPolygonVoids } from './logic.js';
-import { hexClueLayout, HEX_UNIT } from './hexarrow.js';
+import { hexClueLayout, arrowPathData, octagonPoints, HEX_UNIT } from './hexarrow.js';
 
 const INK = '#111', GRID = '#9a9a9a', CLUE_BG = '#dcdcdc', VOID_BG = '#b4b4b4';
 export const MAX_PRINT = 500;
@@ -63,7 +63,7 @@ const CAPTION_CHAR_MM = 2.0;  // a caption's text is about 2 mm a character at 3
 // A hex cell is 1 unit wide (flat side to flat side), so its circumradius is HR, a row is 1.5 HR below the last, and an odd row sits half a cell right.
 const HR = 1 / Math.sqrt(3);
 /** A hex board's size in cell units (without the pad). */
-const hexUnits = (P) => [P.cols + 0.5, 1.5 * HR * P.rows + HR / 2];
+const hexUnits = (P) => [isHexPolygon(P) ? P.cols : P.cols + 0.5, 1.5 * HR * P.rows + HR / 2];
 
 /** A puzzle's board size in cell units. */
 export const boardUnits = (P) => { const [w, h] = P.hex ? hexUnits(P) : [P.cols, P.rows]; return [w + BOARD_PAD, h + BOARD_PAD]; };
@@ -132,14 +132,9 @@ const HEX_VEC = HEX_UNIT;     // hex arrows: east, south-east, south-west, west,
 
 /** An arrow centred at (x, y), `len` long, pointing in direction d, as lines (no font needed, so it prints the same everywhere). */
 function arrowMarkup(x, y, d, len, vec = VEC) {
-  const [ux, uy] = vec[d], h = len / 2, head = len * 0.36;
-  const tx = x + ux * h, ty = y + uy * h;
-  // the two barbs of the head: the shaft direction turned by +-135 degrees
-  const barb = (sign) => { const a = Math.atan2(uy, ux) + sign * (Math.PI * 3 / 4); return `M${f(tx)} ${f(ty)}L${f(tx + Math.cos(a) * head)} ${f(ty + Math.sin(a) * head)}`; };
-  return `<path class="arrow" d="M${f(x - ux * h)} ${f(y - uy * h)}L${f(tx)} ${f(ty)}${barb(1)}${barb(-1)}" fill="none" stroke="${INK}" stroke-width="0.075" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const [ux, uy] = vec[d];
+  return `<path class="arrow" d="${arrowPathData(x, y, ux, uy, len, f)}" fill="none" stroke="${INK}" stroke-width="0.075" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
-
-/** A clue's number, with its operator (at least, at most, not) small in front of it. */
 
 /**
  * One board as an SVG string (a cell is 1 unit). `sol` (decoded solution: { cell, e }) draws the answer: the boxes and the loop.
@@ -161,10 +156,7 @@ export function boardSvg(P, sol = null) {
     if (cl.koburin) {
       const mx = x + 0.5, my = y + 0.5;
       if (cl.koburin === 'minesweeper') {
-        const r = 0.38, a = r * (Math.SQRT2 - 1);
-        const pts = [[mx - a, my - r], [mx + a, my - r], [mx + r, my - a], [mx + r, my + a], [mx + a, my + r], [mx - a, my + r], [mx - r, my + a], [mx - r, my - a]]
-          .map(([px, py]) => `${f(px)},${f(py)}`).join(' ');
-        g += `<polygon class="oct" points="${pts}" fill="none" stroke="${INK}" stroke-width="0.055" stroke-linejoin="round"/>`;
+        g += `<polygon class="oct" points="${octagonPoints(mx, my, 0.38, f)}" fill="none" stroke="${INK}" stroke-width="0.055" stroke-linejoin="round"/>`;
       }
       g += `<text class="num" x="${f(mx)}" y="${f(my + (cl.koburin === 'minesweeper' ? 0.155 : 0.18))}" font-size="${cl.koburin === 'minesweeper' ? '0.44' : '0.52'}" font-weight="700" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" fill="${INK}">${cl.n}</text>`;
     } else {
@@ -196,7 +188,7 @@ export function boardSvg(P, sol = null) {
       if (r + 1 < rows && P.regionOf[i] !== P.regionOf[i + cols]) d += `M${c} ${r + 1}h1`;
     }
     if (d) g += `<path class="region-line" d="${d}" fill="none" stroke="${INK}" stroke-width="0.07" stroke-linecap="square"/>`;
-    for (const cl of P.clues) g += `<text class="num" x="${f(cl.c + 0.09)}" y="${f(cl.r + 0.36)}" font-size="0.32" font-weight="700" font-family="Helvetica, Arial, sans-serif" fill="${INK}" stroke="#fff" stroke-width="0.07" paint-order="stroke" stroke-linejoin="round">${cl.n}</text>`;
+    for (const cl of P.clues) if (cl.region) g += `<text class="num" x="${f(cl.c + 0.09)}" y="${f(cl.r + 0.36)}" font-size="0.32" font-weight="700" font-family="Helvetica, Arial, sans-serif" fill="${INK}" stroke="#fff" stroke-width="0.07" paint-order="stroke" stroke-linejoin="round">${cl.n}</text>`;
   }
   g += `<rect x="0" y="0" width="${cols}" height="${rows}" fill="none" stroke="${INK}" stroke-width="0.08"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="print-board" viewBox="${-pad} ${-pad} ${cols + 2 * pad} ${rows + 2 * pad}">${g}</svg>`;
@@ -205,11 +197,12 @@ export function boardSvg(P, sol = null) {
 /** A hex board as an SVG string (a cell is 1 unit wide): the same drawing as boardSvg, on hexagons. */
 function hexBoardSvg(P, sol) {
   const { rows, cols } = P, pad = 0.06, [W, Hh] = hexUnits(P);
+  const poly = isHexPolygon(P), x0 = poly && (((rows - 1) >> 1) & 1) ? 0.5 : 0;
   const ctr = (i) => [0.5 + (i % cols) + (((i / cols) | 0) & 1) * 0.5, HR + ((i / cols) | 0) * 1.5 * HR];
   const verts = (i, k = 1) => { const [x, y] = ctr(i), w = 0.5 * k, h = (HR / 2) * k, t = HR * k; return [[x, y - t], [x + w, y - h], [x + w, y + h], [x, y + t], [x - w, y + h], [x - w, y - h]]; };
   const pts = (i, k = 1) => verts(i, k).map(([x, y]) => `${f(x)},${f(y)}`).join(' ');
   const outline = (i) => 'M' + verts(i).map(([x, y]) => `${f(x)} ${f(y)}`).join('L') + 'Z';
-  const outer = isHexPolygon(P) ? hexPolygonVoids((rows - 1) >> 1) : null;
+  const outer = poly ? hexPolygonVoids((rows - 1) >> 1) : null;
   const isOuter = (i) => !!(outer && outer.has(i));
   const isVoid = (i) => P.clueAt[i] >= 0 && P.clues[P.clueAt[i]].n < 0;
   let g = '', grid = '';
@@ -275,7 +268,7 @@ function hexBoardSvg(P, sol) {
     }
   }
   g += `<path class="print-frame" d="${wall}" fill="none" stroke="${INK}" stroke-width="0.08" stroke-linejoin="round" stroke-linecap="round"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="print-board" viewBox="${-pad} ${-pad} ${W + 2 * pad} ${Hh + 2 * pad}">${g}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="print-board" viewBox="${f(x0 - pad)} ${-pad} ${f(W + 2 * pad)} ${f(Hh + 2 * pad)}">${g}</svg>`;
 }
 
 // --- The page --------------------------------------------------------------------------------------------------

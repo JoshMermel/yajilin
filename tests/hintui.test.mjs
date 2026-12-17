@@ -20,4 +20,6 @@ test('two-step hints: a step with nothing highlighted rings the cells it decides
   const n = nudgeOf({}, [4, 5, 5, 6]);
   assert.deepEqual(n.roles.focus, [4, 5, 6]);
   assert.equal(n.text, 'Look at the ringed cells. Press Hint again to see the step.');
+  const empty = nudgeOf({}, []);
+  assert.equal(empty.text, 'Look at the board. Press Hint again to see the step.');
 });

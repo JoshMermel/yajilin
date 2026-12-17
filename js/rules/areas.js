@@ -78,7 +78,7 @@ function balanceState(P, st) {
   if (P.regional) {
     let numbered = 0, sure = 0, open = 0;
     const has = new Uint8Array(P.regionCells.length);
-    P.clues.forEach((cl, k) => { has[P.regionOf[cl.r * cols + cl.c]] = 1; numbered += cl.n; });
+    P.clues.forEach((cl, k) => { if (!cl.region) return; has[P.regionOf[cl.r * cols + cl.c]] = 1; numbered += cl.n; });
     P.regionCells.forEach((cells, g) => { if (has[g]) return; for (const i of cells) { if (st.cell[i] === SHADED) sure++; else if (st.cell[i] === UNKNOWN) open++; } });
     tLo = numbered + sure; tHi = numbered + sure + open;
   }
@@ -98,21 +98,32 @@ function regionBalance(P, st) {
   const color = (i) => (((i / cols) | 0) + (i % cols)) & 1;         // 0 light, 1 dark
   let D = 0;
   for (let i = 0; i < N; i++) if (st.cell[i] !== CLUE) D += color(i) === 0 ? 1 : -1;
-  const clueOf = new Map(P.clues.map((cl, k) => [P.regionOf[cl.r * cols + cl.c], k]));
+  const clueOf = new Map();
+  P.clues.forEach((cl, k) => { if (cl.region) clueOf.set(P.regionOf[cl.r * cols + cl.c], k); });
   const info = [];
   let sumMin = 0, sumMax = 0;
   for (let g = 0; g < P.regionCells.length; g++) {
     const cells = P.regionCells[g], k = clueOf.get(g);
     let fixedDiff = 0;
     for (const i of cells) if (st.cell[i] === SHADED) fixedDiff += color(i) === 0 ? 1 : -1;
-    const rs = k !== undefined ? regionPlacements(P, st, cells, P.lo[k], P.hi[k]) : regionPlacements(P, st, cells, 0, cells.length);
+    // Unnumbered regions are always satisfiable on a bipartite chessboard: all light eligible cells form an
+    // independent set (max = fixedDiff + lOpen), and all dark eligible cells form one (min = fixedDiff - dOpen).
+    if (k === undefined) {
+      let lOpen = 0, dOpen = 0;
+      for (const i of cells) if (st.cell[i] === UNKNOWN && !touchesShaded(P, st, i)) { if (color(i) === 0) lOpen++; else dOpen++; }
+      const mn = fixedDiff - dOpen, mx = fixedDiff + lOpen;
+      sumMin += mn; sumMax += mx;
+      info.push({ g, k, cells, fixedDiff, rs: null, diffs: null, mn, mx });
+      continue;
+    }
+    const rs = regionPlacements(P, st, cells, P.lo[k], P.hi[k]);
     if (rs && rs.empty) return { broken: true, emptyRegion: g, emptyClue: k };
     if (!rs) {
       let lOpen = 0, dOpen = 0;
       for (const i of cells) if (st.cell[i] === UNKNOWN && !touchesShaded(P, st, i)) { if (color(i) === 0) lOpen++; else dOpen++; }
       const mn = fixedDiff - dOpen, mx = fixedDiff + lOpen;
       sumMin += mn; sumMax += mx;
-      info.push({ g, k, rs: null, mn, mx });
+      info.push({ g, k, cells, fixedDiff, rs: null, diffs: null, mn, mx });
       continue;
     }
     let mn = Infinity, mx = -Infinity;
@@ -124,7 +135,7 @@ function regionBalance(P, st) {
       return df;
     });
     sumMin += mn; sumMax += mx;
-    info.push({ g, k, rs, diffs, mn, mx });
+    info.push({ g, k, cells, fixedDiff, rs, diffs, mn, mx });
   }
   if (D < sumMin || D > sumMax) return { broken: true };
   return { broken: false, D, info, sumMin, sumMax };
@@ -178,20 +189,32 @@ export function regionBalanceFirings(P, st) {
   const rb = regionBalance(P, st);
   if (rb.broken) return [];
   const activeRegions = rb.info.filter((y) => y.mn < y.mx).length;
+  const color = (i) => (((i / P.cols) | 0) + (i % P.cols)) & 1;
   const out = [];
   for (const x of rb.info) {
-    if (!x.rs || !x.rs.elig.length) continue;
     const reqMin = rb.D - (rb.sumMax - x.mx), reqMax = rb.D - (rb.sumMin - x.mn);
     if (reqMin <= x.mn && reqMax >= x.mx) continue;
-    const valid = x.rs.sols.filter((_, idx) => x.diffs[idx] >= reqMin && x.diffs[idx] <= reqMax);
+    let rs = x.rs, diffs = x.diffs;
+    if (!rs && x.k === undefined) {
+      rs = regionPlacements(P, st, x.cells, 0, x.cells.length);
+      if (rs && !rs.empty && rs.elig.length) {
+        diffs = rs.sols.map((s) => {
+          let df = x.fixedDiff;
+          for (let q = 0; q < rs.elig.length; q++) if (s & (1 << q)) df += color(rs.elig[q]) === 0 ? 1 : -1;
+          return df;
+        });
+      }
+    }
+    if (!rs || rs.empty || !rs.elig.length) continue;
+    const valid = rs.sols.filter((_, idx) => diffs[idx] >= reqMin && diffs[idx] <= reqMax);
     if (!valid.length) continue;
     const rsets = [];
-    for (let q = 0; q < x.rs.elig.length; q++) {
+    for (let q = 0; q < rs.elig.length; q++) {
       const bit = 1 << q;
       let cnt = 0;
       for (const s of valid) if (s & bit) cnt++;
-      if (cnt === valid.length) rsets.push(setCell(x.rs.elig[q], SHADED));
-      else if (cnt === 0) rsets.push(setCell(x.rs.elig[q], LOOP));
+      if (cnt === valid.length) rsets.push(setCell(rs.elig[q], SHADED));
+      else if (cnt === 0) rsets.push(setCell(rs.elig[q], LOOP));
     }
     if (rsets.length) out.push(firing(rsets, {
       cells: rsets.map((s) => s[1]),
@@ -215,23 +238,29 @@ export const colorBalance = (P, st) => globalColorBalance(P, st);
  */
 export function parityForces(P, st) {
   const out = [];
+  const st2 = cloneState(st);
+  const savedEdges = [];
   for (let i = 0; i < P.N; i++) {
     if (st.cell[i] !== UNKNOWN) continue;
-    const st2 = cloneState(st);
     st2.cell[i] = SHADED;
-    for (let d = 0; d < 4; d++) { const x = P.ed[i * 4 + d]; if (x >= 0 && st2.e[x] === E_UNKNOWN) st2.e[x] = E_OFF; }
+    savedEdges.length = 0;
+    for (let d = 0; d < 4; d++) { const x = P.ed[i * 4 + d]; if (x >= 0 && st2.e[x] === E_UNKNOWN) { st2.e[x] = E_OFF; savedEdges.push(x); } }
     const g = oddOpenGroup(P, st2);
+    st2.cell[i] = UNKNOWN;
+    for (const x of savedEdges) st2.e[x] = E_UNKNOWN;
     if (g) out.push(firing([setCell(i, LOOP)], { cell: i, assumed: 'shaded', ends: g.ends, area: g.area, cells: g.cells }));
   }
   for (let x = 0; x < P.numEdges; x++) {
     if (st.e[x] !== E_UNKNOWN || !validEdge(P, x)) continue;
     const a = x >> 1, b = (x & 1) ? a + P.cols : a + 1;
     if (st.cell[a] === SHADED || st.cell[b] === SHADED) continue;
-    const off = cloneState(st); off.e[x] = E_OFF;
-    const gOff = oddOpenGroup(P, off);
-    if (gOff) { out.push(firing([setEdge(x, E_ON)], { edge: x, assumed: 'off', ends: gOff.ends, area: gOff.area, cells: gOff.cells })); continue; }
-    const on = cloneState(st); on.e[x] = E_ON; on.cell[a] = LOOP; on.cell[b] = LOOP;
-    const gOn = oddOpenGroup(P, on);
+    st2.e[x] = E_OFF;
+    const gOff = oddOpenGroup(P, st2);
+    if (gOff) { st2.e[x] = E_UNKNOWN; out.push(firing([setEdge(x, E_ON)], { edge: x, assumed: 'off', ends: gOff.ends, area: gOff.area, cells: gOff.cells })); continue; }
+    const ca = st2.cell[a], cb = st2.cell[b];
+    st2.e[x] = E_ON; st2.cell[a] = LOOP; st2.cell[b] = LOOP;
+    const gOn = oddOpenGroup(P, st2);
+    st2.e[x] = E_UNKNOWN; st2.cell[a] = ca; st2.cell[b] = cb;
     if (gOn) out.push(firing([setEdge(x, E_OFF)], { edge: x, assumed: 'on', ends: gOn.ends, area: gOn.area, cells: gOn.cells }));
   }
   // smallest areas first: the easiest to see
@@ -321,7 +350,7 @@ export function chokepointCheck(P, st) {
     }
     return { cut, part, samePath, trapEnds };
   };
-  const subtree = (v) => order.slice(order.indexOf(v), order.indexOf(v) + size[v]);
+  const subtree = (v) => order.slice(disc[v], disc[v] + size[v]);
   if (found) {
     const inside = subtree(found.inside);
     // the other side: everything the root can reach without the cut. (The DFS stopped when it found the cut, so `order` holds only part
@@ -336,10 +365,10 @@ export function chokepointCheck(P, st) {
   }
   if (sub[root] < total) {                                        // some loop cells cannot be reached at all: no way in
     const reached = new Set(order);
-    const other = [];
-    const start = [...Array(N).keys()].find((i) => live(i) && isLoop(i) && !reached.has(i));
-    const seen = new Set([start]), queue = [start];
-    while (queue.length) { const v = queue.shift(); other.push(v); for (let d = 0; d < 4; d++) { const j = step(v, d); if (j >= 0 && !seen.has(j)) { seen.add(j); queue.push(j); } } }
+    let start = -1;
+    for (let i = 0; i < N; i++) if (live(i) && isLoop(i) && !reached.has(i)) { start = i; break; }
+    const other = [start], seen = new Set([start]);
+    for (let h = 0; h < other.length; h++) { const v = other[h]; for (let d = 0; d < 4; d++) { const j = step(v, d); if (j >= 0 && !seen.has(j)) { seen.add(j); other.push(j); } } }
     return annotate(-1, other.length <= order.length ? other : order);
   }
   return null;
@@ -349,19 +378,25 @@ export const CHOKE_AREA = 12;
 
 function chokepoints(P, st) {
   const out = [];
+  const t = cloneState(st);
+  const savedEdges = [];
   for (let x = 0; x < P.numEdges; x++) {
     if (st.e[x] !== E_UNKNOWN || !validEdge(P, x)) continue;
     const a = x >> 1, b = (x & 1) ? a + P.cols : a + 1;
     if (st.cell[a] === SHADED || st.cell[b] === SHADED) continue;
-    const t = cloneState(st); t.e[x] = E_OFF;
+    t.e[x] = E_OFF;
     const c = chokepointCheck(P, t);
+    t.e[x] = E_UNKNOWN;
     if (c) out.push(firing([setEdge(x, E_ON)], { edge: x, assumed: 'off', cut: c.cut, part: c.part, area: c.part.length, samePath: c.samePath, trapEnds: c.trapEnds }));
   }
   for (let i = 0; i < P.N; i++) {
     if (st.cell[i] !== UNKNOWN) continue;
-    const t = cloneState(st); t.cell[i] = SHADED;
-    for (let d = 0; d < 4; d++) { const x = P.ed[i * 4 + d]; if (x >= 0 && t.e[x] === E_UNKNOWN) t.e[x] = E_OFF; }
+    t.cell[i] = SHADED;
+    savedEdges.length = 0;
+    for (let d = 0; d < 4; d++) { const x = P.ed[i * 4 + d]; if (x >= 0 && t.e[x] === E_UNKNOWN) { t.e[x] = E_OFF; savedEdges.push(x); } }
     const c = chokepointCheck(P, t);
+    t.cell[i] = UNKNOWN;
+    for (const x of savedEdges) t.e[x] = E_UNKNOWN;
     if (c) out.push(firing([setCell(i, LOOP)], { cell: i, assumed: 'shaded', cut: c.cut, part: c.part, area: c.part.length, samePath: c.samePath, trapEnds: c.trapEnds }));
   }
   return out.sort((p, q) => p.info.area - q.info.area);

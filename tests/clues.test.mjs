@@ -13,7 +13,8 @@ test('a clue is bad when too many boxes, or when everything it points at is fill
   assert.deepEqual(clueStates(p, marks(p, [0, 1, 0, 1, 0, 0])), ['ok']);        // two boxes
   assert.deepEqual(clueStates(p, marks(p, [0, 1, 0, 1, 0, 1])), ['bad']);       // three boxes
   assert.deepEqual(clueStates(p, marks(p, [0, 1, 2, 2, 2, 2])), ['bad']);       // one box and every other cell is a dot
-  assert.deepEqual(clueStates(p, marks(p, [0, 1, 2, 2, 2, 0])), ['']);          // one cell still open
+  assert.deepEqual(clueStates(p, marks(p, [0, 1, 2, 2, 2, 0])), ['']);          // one cell still open (1 + 1 >= 2)
+  assert.deepEqual(clueStates(p, marks(p, [0, 2, 2, 2, 2, 0])), ['bad']);       // 0 boxes + 1 open < 2: impossible already
   // a cell a segment passes through counts as filled in (it cannot be a box)
   assert.deepEqual(clueStates(p, marks(p, [0, 1, 2, 0, 2, 2], [2 * 2, 2 * 3])), ['bad']);   // segments 2-3, 3-4 fill cell 3
 });

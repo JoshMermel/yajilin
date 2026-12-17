@@ -18,7 +18,7 @@ import { makeRng } from '../js/generator.js';
 import {
   generateSymmetricRegional, classifyRegionalSymmetry, isSwastikaCenter, verifyExactClueSymmetry,
 } from '../js/generator_regional_symmetry.js';
-import { rate, BEGINNER_UPTO, RULES } from '../js/rating.js';
+import { rate, BEGINNER_UPTO, MEDIUM_UPTO } from '../js/rating.js';
 import {
   byTierScore, bookSize, bookShares, tierQuotas, minWork,
   proportionalAlloc, pickSpread,
@@ -26,7 +26,6 @@ import {
 } from './quota.mjs';
 
 const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert'];
-const MEDIUM_UPTO = RULES.findIndex((r) => r.band === 'Hard');
 
 // Each bucket merges 90-degree orientation equivalents (vmirror/hmirror -> mirror, vsplit/hsplit -> halves, etc.).
 const LAYOUT_VARIANTS = {

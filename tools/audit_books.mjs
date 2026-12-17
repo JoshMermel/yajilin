@@ -44,7 +44,7 @@ if (process.argv.includes('--worker')) {
     }
     let P;
     try { P = compile(raw); } catch (e) { return fail(`does not compile: ${e.message}`); }
-    for (const c of raw.clues) if (c.n > P.rays[raw.clues.indexOf(c)].length) return fail('a clue number is larger than its line');
+    for (let idx = 0; idx < raw.clues.length; idx++) if (raw.clues[idx].n > P.rays[idx].length) return fail('a clue number is larger than its line');
     if (emptyLineArrows(P).length) return fail('an arrow counts nothing: its line holds no cell that is not an arrow');
     if (P.regional) {                                                      // regions: every cell in one, and each region in one piece
       for (const [g, cells] of P.regionCells.entries()) {
@@ -68,9 +68,9 @@ if (process.argv.includes('--worker')) {
     const same = (st) => { for (let i = 0; i < P.N; i++) if (P.clueAt[i] < 0 && (st.cell[i] === SHADED) !== (sol.cell[i] === SHADED)) return false; for (let x = 0; x < P.numEdges; x++) if ((st.e[x] === E_ON) !== (sol.e[x] === E_ON)) return false; return true; };
     // (the rules of rating.js are written for square boards: a hex puzzle is proved by exhaustive search, and must fall to propagation plus a one-step lookahead)
     // (the deductions are sound, so a lookahead that finishes the puzzle proves it has exactly one solution: no exhaustive search, which at 10x10 can hit any cap)
-    const byProbe = P.hex ? probe(P) : null;
+    const byProbe = P.hex && !P.regional ? probe(P) : null;
     let byRules;
-    if (P.hex && byProbe.level >= 0) {
+    if (byProbe && byProbe.level >= 0) {
       byRules = { solved: true, state: byProbe.state };
     } else if (P.hex && (P.regional || P.koburin)) {
       // Regional hex puzzles may use regional rules (region-placements / region-blocks / region-exit) that arrow-only probe() lacks;
@@ -97,11 +97,11 @@ if (process.argv.includes('--worker')) {
     if (withRating && P.hex) {
       const d = hexDifficulty(P);
       if (!d) fail('the hex hints get stuck');
-      else if (d.score !== raw.score || d.tier !== raw.tier) fail(`stored ${raw.tier}/${raw.score} but the hints say ${d.tier}/${d.score}`);
+      else if (d.score !== raw.score || d.tier !== raw.tier || (d.rules || '') !== (raw.rules || '')) fail(`stored ${raw.tier}/${raw.score}/${raw.rules || ''} but the hints say ${d.tier}/${d.score}/${d.rules || ''}`);
     }
     if (withRating && !P.hex) {
       const q = rate(P);
-      if (q.tier !== raw.tier || q.score !== raw.score) fail(`stored ${raw.tier}/${raw.score} but rates ${q.tier}/${q.score}`);
+      if (q.tier !== raw.tier || q.score !== raw.score || (q.rules || '') !== (raw.rules || '')) fail(`stored ${raw.tier}/${raw.score}/${raw.rules || ''} but rates ${q.tier}/${q.score}/${q.rules || ''}`);
     }
   });
   process.stdout.write(JSON.stringify(out) + '\n');

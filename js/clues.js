@@ -20,7 +20,7 @@ export function clueStates(P, marks) {
       if (marks.cells[i] === 1) boxes++;
       else if (marks.cells[i] === 0 && !seg[i] && P.clueAt[i] < 0) open++;
     }
-    if (boxes > cl.n || (open === 0 && boxes < cl.n)) return 'bad';
+    if (boxes > cl.n || boxes + open < cl.n) return 'bad';
     if (boxes === cl.n) return 'ok';
     return cl.region || cl.koburin ? '' : isCovered(P, marks, cl) ? 'ok' : '';       // (a region or Koburin clue is not a line: no other number covers it)
   });

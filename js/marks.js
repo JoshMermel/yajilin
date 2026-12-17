@@ -12,8 +12,7 @@ export function nextMark(current, lined) {
 }
 
 // ---- Automatic dots, with their reasons
-// A cell has a reason to be a dot when it is next to a box ('s<cell>') or in the line of a clue that has all the boxes it can take
-// ('c<clue>': its number, or for "at least" and "not" clues, which allow more, the whole line).
+// A cell has a reason to be a dot when it is next to a box ('s<cell>') or in the line/region/neighborhood of a clue that has all its boxes ('c<clue>').
 // A dot is placed automatically when a cell gains a reason it did not have before, and an automatic dot goes away when its last reason
 // does (take the box off, and the dots it caused go too). A box the player puts on such a cell and takes off again leaves the automatic dot
 // back, since the reasons never went away. Dots the player placed are never touched.

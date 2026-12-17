@@ -42,9 +42,9 @@ export const TIERS = ['Beginner', 'Medium', 'Hard', 'Expert', 'Unsolved'];
 
 export const TIER_INFO = {
   Beginner: { name: 'Beginner', blurb: 'one rule at a time: clue counting, cells next to boxes, dead ends, corners and corridors, and not closing the loop early' },
-  Medium: { name: 'Medium', blurb: "two things together: where a clue's boxes can go, two clues on one line, and a what-if that breaks after at most one forced line" },
-  Hard: { name: 'Hard', blurb: 'arguments about whole areas (even numbers of line ends, one-cell gateways), counting along facing clues, and what-ifs through two or three forced lines' },
-  Expert: { name: 'Expert', blurb: 'what-ifs through four or more forced lines, and at worst trial and error' },
+  Medium: { name: 'Medium', blurb: "two things together: where a clue's boxes can go, two clues on one line, and a short what-if" },
+  Hard: { name: 'Hard', blurb: 'arguments about whole areas (even numbers of line ends, one-cell gateways), counting along facing clues, and multi-line what-ifs' },
+  Expert: { name: 'Expert', blurb: 'long or multi-clue what-ifs, cross-region color balance, and at worst trial and error' },
   Unsolved: { name: 'Unsolved', blurb: "the hint rules can't finish it: somewhere you have to look further ahead than Hint can explain" },
 };
 
@@ -168,6 +168,7 @@ export const RULES = [
 // closure, the generator) never uses them.
 export const HUMAN_ORDER = RULES.map((r, i) => [r, i]).filter(([r]) => !r.free && !r.superseded && !r.virtual)
   .sort((p, q) => TIERS.indexOf(p[0].tier) - TIERS.indexOf(q[0].tier) || p[0].weight - q[0].weight || p[1] - q[1]).map(([r]) => r);
+export const MEDIUM_UPTO = RULES.findIndex((r) => r.band === 'Hard');
 const FIRST_LOOKAHEAD = RULES.findIndex((r) => r.lookahead);
 export const RULE_IDS = RULES.map((r) => r.id);
 export const tierOfRule = (id) => (id === 'unsolved' ? 'Unsolved' : RULES.find((r) => r.id === id).tier);
@@ -326,13 +327,20 @@ function segmentStep(P, st, skip) {
 }
 /** The fewest forced lines (drawn in the order they are forced) after which the clue is short of room. */
 function starvingLines(P, st, [kind, index, value], clue) {
-  for (let cap = 0; cap <= 60; cap++) {
+  const starves = (cap) => {
     const probe = cloneState(st); (kind === 'c' ? probe.cell : probe.e)[index] = value;
     followLines(P, probe, cap);
     const { room, shaded } = lineRoom(P, probe, clue);
-    if (P.lo[clue] - shaded > room) return cap;
+    return P.lo[clue] - shaded > room;
+  };
+  if (starves(0)) return 0;
+  if (!starves(60)) return 61;
+  let lo = 1, hi = 60;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (starves(mid)) hi = mid; else lo = mid + 1;
   }
-  return 61;
+  return lo;
 }
 const STARVE_LOOKS = 40;
 /** A short enough move that leaves a clue without room (boxStarvesClueByPlacements, segmentStarvesClue), or null. */

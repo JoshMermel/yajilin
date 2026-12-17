@@ -18,8 +18,6 @@ import { cloneState, SHADED, LOOP, UNKNOWN, CLUE, E_ON, E_OFF, E_UNKNOWN } from 
 
 // ---------------------------------------------------------------- which chain comes first
 // (What a step then adds to a puzzle's score is rating.js's business.)
-export const IMAGINE_COST = ({ nE, nB, nD }) => 100 * nE + 2 * (nB + nD);   // lines needed first, then the cells passed through
-export const AREA_PENALTY = 250;      // an area argument (cut-off part, odd open ends) is harder to see than touching boxes: after chains of two lines, before three
 const MAX_CAND = 16;                  // chains priced per search (the shortest ones by raw length)
 export const TRIM_ORDERS = 8;         // orders the pruning is tried in
 const MAX_RAW = 30;                   // a hypothesis that needs more facts than this to break something is not followed further
@@ -97,16 +95,21 @@ export function easyContradiction(P, st) {
 /** easyContradiction when the state was free of easy contradictions before `sets` were applied: only what the sets touch can have gone wrong.
  *  Every check looks at a cell, its neighbours and their segments, or at one clue's ray, or at the cycle; so the cells to look at are the changed
  *  cells, the end cells of changed segments and all their neighbours, the clues counting a changed cell, and the cycle if a segment was turned on. */
+let seenCell = new Int32Array(0), seenClue = new Int32Array(0), seenEpoch = 0;
 export function easyContradictionAfter(P, st, sets) {
   const { nb } = P;
   let cyc = false;
-  const seen = new Set();
-  const look = (c) => { if (!seen.has(c)) { seen.add(c); if (cellBad(P, st, c)) return true; } return false; };
+  if (seenCell.length < P.N) seenCell = new Int32Array(P.N);
+  if (seenClue.length < P.clues.length) seenClue = new Int32Array(P.clues.length);
+  if (++seenEpoch >= 0x7fffffff) { seenCell.fill(0); seenClue.fill(0); seenEpoch = 1; }
+  const ep = seenEpoch;
+  const look = (c) => { if (seenCell[c] !== ep) { seenCell[c] = ep; if (cellBad(P, st, c)) return true; } return false; };
   for (const [kind, idx, v] of sets) {
     if (kind === 'c') {
       if (look(idx)) return true;
       for (let d = 0; d < 4; d++) { const j = nb[idx * 4 + d]; if (j >= 0 && look(j)) return true; }
-      for (const k of P.cluesOf[idx]) if (!seen.has(-1 - k)) { seen.add(-1 - k); if (clueBad(P, st, k)) return true; }
+      for (const k of P.cluesOf[idx]) if (seenClue[k] !== ep) { seenClue[k] = ep; if (clueBad(P, st, k)) return true; }
+      if (v === LOOP) cyc = true;
     } else {
       const a = idx >> 1, b = (idx & 1) ? a + P.cols : a + 1;
       for (const c of [a, b]) {
@@ -378,13 +381,13 @@ const cSet = (i, v) => ['c', i, v], eSet = (x, v) => ['e', x, v];
  *  the changed cells, the shaded ones, the segments turned on and their end cells, the cells whose exits can have changed (changed cells, segment ends and
  *  all their neighbours), the clues counting a changed cell, and those that can see a box beside an open cell. `unordered`: hand back the sets themselves. */
 export class Ctx {
-  constructor(P) { this.P = P; this.s = { cells: new Set(), shaded: new Set(), onEdges: new Set(), onEnds: new Set(), region: new Set(), clues: new Set(), nearClues: new Set() }; this.ver = 0; this.cache = {}; }
+  constructor(P) { this.P = P; this.s = { shaded: new Set(), onEdges: new Set(), onEnds: new Set(), region: new Set(), clues: new Set(), nearClues: new Set() }; this.ver = 0; this.cache = {}; }
   add(sets) {
     const { P, s } = this;
     const touch = (c) => { s.region.add(c); for (let d = 0; d < 4; d++) { const j = P.nb[c * 4 + d]; if (j >= 0) s.region.add(j); } };
     for (const [kind, idx, v] of sets) {
       if (kind === 'c') {
-        s.cells.add(idx); touch(idx);
+        touch(idx);
         for (const k of P.cluesOf[idx]) { s.clues.add(k); s.nearClues.add(k); }
         if (v === SHADED) { s.shaded.add(idx); for (let d = 0; d < 4; d++) { const j = P.nb[idx * 4 + d]; if (j >= 0) for (const k of P.cluesOf[j]) s.nearClues.add(k); } }
       } else {
@@ -590,11 +593,13 @@ export function pruned(P, st, hyp, contr = easyContradiction) {
     const cls = classifyImagine(P, hypCell, hypPol, facts, r.state, allowArea);
     return { cost: cls.cost, pr: { raw: first.facts.length, n: facts.length, nE, nB, nD, steps: r.steps, facts, forbid: [...forbidSet], cls } };
   };
-  let best = scoreRun(first, new Set()), seed = 12345;
+  const firstScored = scoreRun(first, new Set());
+  if (!first.facts.length) return firstScored.pr;
+  let best = firstScored, seed = 12345;
   const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
   for (let o = 0; o < TRIM_ORDERS; o++) {
     const monotone = o < 2;
-    let r = first, curCost = best.cost;
+    let r = first, curCost = firstScored.cost;
     const forbid = new Set(), needed = new Set();
     for (;;) {
       const open = r.facts.map((f) => key(f.k, f.i, f.v)).filter((k) => !needed.has(k));
@@ -621,24 +626,16 @@ export function pruned(P, st, hyp, contr = easyContradiction) {
 }
 
 // ---------------------------------------------------------------- the search
-const counted = (P) => {            // the cells some clue counts (a dot can only matter there)
-  if (P._countedByClue) return P._countedByClue;
-  const c = new Uint8Array(P.N);
-  P.clues.forEach((cl, k) => { if (cl.n >= 0) for (const i of P.rays[k]) c[i] = 1; });
-  return (P._countedByClue = c);
-};
-
 /**
  * The cheapest imagined box or dot that ends in a contradiction, from the position `st` (which must be one the easy rules have nothing more to do in):
  * { cell, pol (SHADED: a box was imagined, so the cell is a dot; LOOP: a dot was imagined, so it is a box), cost, area, pr (see pruned) } or null.
  * Ties go to the box.
  */
 export function bestImagine(P, st, { maxCand = MAX_CAND, maxRaw = MAX_RAW } = {}) {
-  const cnt = counted(P), cands = [], pending = [];
+  const cands = [], pending = [];
   for (let i = 0; i < P.N; i++) {
     if (st.cell[i] !== UNKNOWN) continue;
     for (const pol of [SHADED, LOOP]) {
-      if (pol === LOOP && !cnt[i]) continue;
       const r = scan(P, st, [['c', i, pol]], maxRaw, AREA_FACTS, true);
       if (r === null) continue;
       if (r.ok) cands.push({ cell: i, pol, area: false, rawE: r.facts.filter((f) => f.k === 'e').length, raw: r.facts.length });

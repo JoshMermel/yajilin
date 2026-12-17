@@ -15,19 +15,11 @@ import {
   compile, initialState, propagate, solve, encodeSolution, emptyLineArrows,
   SHADED, LOOP, UNKNOWN, DR, DC, hexStep, hexPolygonVoids,
 } from './logic.js';
-import { solvedByRules, solvedByGeneratorRules, solvedByBeginnerRules, rate, RULES } from './rating.js';
+import { solvedByGeneratorRules, solvedByBeginnerRules, rate, RULES } from './rating.js';
 const FAST_UPTO = RULES.findIndex((r) => r.id === 'shadeForcesLines');
-import { tightLoop } from './generator.js';
+import { tightLoop, shuffle } from './generator.js';
 import { findHoles, hexAdjacency, probe } from './generator_hex.js';
 import { hexDifficulty } from './hexhint.js';
-
-const shuffle = (arr, rng) => {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = (rng() * (i + 1)) | 0;
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-};
 
 /** Orthogonal grid neighbors of cell i on a rows x cols square board. */
 function orthoNeighbors(rows, cols, i) {
@@ -195,7 +187,7 @@ export function generateKoburin(rows, cols, rng, {
   const isMine = mode === 'minesweeper';
   const clueCap = Math.round(N * (maxClueShare ?? (isMine ? 0.30 : 0.36)));
   const zeroCap = maxZeroShare ?? (isMine ? 0.38 : 0.48);
-  const checkSolved = (P) => (beginnerOnly ? solvedByBeginnerRules(P) : upto != null ? solvedByRules(P, upto) : solvedByGeneratorRules(P));
+  const checkSolved = (P) => (beginnerOnly ? solvedByBeginnerRules(P) : upto != null ? solvedByGeneratorRules(P, upto) : solvedByGeneratorRules(P));
   const nbrs = isMine ? kingNeighbors : orthoNeighbors;
   const startDensity = isMine
     ? (rows >= 16 ? 0.30 : rows >= 12 ? 0.27 : 0.24)
@@ -259,7 +251,7 @@ export function generateKoburin(rows, cols, rng, {
     // 2a. Fast rules climb (skips expensive lookahead/parity rules while many cells are still undecided)
     let P = koburinPuzzle(rows, cols, holes, clueSet, mode, name);
     let stuck = false;
-    const fastCheck = (Q) => (beginnerOnly ? solvedByBeginnerRules(Q) : solvedByRules(Q, upto != null ? Math.min(upto, FAST_UPTO) : FAST_UPTO));
+    const fastCheck = (Q) => (beginnerOnly ? solvedByBeginnerRules(Q) : solvedByGeneratorRules(Q, upto != null ? Math.min(upto, FAST_UPTO) : FAST_UPTO));
     let res = fastCheck(P);
     const fastStop = beginnerOnly ? 0 : Math.max(12, Math.floor(N * 0.14));
     while (!res.solved) {
@@ -347,7 +339,7 @@ export function generateKoburin(rows, cols, rng, {
     const r = ratePuzzle ? rate(compiled) : null;
     if (r && r.tier === 'Unsolved') continue;
     if (beginnerOnly && r && r.tier !== 'Beginner') continue;
-    if (r) { raw.rules = r.hardest; raw.tier = r.tier; raw.score = r.score; }
+    if (r) { raw.rules = r.rules; raw.tier = r.tier; raw.score = r.score; }
     return { puzzle: raw, rating: r };
   }
   return null;
@@ -543,7 +535,7 @@ export function generateHexKoburin(radius, rng, {
     if (diff) {
       raw.tier = diff.tier;
       raw.score = diff.score;
-      raw.rules = diff.imagine > 0 ? 'imagine' : 'forced';
+      raw.rules = diff.rules || '';
     }
     return { puzzle: raw, diff };
   }

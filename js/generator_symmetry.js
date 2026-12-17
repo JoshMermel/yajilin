@@ -17,8 +17,8 @@
 // solver: a unique loop is symmetric by the argument above), then climb over which holes are boxes, arrows and voids, always in whole
 // orbits of the symmetry, as js/generator_layouts.js does for the layout experiments.
 import { solve, compile, initialState, emptyLineArrows, LOOP, E_ON, UNKNOWN } from './logic.js';
-import { solvedByRules } from './rating.js';
-import { buildPuzzle, tightLoop, _internals } from './generator.js';
+import { solvedByGeneratorRules } from './rating.js';
+import { buildPuzzle, tightLoop, isUndecidedCell, _internals } from './generator.js';
 
 const { gridNeighbours, undecidedScore, pickDirection, shuffle } = _internals;
 const BOX = -2, VOID = -1;
@@ -175,7 +175,11 @@ function generateOnce(rows, cols, symName, rng, { name = 'gen', budgetMs = 60000
   /** Set the whole orbit of i: i takes v, the others its image. */
   const putOrbit = (i, v) => {
     if (!layoutOnly) { for (const o of orbitOf(sym, i, v)) put(o.cell, o.dir); return; }
-    for (const o of orbitOf(sym, i)) put(o.cell, v < 0 || o.cell === i ? v : aim(o.cell));   // the arrows of an orbit are chosen one by one
+    for (const o of orbitOf(sym, i)) {
+      let nv = v < 0 || o.cell === i ? v : aim(o.cell);
+      if (nv === VOID) nv = [0, 1, 2, 3].find((d) => arrowOK(o.cell, d)) ?? 0;
+      put(o.cell, nv);   // the arrows of an orbit are chosen one by one (never leaking a VOID in layoutOnly)
+    }
   };
   const boxAround = (j) => gridNeighbours(rows, cols, j).some((k) => loop.holes[k] && val[k] === BOX);
   const canBox = (i) => { const cells = orbitOf(sym, i).map((o) => o.cell); return cells.every((j) => !boxAround(j) && cells.every((k) => k === j || !gridNeighbours(rows, cols, j).includes(k))); };
@@ -196,7 +200,7 @@ function generateOnce(rows, cols, symName, rng, { name = 'gen', budgetMs = 60000
   const clueMap = () => { const m = new Map(); for (const i of holes) if (val[i] !== BOX) m.set(i, val[i]); return m; };
   const evaluate = () => {
     const P = buildPuzzle(rows, cols, loop, clueMap(), name);
-    const r = solvedByRules(P, upto);
+    const r = solvedByGeneratorRules(P, upto);
     const gap = P.clues.filter((c) => c.n >= 0 && ((numbers === 'nozeros' && c.n < 1) || (numbers === 'twos' && c.n < 2))).length + emptyLineArrows(P).length;
     return { P, r, gap, u: (r.solved ? 0 : undecidedScore(P, r.state) + 0.001) + 3 * gap };
   };
@@ -213,7 +217,7 @@ function generateOnce(rows, cols, symName, rng, { name = 'gen', budgetMs = 60000
   for (; iter < maxIter && cur.u > 0 && Date.now() - t0 < budgetMs; iter++) {
     const temp = 0.6 * (1 - iter / maxIter) + 0.05;
     const und = [];
-    for (let i = 0; i < N; i++) if (cur.P.clueAt[i] < 0 && (cur.r.state.cell[i] === UNKNOWN || cur.r.state.cell[i] === LOOP)) und.push(i);
+    for (let i = 0; i < N; i++) if (cur.P.clueAt[i] < 0 && isUndecidedCell(cur.P, cur.r.state, i)) und.push(i);
     const target = und.length ? und[(rng() * und.length) | 0] : (rng() * N) | 0;
     let cand = [];
     for (let radius = 3; radius <= 8 && !cand.length; radius++) cand = layoutOnly ? free.filter((i) => dist(i, target) <= radius) : reps.filter((i) => orbitOf(sym, i).some((o) => dist(o.cell, target) <= radius));
@@ -251,12 +255,12 @@ function generateOnce(rows, cols, symName, rng, { name = 'gen', budgetMs = 60000
   return { puzzle, stats: { iterations: iter, checks, ms: Date.now() - t0 } };
 }
 
-/** See generateOnce. A symmetric-layout puzzle whose climb stalls is started again from a new loop (a stalled climb rarely recovers). */
+/** See generateOnce. A symmetric puzzle whose climb stalls is started again from a new loop (a stalled climb rarely recovers). */
 export function generateSymmetric(rows, cols, symName, rng, opts = {}) {
-  if (!opts.layoutOnly) return generateOnce(rows, cols, symName, rng, opts);
   const t0 = Date.now(), budgetMs = opts.budgetMs ?? 60000;
+  const perAttempt = opts.layoutOnly ? 500 : 1200;
   while (Date.now() - t0 < budgetMs) {
-    const r = generateOnce(rows, cols, symName, rng, { ...opts, maxIter: Math.min(opts.maxIter ?? 4000, 500), budgetMs: budgetMs - (Date.now() - t0) });
+    const r = generateOnce(rows, cols, symName, rng, { ...opts, maxIter: Math.min(opts.maxIter ?? 4000, perAttempt), budgetMs: budgetMs - (Date.now() - t0) });
     if (r) return r;
   }
   return null;

@@ -6,7 +6,7 @@
 //   * a press that moves into other cells  -> handlers.onStep(fromCell, toCell, isFirstStep) for each step
 // handlers.onStart() / handlers.onEnd() bracket every gesture, so a whole gesture is one undo step.
 import { colName, hexStep, hexDistance, isHexPolygon, hexPolygonVoids, hexAxialCol } from './logic.js';
-import { hexClueLayout, arrowPathData } from './hexarrow.js';
+import { hexClueLayout, arrowPathData, octagonPoints } from './hexarrow.js';
 import { makeColorKeeper, assignPathColors } from './pathcolors.js';
 import { makeGrace } from './grace.js';
 import { otherEnd, loopOrder } from './lineends.js';
@@ -29,8 +29,6 @@ function pointersAt(P, i) {
   }
   return P._pointers[i];
 }
-
-/** A clue's number, with its operator (at least, at most, not) small in front of it. */
 
 export class Board {
   constructor(el, handlers) {
@@ -109,6 +107,7 @@ export class Board {
       if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb); // the root is the path's lowest cell
     }
     // colors stay with their lines: see pathcolors.js (a new line never recolors the others; a joined line keeps the older color)
+    if (!this.opts.colorLines) return { deg, colorOf: new Map(), find };
     if (!this.colors || this.colors.birth.length !== P.numEdges) this.colors = makeColorKeeper(P.numEdges);
     const alike = this.opts.pathAlike;
     const near = alike ? { cols: P.cols, alike: (i, j) => alike[i][j], ...(P.hex ? { ends: (x) => [P.edgeA[x], P.edgeB[x]], dist: hexDistance } : {}) } : null;
@@ -162,12 +161,7 @@ export class Board {
           g += `<rect class="clue-bg ${info.clueState[k] === 'bad' ? (show.has(`c${k}`) ? 'bad' : '') : info.clueState[k] || ''}" x="${x}" y="${y}" width="${S}" height="${S}"/>`;
           if (cl.koburin) {
             const mx = x + S / 2, my = y + S / 2;
-            if (cl.koburin === 'minesweeper') {
-              const r = S * 0.38, a = r * (Math.SQRT2 - 1);
-              const pts = [[mx - a, my - r], [mx + a, my - r], [mx + r, my - a], [mx + r, my + a], [mx + a, my + r], [mx - a, my + r], [mx - r, my + a], [mx - r, my - a]]
-                .map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
-              g += `<polygon class="clue-oct" points="${pts}"/>`;
-            }
+            if (cl.koburin === 'minesweeper') g += `<polygon class="clue-oct" points="${octagonPoints(mx, my, S * 0.38)}"/>`;
             g += `<text class="clue-text" x="${mx}" y="${my + 0.5}" font-size="${S * (cl.koburin === 'minesweeper' ? 0.46 : 0.52)}">${cl.n}</text>`;
           } else {
             const horiz = cl.d === 1 || cl.d === 3;
@@ -285,6 +279,7 @@ export class Board {
     // Drawn after the hint overlays, so a ghost box or a highlight on that cell never hides it.
     if (P.regional) {
       P.clues.forEach((cl, k) => {
+        if (!cl.region) return;
         const i = cl.r * P.cols + cl.c, st = info.clueState[k];
         g += `<text class="region-num ${st === 'bad' ? (show.has(`c${k}`) ? 'bad' : '') : st || ''}" x="${cellX(i) + 5}" y="${cellY(i) + 16}" font-size="15">${cl.n}</text>`;
       });
@@ -394,10 +389,13 @@ export class Board {
     if (voidWall) g += `<path class="void-wall" stroke-linejoin="round" stroke-linecap="round" d="${voidWall}"/>`;
     g += `<path class="frame" stroke-linejoin="round" d="${wall}"/>`;
     for (let i = 0; i < P.N; i++) if (deg[i] > 2) g += `<polygon class="over" points="${points(i, 0.85)}"/>`;
+    const boxes = new Set(P.boxIdx);
     for (let i = 0; i < P.N; i++) {
       const [x, y] = ctr(i);
-      if (marks.cells[i] === 1) g += `<polygon class="shaded ${show.has(`s${i}`) ? 'bad' : ''}" stroke-linejoin="round" points="${points(i, 0.72)}"/>`;
-      else if (marks.cells[i] === 2 && deg[i] === 0) g += `<circle class="dot${marks.auto && marks.auto[i] ? ' auto' : ''}" cx="${x}" cy="${y}" r="${S * 0.055}"/>`;
+      if (marks.cells[i] === 1) {
+        g += `<polygon class="shaded ${show.has(`s${i}`) ? 'bad' : ''}" stroke-linejoin="round" points="${points(i, 0.72)}"/>`;
+        if (boxes.has(i)) g += `<polygon class="given-ring" stroke-linejoin="round" points="${points(i, 0.44)}"/>`;
+      } else if (marks.cells[i] === 2 && deg[i] === 0) g += `<circle class="dot${marks.auto && marks.auto[i] ? ' auto' : ''}" cx="${x}" cy="${y}" r="${S * 0.055}"/>`;
     }
     for (let x = 0; x < P.numEdges; x++) {
       if (!marks.edges[x]) continue;
@@ -509,10 +507,14 @@ export class Board {
     return false;
   }
 
-  cellAtPoint(clientX, clientY) {
-    const svg = this.el.querySelector('svg');
-    if (!svg || !this.P) return -1;
-    const rect = svg.getBoundingClientRect();
+  cellAtPoint(clientX, clientY, rect = null) {
+    if (!this.P) return -1;
+    if (!rect) {
+      const svg = this.el.querySelector('svg');
+      if (!svg) return -1;
+      rect = svg.getBoundingClientRect();
+    }
+    if (!rect.width || !rect.height) return -1;
     const OFF = this.offset;
     if (this.P.hex) {
       const { W, H } = this.size();
@@ -554,14 +556,21 @@ export class Board {
     const gs = this.gesture;
     if (!gs) { if (e.pointerType !== 'touch') this.setHover(this.cellAtPoint(e.clientX, e.clientY)); return; }   // a finger does not hover
     if (e.pointerId !== gs.pointerId) return;
+    const svg = this.el.querySelector('svg');
+    if (!svg || !this.P) return;
+    const rect = svg.getBoundingClientRect();
+    const cellPx = rect.width && this.P.cols ? (rect.width * S) / this.size().W : 0;
+    if (!cellPx) return;
     // Sample along the pointer's path so a fast drag cannot skip a cell.
-    const n = Math.max(1, Math.ceil(Math.hypot(e.clientX - gs.x, e.clientY - gs.y) / (this.cellPixels() / 4)));
+    const n = Math.max(1, Math.ceil(Math.hypot(e.clientX - gs.x, e.clientY - gs.y) / (cellPx / 4)));
+    let stepped = false;
     for (let t = 1; t <= n; t++) {
-      const cell = this.cellAtPoint(gs.x + ((e.clientX - gs.x) * t) / n, gs.y + ((e.clientY - gs.y) * t) / n);
+      const cell = this.cellAtPoint(gs.x + ((e.clientX - gs.x) * t) / n, gs.y + ((e.clientY - gs.y) * t) / n, rect);
       if (cell < 0 || cell === gs.last) continue;
-      if (this.adjacent(gs.last, cell)) { gs.moved = true; this.h.onStep(gs.last, cell, gs.steps++ === 0); }
+      if (this.adjacent(gs.last, cell)) { gs.moved = true; stepped = true; this.h.onStep(gs.last, cell, gs.steps++ === 0); }
       gs.last = cell;
     }
+    if (stepped) this.h.onMoved?.();
     gs.x = e.clientX; gs.y = e.clientY;
   }
 

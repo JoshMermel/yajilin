@@ -43,7 +43,7 @@ const one = (levels, { size = 100, shares = TIER_SHARES } = {}) => chooseBooks([
 
 test('a book wants a tenth Beginner, four tenths each Medium and Hard, a tenth Expert; some kinds of board have no Beginners', () => {
   assert.deepEqual(tierQuotas(400), { Beginner: 40, Medium: 160, Hard: 160, Expert: 40 });
-  assert.deepEqual(tierQuotas(100, bookShares('hex-8x8')), { Medium: 45, Hard: 45, Expert: 10 });
+  assert.deepEqual(tierQuotas(100, bookShares('hex-side-5')), { Medium: 45, Hard: 45, Expert: 10 });
   assert.deepEqual(tierQuotas(24), { Beginner: 2, Medium: 10, Hard: 10, Expert: 2 });
   assert.deepEqual(['8x8', '20x36', 'sparse', 'bonus-onedir-8x8'].map(bookSize), [400, 400, 100, 100]);
 });

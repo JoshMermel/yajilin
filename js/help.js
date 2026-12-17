@@ -72,7 +72,7 @@ export function helpContent(P) {
     : 'Every cell is a clue, shaded, or on the loop — no empty cells at the end.');
 
   if (hasVoids) {
-    rules.push(isReg
+    rules.push(isReg || isKob
       ? '<b>Hatched wall cells</b> are off-limits: nothing goes there and the loop goes around them. A shaded cell may touch a wall.'
       : '<b>Hatched wall cells</b> are off-limits: the loop avoids them and arrows skip over them when counting. A shaded cell may touch a wall.');
   }

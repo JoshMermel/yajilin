@@ -69,7 +69,9 @@ export function explainImagine(P, base, assume, name) {
         for (let d = 0; d < K && !contra; d++) {
           const j = nb[i * K + d];
           if (j < 0) continue;
-          if (cell[j] === SHADED) fail('box-touch', i, [fc[i], fc[j]], [i, j]);
+          const x = ed[i * K + d];
+          if (x >= 0 && e[x] === E_ON) fail('box-on-line', i, [fc[i], fe[x]], [i]);
+          else if (cell[j] === SHADED) fail('box-touch', i, [fc[i], fc[j]], [i, j]);
           else if (cell[j] === UNKNOWN) add('c', j, LOOP, 'box-neighbor', i, [fc[i]]);
         }
       } else if (cell[i] === UNKNOWN) {
@@ -111,6 +113,10 @@ export function explainImagine(P, base, assume, name) {
     if (cycleAt >= 0) {
       const root = find(cycleAt), other = loopCells.find((i) => find(i) !== root);
       if (other !== undefined) fail('early-close', cycleAt, [...lines(root), fc[other]], loopCells.filter((i) => find(i) === root).slice(0, 6));
+      else {
+        const cycDeps = lines(root);
+        for (let i = 0; i < N; i++) if (clueAt[i] < 0 && cell[i] === UNKNOWN && find(i) !== root) add('c', i, SHADED, 'outside-cycle', cycleAt, cycDeps);
+      }
     } else {
       const size = new Map();
       for (const i of loopCells) size.set(find(i), (size.get(find(i)) || 0) + 1);
@@ -118,7 +124,10 @@ export function explainImagine(P, base, assume, name) {
         const a = edgeA[x];
         if (a < 0 || e[x] !== E_UNKNOWN || clueAt[a] >= 0 || clueAt[edgeB[x]] >= 0 || cell[a] === SHADED || cell[edgeB[x]] === SHADED) continue;
         const r = find(a);
-        if (r === find(edgeB[x]) && size.get(r) > 0 && size.get(r) < loopCells.length) add('e', x, E_OFF, 'close-off', x, lines(r));
+        if (r === find(edgeB[x]) && size.get(r) > 0 && size.get(r) < loopCells.length) {
+          const other = loopCells.find((i) => find(i) !== r && fc[i] < 0) ?? loopCells.find((i) => find(i) !== r);
+          add('e', x, E_OFF, 'close-off', x, [...lines(r), ...(other !== undefined ? [fc[other]] : [])]);
+        }
       }
     }
   }
@@ -189,6 +198,9 @@ export function explainImagine(P, base, assume, name) {
         const loopPart = putOnLoop.length ? ` — putting ${list(putOnLoop.map(name))} on the loop` : '';
         return `${lead}${linePart}${loopPart}.`;
       }
+      case 'outside-cycle':
+        imagined.shaded.push(...cellsOf(g));
+        return `Since those lines already form a closed loop, ${list(cs)} outside it must be ${plural(cs.length, 'a box', 'boxes')}.`;
       default:
         return `A line between ${name(edgeA[g.facts[0].idx])} and ${name(edgeB[g.facts[0].idx])} would close a loop that leaves out other loop cells, so there is no line there.`;
     }
@@ -198,6 +210,7 @@ export function explainImagine(P, base, assume, name) {
   roles.problem.push(...c.cells); for (const k of c.arrows) roles.clue.push(arrowCell(k));
   const broken = {
     'box-touch': () => `Boxes ${list(cs)} would touch.`,
+    'box-on-line': () => `${name(c.ref)} would have to be both a box and on the loop.`,
     'loop-few': () => `${cs[0]} is on the loop with ${c.ways.length ? `only one way out (${c.ways.map(name)[0]})` : 'no way out'}, and a loop cell needs two.`,
     'loop-many': () => `${cs[0]} ends up with more than two lines.`,
     'arrow-over': () => `${clueRef(c.arrows[0])} ends up with ${c.count} ${plural(c.count, 'box', 'boxes')} ${placeOf(c.arrows[0])}, more than the ${P.clues[c.arrows[0]].n} it asks for.`,

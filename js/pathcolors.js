@@ -56,7 +56,7 @@ export function assignPathColors(keeper, on, rootOf, palette, near) {
   for (const p of claimed) uses[colorOfPid.get(p)]++;
   const placed = new Map();                                   // path -> color index, for the lines that have one (the near scoring)
   if (near) for (const [r, p] of identity) placed.set(r, colorOfPid.get(p));
-  const where = near && lineCells(on, rootOf, near);    // path -> [row, col, row, col, ...]
+  const where = near && fresh.length ? lineCells(on, rootOf, near) : null;    // path -> [row, col, row, col, ...]
   for (const r of fresh) {
     let c = 0;
     if (near) {
@@ -79,14 +79,16 @@ const REACH = 5;   // lines farther than this many cells (king moves, cell to ce
 
 const kingDistance = (r1, c1, r2, c2) => Math.max(Math.abs(r1 - r2), Math.abs(c1 - c2));
 
-/** The cells each path touches, as flat [row, col, ...] lists. */
+/** The unique cells each path touches, as flat [row, col, ...] lists. */
 function lineCells(on, rootOf, near) {
-  const { cols } = near, out = new Map();
+  const { cols } = near, out = new Map(), seen = new Map();
   for (let x = 0; x < on.length; x++) {
     if (!on[x]) continue;
     const [a, b] = near.ends ? near.ends(x) : [x >> 1, (x & 1) ? (x >> 1) + cols : (x >> 1) + 1], r = rootOf(x);
-    if (!out.has(r)) out.set(r, []);
-    out.get(r).push((a / cols) | 0, a % cols, (b / cols) | 0, b % cols);
+    let list = out.get(r), s = seen.get(r);
+    if (!list) { list = []; s = new Set(); out.set(r, list); seen.set(r, s); }
+    if (!s.has(a)) { s.add(a); list.push((a / cols) | 0, a % cols); }
+    if (!s.has(b)) { s.add(b); list.push((b / cols) | 0, b % cols); }
   }
   return out;
 }

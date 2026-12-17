@@ -139,9 +139,6 @@ const SOL_ALPHABET = '0123456789abcdefghijklmnopqrstuvwyzABCDEFGHIJKLMNOPQRSTUVW
  * The arrows whose line holds no cell that is not itself an arrow (clue indexes): one at a wall counts nothing, and neither does one that points only at
  * other arrows. No book has one. Voids have no line and regional numbers count a region, so they are never listed.
  */
-export const isArrow = (cl) => cl.n >= 0 && !cl.region && !cl.koburin;
-export const is2DClue = (cl) => !!(cl.region || cl.koburin);
-
 export const emptyLineArrows = (P) => P.clues.map((c, k) => k).filter((k) => P.clues[k].n >= 0 && !P.clues[k].region && !P.rays[k].length);
 
 /** Puzzle = { name, rows, cols, clues: [{r, c, d, n}], solution?: string, rules?, tier?, score? }.

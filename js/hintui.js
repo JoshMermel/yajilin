@@ -1,6 +1,6 @@
 // The Hint button: asks the draft solver for a next step and shows it, on the board and in the message box.
 import { cellName, initialState, E_ON, SHADED, LOOP } from './logic.js';
-import { describeHexStep } from './hexhint.js';
+import { describeHexStep, hexStepTier } from './hexhint.js';
 import { runHintTask } from './hintwork.js';
 import { makeHintRunner } from './hintrunner.js';
 import { promoteHint } from './hintstep.js';
@@ -24,8 +24,15 @@ export function nudgeOf(roles = {}, marks = []) {
   if (shown.range.length) parts.push(shown.clue.length === 0 ? 'the tinted area' : shown.clue.length === 1 ? 'the cells it counts' : 'the cells they count');
   if (shown.path.length) parts.push('the ends of the path');
   if (n) parts.push(n === 1 ? 'the ringed cell' : 'the ringed cells');
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] || 'the board';
   return { roles: shown, text: `Look at ${list}. Press Hint again to see the step.` };
+}
+
+/** Shallow copy of a compiled puzzle without private caches (_rotated, _sol, _pointers, etc.) before structured clone to the worker. */
+function wirePuzzle(P) {
+  const out = {};
+  for (const k of Object.keys(P)) if (k[0] !== '_') out[k] = P[k];
+  return out;
 }
 
 /**
@@ -94,7 +101,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       return;
     }
     waiting = { timer: setTimeout(showWaiting, THINKING_AFTER) };
-    runner.run({ kind: 'step', P, st: solverState() }, (err, found) => {
+    runner.run({ kind: 'step', P: wirePuzzle(P), st: solverState() }, (err, found) => {
       clearTimeout(waiting.timer);
       waiting = null;
       if (err) { console.error(err); toast('Hint failed on this position.'); return; }
@@ -139,7 +146,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
   function askWhatItReliesOn(h, idx) {
     if (h.asking === idx && runner.busy) return;
     h.asking = idx;
-    runner.run({ kind: 'relies', P: state.P, st: h.st, rule: h.res.rule, firing: h.res.firings[idx], background: h.background }, (err, used) => {
+    runner.run({ kind: 'relies', P: wirePuzzle(state.P), st: h.st, rule: h.res.rule, firing: h.res.firings[idx], background: h.background }, (err, used) => {
       if (err) console.error(err);
       h.relies[idx] = used || [];
       if (state.hint === h && h.visible && h.idx === idx && h.relies[idx].length) showHint({ scroll: false });
@@ -207,13 +214,13 @@ export function setupHint({ state, board, analyse, solutionOf }) {
         const s = h.step;
         roles = s.explain && s.explain.roles ? { ...s.explain.roles, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [], path: s.path || [] };
         marks = [...s.shaded, ...s.loop, ...s.segOn.flatMap((x) => [P.edgeA[x], P.edgeB[x]])];
-        title = nudgeRuleName(s.kind === 'rule' ? s.rule : s.kind);
+        title = `${nudgeRuleName(s.kind === 'rule' ? s.rule : s.kind)} · ${hexStepTier(s)}`;
       } else {
         const f = h.res.firings[h.idx];
         const e = explainStep(P, { rule: h.res.rule, tier: h.res.tier, weight: h.res.weight, sets: f.sets, info: f.info }, h.st);
         const p = promoteHint(e, h.relies[h.idx] || []);
         roles = p.nudgeRoles;
-        marks = [...e.targets.shaded, ...e.targets.loop, ...e.targets.segOn.flatMap((x) => [P.edgeA[x], P.edgeB[x]])];
+        marks = [...e.targets.shaded, ...e.targets.loop, ...e.targets.segOn.flatMap((x) => [P.edgeA[x], P.edgeB[x]]), ...(e.targets.segOff || []).flatMap((x) => [P.edgeA[x], P.edgeB[x]])];
         title = p.nudgeTitle;
       }
       const n = nudgeOf(roles, marks);
@@ -225,7 +232,7 @@ export function setupHint({ state, board, analyse, solutionOf }) {
       const why = s.explain && s.explain.roles;                    // an imagine step that is explained also marks the arrows, the cells it counts and the trouble
       const imag = s.explain && s.explain.imagined;
       overlay = { roles: why ? { ...why, focus: s.focus } : { focus: s.focus, clue: s.clue || [], range: s.range || [], problem: s.problem || [], path: s.path || [] }, shaded: s.shaded, loop: s.loop, segOn: s.segOn, chain: s.chain, imagined: imag };
-      line('hint-meta', ruleName(s.kind === 'rule' ? s.rule : s.kind));
+      line('hint-meta', `${ruleName(s.kind === 'rule' ? s.rule : s.kind)} · ${hexStepTier(s)}`);
       if (s.explain && s.explain.items && s.explain.items.length > 1) {
         line('hint-intro', s.explain.intro);
         const ol = document.createElement('ol');

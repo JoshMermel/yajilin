@@ -17,11 +17,10 @@ import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { toCsv, parseCsv, compile, symmetryKey, storedSolution } from '../js/logic.js';
 import { makeRng } from '../js/generator.js';
 import { generateKoburin, generateHexKoburin } from '../js/generator_koburin.js';
-import { rate, RULES } from '../js/rating.js';
+import { rate, MEDIUM_UPTO } from '../js/rating.js';
 import { hexDifficulty } from '../js/hexhint.js';
 import { byTierScore, bookShares, tierQuotas, minWork, pickSpread, TIER_SHARES, NO_BEGINNER_SHARES } from './quota.mjs';
 
-const MEDIUM_UPTO = RULES.findIndex((r) => r.band === 'Hard');
 const root = new URL('..', import.meta.url).pathname;
 
 export const KOBURIN_BOOKS = {

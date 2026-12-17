@@ -175,4 +175,20 @@ test('hovering an arrow, or tapping it on a touch screen, tints the cells it cou
     b.gesture = null; marks.edges = draw([0, 1], [1, 2], [1, 5]); b.render(marks, info);
     assert.equal(count(el.innerHTML, /class="line-end"/g), 0);
   });
+  test('hex boards draw .given-ring on pre-placed boxes and zero-size SVGs do not hang Board.move()', () => {
+    const hexP = compile({
+      name: 'hg', grid: 'hex', rows: 5, cols: 5,
+      clues: [], boxes: [{ r: 2, c: 2 }],
+    });
+    const el = stubEl(), b = new Board(el, { onStep: () => {} });
+    b.setPuzzle(hexP);
+    const marks = { cells: new Uint8Array(hexP.N), edges: new Uint8Array(hexP.numEdges), auto: new Uint8Array(hexP.N) };
+    marks.cells[2 * 5 + 2] = 1;
+    b.render(marks, { clueState: [], badShaded: new Set() });
+    assert.equal(count(el.innerHTML, /class="given-ring"/g), 1);
+    el.querySelector = () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }) });
+    b.gesture = { pointerId: 1, last: 0, x: 0, y: 0, steps: 0, moved: false };
+    b.move({ pointerId: 1, clientX: 50, clientY: 50 });
+    assert.equal(b.gesture.steps, 0);
+  });
 }
